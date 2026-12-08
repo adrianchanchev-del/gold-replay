@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.26.1', BUILD = 'gr-v56';
+  const APP_VERSION = '0.26.2', BUILD = 'gr-v57';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2466,7 +2466,45 @@
     el.addEventListener('touchend', clear, { passive: true, capture: true });
     el.addEventListener('touchcancel', clear, { passive: true, capture: true });
   }
-  function applyBx() { document.documentElement.style.setProperty('--bx', ((P && P.set && P.set.bx) || 0) + 'px'); }
+  // Bottom edge. iOS Home Screen apps (WebKit bug 301994, iOS 26.1+) can hand the page a viewport
+  // that stops short of the screen bottom while the system paints the rest. Measure it and keep the
+  // tab bar flush with the real bottom of the page instead of padding for a home indicator twice.
+  const EDGE = { sh: 0, vh: 0, top: 0, bot: 0, gap: 0 };
+  function insets() {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+    document.body.appendChild(d);
+    const cs = getComputedStyle(d), r = [parseFloat(cs.paddingTop) || 0, parseFloat(cs.paddingBottom) || 0];
+    d.remove();
+    return r;
+  }
+  function applyBx() {
+    const ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; // keyboard up: sizes are not trustworthy
+    const root = document.documentElement;
+    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+    const portrait = window.innerHeight >= window.innerWidth;
+    const [top, bot] = insets();
+    const sh = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    const vh = window.innerHeight;
+    let gap = 0, pb = null;
+    if (standalone && portrait && top > 0 && sh - vh > 12 && sh - vh < 140) {
+      // Page starts at the screen top but ends early: the strip below is the system's, and it already
+      // covers the home indicator. Reach into it if iOS lets us; keep every control above it either way.
+      gap = sh - vh;
+      pb = Math.max(gap, bot) + 4;
+    } else if (standalone && portrait && top === 0 && bot === 0 && sh - vh > 12) {
+      // Page starts under the status bar and runs to the screen bottom with no insets reported:
+      // leave room for the home indicator ourselves.
+      pb = 22;
+    }
+    Object.assign(EDGE, { sh, vh, top, bot, gap });
+    root.style.setProperty('--gap', gap + 'px');
+    if (pb == null) root.style.removeProperty('--navpb'); else root.style.setProperty('--navpb', pb + 'px');
+    const el = document.getElementById('v_disp');
+    if (el) el.textContent = dispLine();
+  }
+  const dispLine = () => 'Display ' + EDGE.sh + '/' + EDGE.vh + ', edges ' + Math.round(EDGE.top) + '/' + Math.round(EDGE.bot) + (EDGE.gap ? ', iOS gap ' + EDGE.gap : '');
   function setCross(on) { P.set.cross = !!on; saveP(); try { chart.applyOptions({ crosshair: { mode: on ? 0 : 2 } }); } catch (e) {} }
   // Fullscreen chart: hides the top info/stats row and the bottom tab bar (keeps
   // the timeframe row and the trade dock, since both stay useful mid-session).
@@ -2539,12 +2577,12 @@
     const tfOpts = TFS.map((t) => '<option value="' + t[0] + '"' + ((P.set.tf || 15) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
     const spOpts = SPEEDS.map((v, i) => '<option value="' + i + '"' + (P.set.speed === i ? ' selected' : '') + '>' + v + 'x</option>').join('');
     $('#view').innerHTML = '<div class="page"><h2>Settings</h2>' +
-      '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
+      '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_disp" class="muted sm">' + dispLine() + '</div><div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
       '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">TradingView</a> Lightweight Charts&trade;.</div></div>' +
       '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Spot gold XAUUSD (Dukascopy bid), 1-minute, prices to 2 decimals, UTC.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + '<br>' + nd + ' trading days.' + (DS ? '' : ' More days are added automatically.') + '</div></div>' +
       '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Replay any market by importing candles as a CSV file, for example exported from MetaTrader, TradingView or Dukascopy. Columns: date/time, open, high, low, close (volume optional). 1-minute candles work best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button><input type="file" id="ds_file" accept=".csv,.txt,text/csv,text/plain" style="display:none"></div>' +
-      '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Bottom edge (Home Screen app: raise until the gap is filled)</label><select id="st_bx">' + [0, 10, 20, 30, 40].map((v) => '<option value="' + v + '"' + ((P.set.bx || 0) === v ? ' selected' : '') + '>' + (v ? '+' + v + ' px' : 'Default') + '</option>').join('') + '</select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
+      '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<p class="muted sm">When off, BUY/SELL opens with no line on the chart for that level \u2014 you manage the exit by hand. Size is still based on your risk % as usual. You can still add one later from SL/TP on an open trade.</p>' +
@@ -2559,7 +2597,6 @@
     bindDataSets();
     $('#st_tf').onchange = () => { P.set.tf = +$('#st_tf').value; saveP(); toast('Saved'); };
     $('#st_cr').onchange = () => { P.set.cross = $('#st_cr').value === '1'; saveP(); toast('Saved'); };
-    $('#st_bx').onchange = () => { P.set.bx = +$('#st_bx').value; saveP(); applyBx(); toast('Saved'); };
     $('#st_sp').onchange = () => { P.set.speed = +$('#st_sp').value; speedI = P.set.speed; saveP(); toast('Saved'); };
     $('#st_sl').onchange = () => { P.set.noSL = $('#st_sl').value === '0'; saveP(); toast('Saved'); };
     $('#st_tp').onchange = () => { P.set.noTP = $('#st_tp').value === '0'; saveP(); toast('Saved'); };
@@ -2591,6 +2628,10 @@
   applyBx();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   document.addEventListener('keydown', onKey);
+  window.addEventListener('resize', () => setTimeout(applyBx, 50));
+  window.addEventListener('orientationchange', () => setTimeout(applyBx, 300));
+  window.addEventListener('pageshow', () => setTimeout(applyBx, 50));
+  document.addEventListener('focusout', () => setTimeout(applyBx, 400));
   window.addEventListener('resize', () => { if ($('#chartwrap')) { placeMovable('isl'); placeMovable('fav'); placeMovable('note'); } });
   boot();
 })();
