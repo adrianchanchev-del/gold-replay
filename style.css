@@ -263,27 +263,19 @@ textarea{width:100%;box-sizing:border-box;background:#10141a;color:#e6edf3;borde
 .nav button{padding:6px 0 0}
 #c_cross{font-size:16px;padding:0 10px}#c_cross.on{color:#e6c14b}
 
-/* v0.19: bars flush to the bottom edge */
-.dock,.nav{padding-bottom:0!important}
-.nav button{padding:6px 0 4px}
-.nav{padding-bottom:0!important}
-
-/* v0.19.1: fill the true screen height, no dead strip under the tab bar */
-html,body{position:fixed;top:0;left:0;right:0;bottom:0;height:auto;min-height:-webkit-fill-available}
-#app{position:fixed;top:0;left:0;right:0;bottom:0;height:auto}
-.dock{padding-bottom:0!important}
-.nav{padding-bottom:env(safe-area-inset-bottom)!important;min-height:calc(50px + env(safe-area-inset-bottom))}
-.nav button{padding:8px 0 calc(env(safe-area-inset-bottom) * .45)}
-
-/* v0.20: adjustable bottom edge */
-#app{bottom:calc(-1 * var(--bx,0px))!important}
-.nav{padding-bottom:calc(env(safe-area-inset-bottom) + var(--bx,0px))!important}
+/* v0.26.2: one source of truth for the bottom edge (replaces the v0.19-v0.20 stack).
+   --navpb / --gap are set by applyBx() in app.js when iOS gives a short Home Screen viewport. */
+html,body{position:fixed;top:0;left:0;right:0;bottom:0;height:auto}
+#app{position:fixed;top:0;left:0;right:0;bottom:calc(-1 * var(--gap,0px));height:auto}
+.dock{padding-bottom:0}
+.nav,.dock .nav{padding-bottom:var(--navpb,env(safe-area-inset-bottom))}
+.nav button{padding:8px 0 4px}
 
 /* v0.24: fullscreen chart -- hide only the topmost session/account row + the tab bar;
    acc stats (.stats4), the toolbar (.tfrow, incl. the fullscreen button) and the trade dock stay */
 body.fschart .info2{display:none}
 body.fschart .dock .nav{display:none}
-body.fschart .dock{padding-bottom:calc(env(safe-area-inset-bottom) + var(--bx,0px))}
+body.fschart .dock{padding-bottom:var(--navpb,env(safe-area-inset-bottom))}
 #c_fs.on{color:#e6c14b}
 
 .qnote{position:absolute;left:12px;top:70px;width:270px;z-index:9;background:transparent;display:flex;flex-direction:column;gap:2px}
