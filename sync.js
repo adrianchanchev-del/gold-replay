@@ -6,7 +6,7 @@
   const MKEY = 'retest.sync.m', UKEY = 'retest.sync.uid';
   const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Terms of Use</a></p>';
   // Address of the Retest Premium worker on Cloudflare (premium-worker/worker.js). Empty = Premium buttons stay hidden.
-  const PREMIUM_URL = '';
+  const PREMIUM_URL = 'https://retest-premium.adrian-chanchev.workers.dev';
   let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
 

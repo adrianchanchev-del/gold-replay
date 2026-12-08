@@ -1,5 +1,8 @@
 # Turning on Retest Premium
 
+**Status (8 Dec 2026):** test mode is set up. Worker: https://retest-premium.adrian-chanchev.workers.dev.
+Polar sandbox has the products and webhook, and Cloudflare has every setting except the Firebase key.
+
 Everything here is free. Do it in **test mode (sandbox)** first. No real money moves.
 Never paste keys or secrets into a chat. They only go into Cloudflare.
 
