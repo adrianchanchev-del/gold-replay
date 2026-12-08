@@ -5,6 +5,11 @@
   const V = '10.14.1', BASE = 'https://www.gstatic.com/firebasejs/' + V + '/';
   const MKEY = 'retest.sync.m', UKEY = 'retest.sync.uid';
   const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Terms of Use</a></p>';
+  // Address of the Retest Premium worker on Cloudflare (premium-worker/worker.js). Empty = Premium buttons stay hidden.
+  const PREMIUM_URL = 'https://retest-premium.adrian-chanchev.workers.dev';
+  // While Premium runs in Polar test mode, only these accounts see it. Empty the list to show it to everyone.
+  const PREMIUM_TESTERS = ['adrian.chanchev@gmail.com'];
+  let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
 
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
@@ -13,8 +18,37 @@
       await loadScript(BASE + 'firebase-app-compat.js');
       await Promise.all([loadScript(BASE + 'firebase-auth-compat.js'), loadScript(BASE + 'firebase-firestore-compat.js')]);
       fb = window.firebase; fb.initializeApp(CFG); auth = fb.auth(); db = fb.firestore(); ready = true;
-      auth.onAuthStateChanged((u) => { user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; refresh(); if (u) firstSync(); });
+      auth.onAuthStateChanged((u) => { user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; watchPremium(); refresh(); if (u) firstSync(); });
     } catch (e) { status = 'Sync unavailable (offline?)'; refresh(); }
+  }
+  // Premium status lives in entitlements/{uid}. Only the Premium worker can write it; the app can only read it.
+  function watchPremium() {
+    if (entOff) { entOff(); entOff = null; } ent = null;
+    if (!user) return;
+    entOff = db.collection('entitlements').doc(user.uid).onSnapshot((s) => { ent = s.exists ? s.data() : null; refresh(); }, () => {});
+  }
+  const isPremium = () => !!(ent && ent.premium && (!ent.until || ent.until > Date.now() - 3 * 864e5));
+  async function premiumCall(path, body) {
+    const tok = await user.getIdToken();
+    const r = await fetch(PREMIUM_URL.replace(/\/+$/, '') + path, { method: 'POST', headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.url) throw new Error(d.error || ('Error ' + r.status));
+    location.href = d.url;
+  }
+  function premiumHtml() {
+    if (!PREMIUM_URL) return '';
+    if (PREMIUM_TESTERS.length && !(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase()))) return '';
+    if (!user) return '<div class="card"><b>Retest Premium</b><p class="muted sm">Sign in first, then you can upgrade to Premium.</p></div>';
+    if (isPremium()) return '<div class="card"><b>Retest Premium \u2713</b><p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
+    return '<div class="card"><b>Retest Premium</b><p class="muted sm">Support Retest and unlock everything. Prices include VAT. Cancel anytime.</p><p class="sm" id="pr_st"></p><button class="btn" id="pr_m">\u20ac2.99 / month</button> <button class="btn ghost" id="pr_y">\u20ac24.99 / year</button></div>';
+  }
+  function bindPremium($) {
+    const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };
+    const go = (path, body) => async () => { say('Opening secure checkout\u2026'); try { await premiumCall(path, body); } catch (e) { say('Could not open: ' + (e.message || e)); } };
+    const m = $('#pr_m'), y = $('#pr_y'), mg = $('#pr_manage');
+    if (m) m.onclick = go('/checkout', { plan: 'monthly' });
+    if (y) y.onclick = go('/checkout', { plan: 'yearly' });
+    if (mg) mg.onclick = go('/portal');
   }
   function refresh() { const e = document.querySelector('#sy_st'); if (e) e.textContent = status; if (H && H.refresh) H.refresh(); }
   const hasPlanLocal = () => { const P = H.getP(); return !!(P && P.plan); };
@@ -122,19 +156,21 @@
   window.Sync = {
     attach(h) { H = h; boot(); },
     changed,
+    isPremium,
     cardHtml(welcome) {
-      if (user) return '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><button class="btn" id="sy_now">Upload this device</button> <button class="btn ghost" id="sy_pull">Load from cloud</button> <button class="btn ghost" id="sy_out">Sign out</button> <button class="btn ghost" id="sy_del" style="color:#f85149">Delete account</button>' + LEGAL + '</div>';
+      if (user) return (welcome ? '' : premiumHtml()) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><button class="btn" id="sy_now">Upload this device</button> <button class="btn ghost" id="sy_pull">Load from cloud</button> <button class="btn ghost" id="sy_out">Sign out</button> <button class="btn ghost" id="sy_del" style="color:#f85149">Delete account</button>' + LEGAL + '</div>';
       return '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready ? '' : 'Loading\u2026 ') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
         '<input id="sy_em" type="email" placeholder="Email" autocomplete="email" style="width:100%;margin:4px 0"><input id="sy_pw" type="password" placeholder="Password" autocomplete="current-password" style="width:100%;margin:4px 0">' +
         '<button class="btn" id="sy_in">Sign in</button> <button class="btn ghost" id="sy_up">Create account</button> <button class="btn ghost" id="sy_g">Google</button> <button class="btn ghost" id="sy_rs">Forgot password</button>' + LEGAL + '</div>';
     },
     bind($) {
+      bindPremium($);
       const say = (t) => { const e = $('#sy_st'); if (e) e.textContent = t; };
       const go = (fn) => async () => { if (!ready) return say('Not loaded yet, check your connection'); try { await fn(); } catch (e) { say(errMsg(e)); } };
       if (user) { $('#sy_now').onclick = () => { pushAll(true); }; $('#sy_pull').onclick = async () => { try { status = 'Loading\u2026'; refresh(); if (!(await pullApply())) { status = 'Nothing saved in the cloud yet'; refresh(); } } catch (e) { status = 'Load error: ' + (e.message || e.code); refresh(); } }; $('#sy_out').onclick = async () => { status = 'Saving and signing out\u2026'; refresh(); try { if (timer) { clearTimeout(timer); timer = null; } await pushAll(true); } catch (e) {} if (/error/i.test(status)) { notice('Not signed out', 'Your latest changes could not be saved to the cloud (' + esc(status) + '). Check your connection and try again.'); return; } await auth.signOut(); H.wipe(); };
         $('#sy_del').onclick = () => {
           let pw = '';
-          H.ask('<h3>Delete this account?</h3><p class="sm">You are signed in as <b>' + esc(who()) + '</b>.</p><p class="sm">Only this account is deleted, with everything it saved in the cloud: plan, journal, accounts, notes, settings and pictures. Any other Retest account you have is not touched. This cannot be undone.</p><p class="muted sm">If you have Retest Premium, cancel it in your App Store or Google Play settings.</p>' +
+          H.ask('<h3>Delete this account?</h3><p class="sm">You are signed in as <b>' + esc(who()) + '</b>.</p><p class="sm">Only this account is deleted, with everything it saved in the cloud: plan, journal, accounts, notes, settings and pictures. Any other Retest account you have is not touched. This cannot be undone.</p>' + (isPremium() ? '<p class="sm" style="color:#d29922">You have Retest Premium. Cancel it first with Manage subscription, or it will keep charging.</p>' : '') + '' +
             (usesPassword() ? '<input id="sy_dpw" type="password" placeholder="Your password, to confirm" autocomplete="current-password" style="width:100%;margin:6px 0">' : '<p class="muted sm">You will be asked to confirm with Google.</p>') +
             '<div class="tbtns"><button class="ghost2" id="sy_dev">Cancel</button><button class="close" id="sy_cl" style="background:#da3633">Delete forever</button></div>', () => {}, () => deleteAccount(pw));
           const f = document.querySelector('#sy_dpw'), b = document.querySelector('#sy_cl'), go2 = b.onclick;

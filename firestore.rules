@@ -6,5 +6,11 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Premium status. Users can read their own, nobody can write it from the app.
+    // Only the Premium worker writes it, using a Firebase service account (which skips these rules).
+    match /entitlements/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
   }
 }
