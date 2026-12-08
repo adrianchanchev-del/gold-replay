@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.26.0', BUILD = 'gr-v55';
+  const APP_VERSION = '0.26.1', BUILD = 'gr-v56';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -14,6 +14,7 @@
     settings: '<svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   };
   const SPEEDS = [1, 2, 5, 15, 60];
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const fmt = (n, d = 2) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const fdate = (tmin) => new Date(tmin * 60000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 
@@ -149,7 +150,7 @@
     const prog = '<div class="wprog">' + STEPS.map((s, i) => '<span class="' + (i === wStep ? 'on' : i < wStep ? 'done' : '') + '">' + (i + 1) + '</span>').join('') + '</div>';
     let body = '';
     if (wStep === 0) {
-      body = (!W._editing && !P.plan && window.Sync ? window.Sync.cardHtml(true) : '') + '' + '<h2>What are you trading?</h2><p class="muted">Gold only for now, built from 1-minute data (Sep 2023 to now).</p>' +
+      body = (!W._editing && !P.plan && window.Sync ? window.Sync.cardHtml(true) : '') + '' + '<h2>What are you trading?</h2><p class="muted">Retest comes with spot gold (XAUUSD) on 1-minute candles. You can import other markets from a CSV file later in Settings.</p>' +
         '<label>Your name or trader tag</label><input id="w_name" value="' + esc(W.name) + '" placeholder="e.g. Andi">' +
         '<label>Market</label><input value="XAUUSD (gold)" disabled>' +
         '<label>Timeframes you use (tap to toggle)</label><div class="chips">' +
@@ -766,6 +767,8 @@
     const m = $('#tf_menu'); if (m) m.innerHTML = tfLabel(S.tf) + ' &#9662;';
     const pins = $('#tf_pins');
     if (pins) pins.innerHTML = TFS.filter((t) => favs.includes(t[0])).map((t) => '<button class="tf ' + (S.tf === t[0] ? 'on' : '') + '" data-tfs="' + t[0] + '">' + t[1] + '</button>').join('');
+    // on narrow phones the pinned timeframes scroll sideways: keep the active one in view
+    if (pins) requestAnimationFrame(() => { const on = pins.querySelector('.tf.on'); if (!on) return; const pr = pins.getBoundingClientRect(), r = on.getBoundingClientRect(); if (r.right > pr.right) pins.scrollLeft += r.right - pr.right + 4; else if (r.left < pr.left) pins.scrollLeft -= pr.left - r.left + 4; });
     const pn = $('#tf_panel');
     if (pn) pn.innerHTML = TFS.map((t) => '<div class="tfr"><button class="tfo ' + (S.tf === t[0] ? 'on' : '') + '" data-tfs="' + t[0] + '">' + t[1] + '</button><button class="star ' + (favs.includes(t[0]) ? 'on' : '') + '" data-star="' + t[0] + '" title="Pin to the bar">' + (favs.includes(t[0]) ? '&#9733;' : '&#9734;') + '</button></div>').join('');
     document.querySelectorAll('#tf_pins [data-tfs], #tf_panel [data-tfs]').forEach((b) => (b.onclick = () => { setTF(+b.dataset.tfs); const p = $('#tf_panel'); if (p) p.classList.remove('on'); }));
@@ -1844,11 +1847,15 @@
   }
   function kbCardHtml() {
     const km = keysMap();
+    if (!kbOpen && kbCapture == null) return '<div class="card"><b>Keyboard shortcuts</b><p class="muted sm">For laptops and tablets with a keyboard.</p><button class="btn ghost" id="kb_show">Show shortcuts</button></div>';
     return '<div class="card"><b>Keyboard shortcuts</b><p class="muted sm">For laptops. Click a button, then press the key (or a combination) you want. Backspace clears one. Esc cancels. Shortcuts work on the Replay screen when no pop-up is open.</p>' +
       ACTIONS.map((a) => '<div class="kbrow"><span>' + a[1] + '</span><button class="kbb' + (kbCapture === a[0] ? ' cap' : '') + '" data-kb="' + a[0] + '">' + (kbCapture === a[0] ? 'Press a key\u2026' : comboLabel(km[a[0]])) + '</button></div>').join('') +
       '<button class="btn ghost" id="kb_reset" style="margin-top:12px">Reset shortcuts to default</button></div>';
   }
+  // Collapsed by default: ~40 rows of laptop shortcuts are noise on a phone.
+  let kbOpen = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
   function bindKbUI() {
+    const sh = $('#kb_show'); if (sh) sh.onclick = () => { kbOpen = true; renderSettings(); };
     document.querySelectorAll('[data-kb]').forEach((b) => (b.onclick = () => { kbCapture = b.dataset.kb; renderSettings(); }));
     const r = $('#kb_reset'); if (r) r.onclick = () => { P.set.keys = {}; kbCapture = null; saveP(); renderSettings(); };
   }
@@ -2295,7 +2302,7 @@
     pause();
     if (S.open) { toast('Close your open trade first'); return; }
     const pnl = S.balance - S.startBal;
-    modal('<h3>End session?</h3><p>Result: <b class="' + (pnl >= 0 ? 'up' : 'dn') + '">' + fmt(pnl) + '</b> over ' + S.trades + ' trades.</p><div class="tbtns"><button class="ghost2" id="en_no">Keep going</button><button class="sell" id="en_yes">End</button></div>');
+    modal('<h3>End session?</h3><p>Result: <b class="' + (pnl >= 0 ? 'up' : 'dn') + '">' + fmt(pnl) + '</b> over ' + plural(S.trades, 'trade') + '.</p><div class="tbtns"><button class="ghost2" id="en_no">Keep going</button><button class="sell" id="en_yes">End</button></div>');
     $('#en_no').onclick = closeModal;
     $('#en_yes').onclick = runEnd;
   }
@@ -2326,7 +2333,7 @@
   function filterBar(all) {
     const f = dataFilter(), accts = [['all', 'All accounts'], ['none', 'Practice']].concat((P.accts || []).map((a) => [a.id, a.name]));
     const sel = (k, opts) => '<select data-df="' + k + '">' + opts.map((o) => '<option value="' + o[0] + '"' + (f[k] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>';
-    return '<div class="fbar">' + sel('mode', [['all', 'All journal modes'], ['trade', 'After every trade'], ['end', 'After the session']]) + sel('acct', accts) + sel('sess', [['all', 'All sessions'], ['Asia', 'Asia'], ['London', 'London'], ['New York', 'New York']]) + '</div>';
+    return '<div class="fbar">' + sel('mode', [['all', 'All modes'], ['trade', 'Per trade'], ['end', 'End of session']]) + sel('acct', accts) + sel('sess', [['all', 'All sessions'], ['Asia', 'Asia'], ['London', 'London'], ['New York', 'New York']]) + '</div>';
   }
   function filteredTrades() {
     ensureTlog(); const f = dataFilter();
@@ -2403,7 +2410,7 @@
     const rr = (l, v, cls) => '<div class="srow"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>';
     const sgn = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
     h += '<div class="kpis"><div><b>' + n + '</b><span>trades</span></div><div><b>' + wr.toFixed(0) + '%</b><span>win rate</span></div><div><b class="' + sgn(exp) + '">' + exp.toFixed(2) + 'R</b><span>expectancy</span></div><div><b>' + (gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--')) + '</b><span>profit factor</span></div></div>';
-    if (n < 30) h += '<div class="muted sm" style="margin:4px 2px">Only ' + n + ' trades. Under about 30, these numbers are mostly noise.</div>';
+    if (n < 30) h += '<div class="muted sm" style="margin:4px 2px">Only ' + plural(n, 'trade') + '. Under about 30, these numbers are mostly noise.</div>';
     h += '<div class="card"><b>Edge</b>' + rr('Net P&amp;L', fmt(net), sgn(net)) + rr('Total R', tr.toFixed(2) + 'R', sgn(tr)) + rr('Average win / loss', fmt(aw) + ' / ' + fmt(-al)) + rr('Average win / loss in R', awR.toFixed(2) + 'R / ' + alR.toFixed(2) + 'R') +
       rr('Payoff ratio (avg win / avg loss)', payoff ? payoff.toFixed(2) : '--') + rr('Win rate you need to break even', be ? be.toFixed(0) + '%' : '--', be ? (wr >= be ? 'up' : 'dn') : '') + rr('Best / worst trade', fmt(Math.max.apply(null, J.map((j) => j.pnl))) + ' / ' + fmt(Math.min.apply(null, J.map((j) => j.pnl)))) + '</div>';
     h += '<div class="card"><b>Risk and streaks</b>' + rr('Max drawdown (in R)', mdd.toFixed(2) + 'R', mdd > 6 ? 'dn' : '') + rr('Longest win streak / loss streak', bw + ' / ' + bl) + rr('Average hold: all / wins / losses', hm(hold(J)) + ' / ' + hm(hold(W)) + ' / ' + hm(hold(Lo))) + '</div>';
@@ -2534,7 +2541,7 @@
     $('#view').innerHTML = '<div class="page"><h2>Settings</h2>' +
       '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
-      '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts&trade;.</div></div>' +
+      '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">TradingView</a> Lightweight Charts&trade;.</div></div>' +
       '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Spot gold XAUUSD (Dukascopy bid), 1-minute, prices to 2 decimals, UTC.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + '<br>' + nd + ' trading days.' + (DS ? '' : ' More days are added automatically.') + '</div></div>' +
       '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Replay any market by importing candles as a CSV file, for example exported from MetaTrader, TradingView or Dukascopy. Columns: date/time, open, high, low, close (volume optional). 1-minute candles work best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button><input type="file" id="ds_file" accept=".csv,.txt,text/csv,text/plain" style="display:none"></div>' +
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Bottom edge (Home Screen app: raise until the gap is filled)</label><select id="st_bx">' + [0, 10, 20, 30, 40].map((v) => '<option value="' + v + '"' + ((P.set.bx || 0) === v ? ' selected' : '') + '>' + (v ? '+' + v + ' px' : 'Default') + '</option>').join('') + '</select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
