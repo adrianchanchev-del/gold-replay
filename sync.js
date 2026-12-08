@@ -7,6 +7,8 @@
   const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Terms of Use</a></p>';
   // Address of the Retest Premium worker on Cloudflare (premium-worker/worker.js). Empty = Premium buttons stay hidden.
   const PREMIUM_URL = 'https://retest-premium.adrian-chanchev.workers.dev';
+  // While Premium runs in Polar test mode, only these accounts see it. Empty the list to show it to everyone.
+  const PREMIUM_TESTERS = ['adrian.chanchev@gmail.com'];
   let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
 
@@ -35,6 +37,7 @@
   }
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
+    if (PREMIUM_TESTERS.length && !(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase()))) return '';
     if (!user) return '<div class="card"><b>Retest Premium</b><p class="muted sm">Sign in first, then you can upgrade to Premium.</p></div>';
     if (isPremium()) return '<div class="card"><b>Retest Premium \u2713</b><p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
     return '<div class="card"><b>Retest Premium</b><p class="muted sm">Support Retest and unlock everything. Prices include VAT. Cancel anytime.</p><p class="sm" id="pr_st"></p><button class="btn" id="pr_m">\u20ac2.99 / month</button> <button class="btn ghost" id="pr_y">\u20ac24.99 / year</button></div>';
