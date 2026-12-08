@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.26.2', BUILD = 'gr-v57';
+  const APP_VERSION = '0.26.3', BUILD = 'gr-v58';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2492,7 +2492,8 @@
       // Page starts at the screen top but ends early: the strip below is the system's, and it already
       // covers the home indicator. Reach into it if iOS lets us; keep every control above it either way.
       gap = sh - vh;
-      pb = Math.max(gap, bot) + 4;
+      // EDGE_OK: this phone showed it can draw inside the strip (Settings > App version > test).
+      pb = edgeOk() ? Math.max(Math.round(bot) - 8, 14) : Math.max(gap, bot);
     } else if (standalone && portrait && top === 0 && bot === 0 && sh - vh > 12) {
       // Page starts under the status bar and runs to the screen bottom with no insets reported:
       // leave room for the home indicator ourselves.
@@ -2504,7 +2505,22 @@
     const el = document.getElementById('v_disp');
     if (el) el.textContent = dispLine();
   }
-  const dispLine = () => 'Display ' + EDGE.sh + '/' + EDGE.vh + ', edges ' + Math.round(EDGE.top) + '/' + Math.round(EDGE.bot) + (EDGE.gap ? ', iOS gap ' + EDGE.gap : '');
+  const edgeOk = () => { try { return localStorage.getItem('retest.edge') === '1'; } catch (e) { return false; } };
+  const edgeAns = () => { try { return localStorage.getItem('retest.edge'); } catch (e) { return null; } };
+  const dispLine = () => 'Display ' + EDGE.sh + '/' + EDGE.vh + ', edges ' + Math.round(EDGE.top) + '/' + Math.round(EDGE.bot) + (EDGE.gap ? ', iOS gap ' + EDGE.gap + (edgeAns() === '1' ? ', strip: yes' : edgeAns() === '0' ? ', strip: no' : '') : '');
+  // One-tap check: can this phone draw inside the strip iOS leaves under the page?
+  function edgeTest() {
+    const g = EDGE.gap; if (!g) return;
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:' + (-g) + 'px;z-index:99999;background:#0d1117;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center';
+    o.innerHTML = '<div style="position:absolute;left:0;right:0;bottom:0;height:' + g + 'px;background:#2ea043"></div>' +
+      '<div style="max-width:320px"><h3 style="margin:0 0 10px">Bottom strip test</h3><p class="muted" style="margin:0 0 18px">Look at the very bottom edge of your screen, under this text. Is there a <b style="color:#2ea043">green bar</b> there?</p>' +
+      '<button class="btn" id="eg_y" style="width:100%;margin-bottom:10px">Yes, I see green</button><button class="btn ghost" id="eg_n" style="width:100%">No, it\'s dark</button></div>';
+    document.body.appendChild(o);
+    const done = (v) => { try { localStorage.setItem('retest.edge', v); } catch (e) {} o.remove(); applyBx(); toast(v === '1' ? 'Tab bar moved to the bottom' : 'Thanks, layout kept as is'); };
+    o.querySelector('#eg_y').onclick = () => done('1');
+    o.querySelector('#eg_n').onclick = () => done('0');
+  }
   function setCross(on) { P.set.cross = !!on; saveP(); try { chart.applyOptions({ crosshair: { mode: on ? 0 : 2 } }); } catch (e) {} }
   // Fullscreen chart: hides the top info/stats row and the bottom tab bar (keeps
   // the timeframe row and the trade dock, since both stay useful mid-session).
@@ -2577,7 +2593,7 @@
     const tfOpts = TFS.map((t) => '<option value="' + t[0] + '"' + ((P.set.tf || 15) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
     const spOpts = SPEEDS.map((v, i) => '<option value="' + i + '"' + (P.set.speed === i ? ' selected' : '') + '>' + v + 'x</option>').join('');
     $('#view').innerHTML = '<div class="page"><h2>Settings</h2>' +
-      '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_disp" class="muted sm">' + dispLine() + '</div><div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
+      '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_disp" class="muted sm">' + dispLine() + '</div>' + (EDGE.gap ? '<button class="btn ghost sm" id="v_edge" style="margin-top:8px">Test the bottom strip</button>' : '') + '<div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
       '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">TradingView</a> Lightweight Charts&trade;.</div></div>' +
       '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Spot gold XAUUSD (Dukascopy bid), 1-minute, prices to 2 decimals, UTC.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + '<br>' + nd + ' trading days.' + (DS ? '' : ' More days are added automatically.') + '</div></div>' +
@@ -2596,6 +2612,7 @@
     $('#v_force').onclick = forceRefresh;
     bindDataSets();
     $('#st_tf').onchange = () => { P.set.tf = +$('#st_tf').value; saveP(); toast('Saved'); };
+    if ($('#v_edge')) $('#v_edge').onclick = edgeTest;
     $('#st_cr').onchange = () => { P.set.cross = $('#st_cr').value === '1'; saveP(); toast('Saved'); };
     $('#st_sp').onchange = () => { P.set.speed = +$('#st_sp').value; speedI = P.set.speed; saveP(); toast('Saved'); };
     $('#st_sl').onchange = () => { P.set.noSL = $('#st_sl').value === '0'; saveP(); toast('Saved'); };
