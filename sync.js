@@ -1,7 +1,9 @@
 /* Retest cloud sync (Firebase Auth + Firestore). Loads Firebase lazily, so the app still starts offline. */
 (function () {
   'use strict';
-  const CFG = { apiKey: 'AIzaSyCpJyXT7bKU5hx9EmyXeyHMSO7ZSq8wvhY', authDomain: 'retest-16dee.firebaseapp.com', projectId: 'retest-16dee', storageBucket: 'retest-16dee.firebasestorage.app', messagingSenderId: '777287438035', appId: '1:777287438035:web:69bae0f0b1f947ea0f8e26' };
+  // authDomain is our own site: the Google sign-in helper pages are hosted at adrianchanchev-del.github.io/__/auth/
+  // (repo adrianchanchev-del/adrianchanchev-del.github.io). Same-site sign-in is what makes Google work in the iPhone home-screen app.
+  const CFG = { apiKey: 'AIzaSyCpJyXT7bKU5hx9EmyXeyHMSO7ZSq8wvhY', authDomain: 'adrianchanchev-del.github.io', projectId: 'retest-16dee', storageBucket: 'retest-16dee.firebasestorage.app', messagingSenderId: '777287438035', appId: '1:777287438035:web:69bae0f0b1f947ea0f8e26' };
   const V = '10.14.1', BASE = 'https://www.gstatic.com/firebasejs/' + V + '/';
   const MKEY = 'retest.sync.m', UKEY = 'retest.sync.uid';
   const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Terms of Use</a></p>';
@@ -18,6 +20,8 @@
       await loadScript(BASE + 'firebase-app-compat.js');
       await Promise.all([loadScript(BASE + 'firebase-auth-compat.js'), loadScript(BASE + 'firebase-firestore-compat.js')]);
       fb = window.firebase; fb.initializeApp(CFG); auth = fb.auth(); db = fb.firestore(); ready = true;
+      // Finish a Google sign-in that used a redirect (iPhone home-screen app). Errors show in the account card.
+      auth.getRedirectResult().catch((e) => { status = errMsg(e); refresh(); });
       auth.onAuthStateChanged((u) => { user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; watchPremium(); refresh(); if (u) firstSync(); });
     } catch (e) { status = 'Sync unavailable (offline?)'; refresh(); }
   }
@@ -151,6 +155,10 @@
     }
   }
 
+  // iPhone/iPad home-screen apps can't use Google's pop-up window, so they go to Google and come back instead.
+  const standalone = () => (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const googleSignIn = () => { const p = new fb.auth.GoogleAuthProvider(); return (isIOS() && standalone()) ? auth.signInWithRedirect(p) : auth.signInWithPopup(p); };
   const errMsg = (e) => ({ 'auth/invalid-credential': 'Wrong email or password', 'auth/invalid-email': 'That email looks wrong', 'auth/weak-password': 'Password needs 6+ characters', 'auth/email-already-in-use': 'That email already has an account, use Sign in', 'auth/popup-closed-by-user': 'Sign-in cancelled', 'auth/unauthorized-domain': 'This site is not an authorized domain in Firebase', 'auth/operation-not-allowed': 'That sign-in method is not enabled in Firebase' }[e.code] || e.message || 'Failed');
 
   window.Sync = {
@@ -181,7 +189,7 @@
       const cr = () => [$('#sy_em').value.trim(), $('#sy_pw').value];
       $('#sy_in').onclick = go(() => auth.signInWithEmailAndPassword(...cr()));
       $('#sy_up').onclick = go(() => auth.createUserWithEmailAndPassword(...cr()));
-      $('#sy_g').onclick = go(() => auth.signInWithPopup(new fb.auth.GoogleAuthProvider()));
+      $('#sy_g').onclick = go(() => { say('Opening Google\u2026'); return googleSignIn(); });
       $('#sy_rs').onclick = go(async () => { const e = $('#sy_em').value.trim(); if (!e) return say('Type your email first'); await auth.sendPasswordResetEmail(e); say('Reset email sent'); });
     }
   };
