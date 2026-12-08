@@ -796,7 +796,7 @@
     destroyChart();
     const LW = window.LightweightCharts;
     chart = LW.createChart($('#chart'), {
-      autoSize: true, layout: { background: { color: '#131722' }, textColor: '#9aa4b2', fontSize: 11, panes: { separatorColor: '#2a2e39' } },
+      autoSize: true, layout: { background: { color: '#131722' }, textColor: '#9aa4b2', fontSize: 11, panes: { separatorColor: '#2a2e39' }, attributionLogo: false },
       grid: { vertLines: { color: '#1b2030' }, horzLines: { color: '#1b2030' } },
       localization: { priceFormatter: (p) => p.toFixed(2) },
       timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6, borderColor: '#2a2e39', barSpacing: 9, minBarSpacing: 3 },
@@ -814,6 +814,28 @@
       },
     });
     mkApi = LW.createSeriesMarkers ? LW.createSeriesMarkers(series, []) : null;
+    requestAnimationFrame(fitMargins);
+  }
+  // Reserve room at the top and bottom of the price scale for the floating panels
+  // (drawing toolbar, favourite tools, play controls), so the newest candles and the
+  // volume bars are never hidden underneath them. Re-run whenever a panel moves.
+  let volSeries = null;
+  function fitMargins() {
+    const wrap = $('#chartwrap'); if (!chart || !series || !wrap) return;
+    const wr = wrap.getBoundingClientRect(), H = wr.height; if (!H) return;
+    let topPx = 0, botPx = 0;
+    ['#dtb', '#favis', '.island', '#qnote'].forEach((sel) => {
+      const el = $(sel); if (!el || el.offsetParent === null) return;
+      const r = el.getBoundingClientRect(); if (!r.height || r.left > wr.left + wr.width * 0.75) return;
+      const t = r.top - wr.top, b = r.bottom - wr.top;
+      if (b <= H * 0.45) topPx = Math.max(topPx, b); else if (t >= H * 0.55) botPx = Math.max(botPx, H - t);
+    });
+    let ts = 0; try { ts = chart.timeScale().height(); } catch (e) {}
+    try { if (chart.panes().length > 1) botPx = 0; } catch (e) {} // the island sits over the lower pane (RSI) instead
+    const top = Math.min(0.4, Math.max(0.08, (topPx + 10) / H)), bot = Math.min(0.4, Math.max(0.05, (botPx - ts + 10) / H));
+    const hasVol = !!volSeries, volH = hasVol ? 0.13 : 0;
+    try { series.priceScale().applyOptions({ scaleMargins: { top, bottom: bot + volH } }); } catch (e) {}
+    if (hasVol) { try { volSeries.priceScale().applyOptions({ scaleMargins: { top: 1 - bot - volH, bottom: bot } }); } catch (e) {} }
   }
   function loadTF(v) {
     HIST = E.candles(S.tf, S.cur, 700);
@@ -1361,7 +1383,7 @@
     el.style.display = fav.length ? '' : 'none';
     el.innerHTML = '<div class="grip" data-grip="fav" title="Drag to move">' + UI.grip + '</div>' + fav.map((id) => '<button class="ib' + (dTool === id ? ' on' : '') + '" data-dt="' + id + '" title="' + TOOL[id].name + '">' + TOOL[id].icon + '</button>').join('');
     el.querySelectorAll('[data-dt]').forEach((b) => (b.onclick = () => pickTool(dTool === b.dataset.dt ? 'cur' : b.dataset.dt)));
-    placeMovable('fav'); bindGrip(el.querySelector('.grip'), el, 'fav');
+    placeMovable('fav'); bindGrip(el.querySelector('.grip'), el, 'fav'); requestAnimationFrame(fitMargins);
   }
   function delSel() {
     if (dSel == null || !S.draws || !S.draws[dSel]) return;
@@ -1386,7 +1408,7 @@
   function watchMovables() {
     const wrap = $('#chartwrap'); if (!wrap) return;
     if (movableRO) { try { movableRO.disconnect(); } catch (e) {} }
-    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note'].forEach(placeMovable); });
+    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note'].forEach(placeMovable); fitMargins(); });
     movableRO.observe(wrap);
   }
   function resetMovables() { if (P.set) delete P.set.pos; saveP(); ['.island', '#favis', '#qnote'].forEach((s) => { const el = $(s); if (el) el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; }); }
@@ -1400,7 +1422,7 @@
     };
     g.onpointerup = g.onpointercancel = () => {
       if (!st) return; st = null; const wr = $('#chartwrap'); P.set.pos = P.set.pos || {};
-      P.set.pos[key] = { fx: parseFloat(el.style.left) / wr.clientWidth, fy: parseFloat(el.style.top) / wr.clientHeight }; saveP();
+      P.set.pos[key] = { fx: parseFloat(el.style.left) / wr.clientWidth, fy: parseFloat(el.style.top) / wr.clientHeight }; saveP(); fitMargins();
     };
     g.ondblclick = () => { if (P.set.pos) delete P.set.pos[key]; saveP(); el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; };
   }
@@ -1503,9 +1525,15 @@
     } catch (e) { return null; }
   }
   function applyView(v) {
-    const l1 = t2l(v.edgeT), span = Math.max(10, Math.min(900, v.span * (v.tfSec || S.tf * 60) / (S.tf * 60))); man = !!v.manual;
+    // Same timeframe: restore exactly. Different timeframe: keep the same number of
+    // bars on screen (converting by time made 15m -> 1m show ~900 hair-thin candles)
+    // and never leave the right edge more than a few bars past the newest candle.
+    const sameTf = !v.tfSec || v.tfSec === S.tf * 60;
+    let l1 = t2l(v.edgeT), span = Math.max(10, Math.min(900, v.span));
+    if (!sameTf) { span = Math.max(20, Math.min(300, v.span)); l1 = Math.min(l1, HIST.length - 1 + 6); if (l1 - span < -6) l1 = Math.min(HIST.length - 1 + 6, span - 6); }
+    man = !!v.manual && sameTf;
     chart.timeScale().setVisibleLogicalRange({ from: l1 - span, to: l1 });
-    if (v.manual && v.top != null && v.bot != null && isFinite(v.top) && isFinite(v.bot) && v.top > v.bot) { try { series.priceScale().setVisibleRange({ from: v.bot, to: v.top }); } catch (e) {} }
+    if (man && v.top != null && v.bot != null && isFinite(v.top) && isFinite(v.bot) && v.top > v.bot) { try { series.priceScale().setVisibleRange({ from: v.bot, to: v.top }); } catch (e) {} }
     else { PZ.k = v.k || 1; PZ.off = v.off || 0; try { series.priceScale().applyOptions({ autoScale: true }); } catch (e) {} }
     viewTouched = !!v.touched;
   }
@@ -1889,7 +1917,7 @@
   // ---- indicators ----
   function clearInd() { IS.forEach((x) => x.s.forEach((s) => { try { chart.removeSeries(s); } catch (e) {} })); IS = []; }
   function buildInd() {
-    clearInd(); if (!chart) return;
+    clearInd(); volSeries = null; if (!chart) return;
     const LW = window.LightweightCharts, base = { priceLineVisible: false, lastValueVisible: false, lineWidth: 1, crosshairMarkerVisible: false };
     (P.ind || []).forEach((d) => {
       if (!d.on) return;
@@ -1902,12 +1930,12 @@
         s = [r];
       } else if (d.type === 'vol') {
         const v = chart.addSeries(LW.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', priceLineVisible: false, lastValueVisible: false });
-        v.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } }); s = [v];
+        v.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } }); s = [v]; volSeries = v;
       }
       if (s) IS.push({ d, s });
     });
     try { const ps = chart.panes(); if (ps[1]) ps[1].setStretchFactor(0.4); } catch (e) {}
-    updateInd();
+    updateInd(); fitMargins();
   }
   function updateInd() {
     if (!IS.length || !HIST.length) return;
@@ -2431,6 +2459,7 @@
     $('#view').innerHTML = '<div class="page"><h2>Settings</h2>' +
       '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
+      '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts&trade;.</div></div>' +
       '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">Spot gold XAUUSD (Dukascopy bid), 1-minute, prices to 2 decimals, UTC.<br>' + fdate(ft) + ' to ' + fdate(lt) + '<br>' + nd + ' trading days. More days are added automatically.</div></div>' +
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Bottom edge (Home Screen app: raise until the gap is filled)</label><select id="st_bx">' + [0, 10, 20, 30, 40].map((v) => '<option value="' + v + '"' + ((P.set.bx || 0) === v ? ' selected' : '') + '>' + (v ? '+' + v + ' px' : 'Default') + '</option>').join('') + '</select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
