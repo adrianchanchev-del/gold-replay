@@ -3,7 +3,11 @@
   'use strict';
   const SPREAD = 0.30;   // USD per oz, applied half each side on market entry/exit
   const LEV = 20;
-  const E = { SPREAD, LEV };
+  // SC: integer price scale of the loaded data (100 = prices stored in cents, 2 decimals).
+  // DEC: decimals shown. UNIT: what one position unit is called. PK: how this market's
+  // prices compare to gold's (spreads, slippage and swaps are defined in gold dollars).
+  const E = { SPREAD, LEV, SC: 100, DEC: 2, UNIT: 'oz', PK: 1, IVL: 1 }; // IVL: minutes per candle
+  E.rp = (p) => Math.round(p * E.SC) / E.SC;
   let A = null, N = 0;   // interleaved Int32: t(min), o, h, l, c (cents), vol
 
   E.setBuffers = function (bufs) {
@@ -16,8 +20,8 @@
   };
   E.n = () => N;
   E.t = (i) => A[i * 6];
-  E.bar = (i) => ({ t: A[i * 6], o: A[i * 6 + 1] / 100, h: A[i * 6 + 2] / 100, l: A[i * 6 + 3] / 100, c: A[i * 6 + 4] / 100, v: A[i * 6 + 5] });
-  E.close = (i) => A[i * 6 + 4] / 100;
+  E.bar = (i) => ({ t: A[i * 6], o: A[i * 6 + 1] / E.SC, h: A[i * 6 + 2] / E.SC, l: A[i * 6 + 3] / E.SC, c: A[i * 6 + 4] / E.SC, v: A[i * 6 + 5] });
+  E.close = (i) => A[i * 6 + 4] / E.SC;
 
   // largest index with t <= tmin, or -1
   E.find = function (tmin) {
@@ -38,11 +42,11 @@
       if (b !== curB) {
         if (c) { out.push(c); if (out.length >= count) { c = null; break; } }
         curB = b;
-        c = { time: b * tf * 60, open: A[i * 6 + 1] / 100, high: A[i * 6 + 2] / 100, low: A[i * 6 + 3] / 100, close: A[i * 6 + 4] / 100, volume: A[i * 6 + 5] };
+        c = { time: b * tf * 60, open: A[i * 6 + 1] / E.SC, high: A[i * 6 + 2] / E.SC, low: A[i * 6 + 3] / E.SC, close: A[i * 6 + 4] / E.SC, volume: A[i * 6 + 5] };
       } else {
-        c.open = A[i * 6 + 1] / 100;
+        c.open = A[i * 6 + 1] / E.SC;
         c.volume += A[i * 6 + 5];
-        const h = A[i * 6 + 2] / 100, l = A[i * 6 + 3] / 100;
+        const h = A[i * 6 + 2] / E.SC, l = A[i * 6 + 3] / E.SC;
         if (h > c.high) c.high = h;
         if (l < c.low) c.low = l;
       }

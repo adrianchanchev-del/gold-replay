@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.25.4', BUILD = 'gr-v54';
+  const APP_VERSION = '0.26.0', BUILD = 'gr-v55';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -90,6 +90,19 @@
   // ---------- data ----------
   async function loadData() {
     const box = $('#app');
+    const dsId = window.CsvData ? CsvData.active() : '';
+    if (dsId) {
+      try {
+        const set = await CsvData.get(dsId);
+        if (set && set.buf) {
+          box.innerHTML = '<div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><div class="muted">Loading ' + esc(set.name) + '&hellip;</div></div>';
+          E.setBuffers([set.buf]); E.SC = Math.pow(10, set.dec); E.DEC = set.dec; E.UNIT = 'units'; E.PK = (set.spread || 10 / E.SC) / 0.30; E.IVL = set.ivl || 1;
+          DV = 'csv-' + set.id; DS = { id: set.id, name: set.name, spread: set.spread, ivl: set.ivl };
+          return;
+        }
+      } catch (e) {}
+      CsvData.setActive(''); // missing or unreadable: fall back to gold
+    }
     box.innerHTML = '<div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><div class="muted sm">v'+APP_VERSION+'</div><div id="prog" class="muted">Loading gold data&hellip;</div><div class="bar"><i id="pbar"></i></div></div>';
     const idx = await (await fetch('data-index.json')).json();
     let done = 0;
@@ -278,7 +291,8 @@
   }
 
   // ---------- session start ----------
-  const DV = 'duka-1';
+  let DV = 'duka-1'; // data version: a saved session only resumes on the same data set
+  let DS = null;     // the user's own data set in use, or null for built-in gold
   const SESSIONS = [['Asia', 0], ['London', 7], ['New York', 13]]; // UTC start hours
   const sessName = (tmin) => { const h = Math.floor((tmin % 1440) / 60); return h < 7 ? 'Asia' : h < 13 ? 'London' : h < 21 ? 'New York' : 'Late'; };
   const fmtDay = (d) => new Date(d * 86400000).toUTCString().slice(0, 16);
@@ -286,7 +300,7 @@
     const out = [], d0 = Math.floor(E.t(0) / 1440), d1 = Math.floor(E.t(E.n() - 1) / 1440);
     for (let d = d0; d <= d1; d++) {
       const a = E.find(d * 1440 - 1), b = E.find(d * 1440 + 1439);
-      if (b - a >= 300) out.push(d);
+      if (b - a >= Math.max(3, Math.floor(300 / (E.IVL || 1)))) out.push(d);
     }
     return out;
   }
@@ -297,8 +311,8 @@
   const runway = () => (E.n() && E.t(E.n() - 1) - E.t(0) > RUNWAY_MIN * 2 ? RUNWAY_MIN : 120);
   function startIdx(day, hour) {
     const tm = day * 1440 + hour * 60, i = E.find(tm - 1) + 1;
-    if (i >= E.n() || E.t(i) - tm > 180) return -1;
-    if (i < 120 || E.t(E.n() - 1) - E.t(i) < runway()) return -1;
+    if (i >= E.n() || E.t(i) - tm > Math.max(180, E.IVL || 1)) return -1;
+    if (i < Math.min(120, Math.floor(E.n() / 10)) || E.t(E.n() - 1) - E.t(i) < runway()) return -1;
     return i;
   }
   let selDay = null, selSess = 1;
@@ -311,6 +325,7 @@
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
     $('#view').innerHTML = '<div class="page"><h2>New session</h2>' +
+      '<div class="muted sm" style="margin:-4px 0 8px">Data: ' + (DS ? esc(DS.name) : 'Gold (built-in)') + ' &middot; change in Settings</div>' +
       '<div class="card" id="ac_box"></div><div class="card"><label>Day</label><select id="s_day">' + days.slice().reverse().map((d) => '<option value="' + d + '"' + (d === selDay ? ' selected' : '') + '>' + fmtDay(d) + '</option>').join('') + '</select>' +
       '<label>Session (UTC start time)</label><div class="chips" id="s_sess"></div>' +
       (runway() === RUNWAY_MIN ? '<div class="muted sm" style="margin:6px 0">Days run up to ' + d1 + ', so every session has at least a week of data after it.</div>' : '') +
@@ -377,24 +392,24 @@
   const AC = () => (P && P.accts && S && S.acct ? P.accts.find((x) => x.id === S.acct) || null : null);
   const dowOf = (t) => (Math.floor(t / 1440) + 4) % 7; // 0 = Sunday
   function spreadFor(t, a) {
-    if (!a || !a.cond) return 0.30;
+    if (!a || !a.cond) return 0.30 * E.PK;
     const c = a.cond, base = { tight: 0.2, normal: 0.3, wide: 0.5 }[c.spreadLvl || 'normal'];
-    if (!c.varSpread) return base;
+    if (!c.varSpread) return base * E.PK;
     const m = ((t % 1440) + 1440) % 1440; let k = 1;
     if (m >= 1260 && m < 1380) k = 3.5; else if (m < 420) k = 1.4;
     if (newsAt(t, 3, 'all')) k = Math.max(k, 8); else if (newsAt(t, 15, 'high')) k = Math.max(k, 2);
-    return +(base * k).toFixed(2);
+    return +(base * k * E.PK).toFixed(E.DEC + 1);
   }
   function slipAmt(t, c) {
-    const lvl = { low: 0.5, normal: 1, high: 2 }[c.slipLvl || 'normal'], mx = (newsAt(t, 5, 'all') ? 1.2 : 0.25) * lvl;
-    let v = Math.random() * mx; if (Math.random() < 0.2) v = -v * 0.5; return +v.toFixed(2);
+    const lvl = { low: 0.5, normal: 1, high: 2 }[c.slipLvl || 'normal'], mx = (newsAt(t, 5, 'all') ? 1.2 : 0.25) * lvl * E.PK;
+    let v = Math.random() * mx; if (Math.random() < 0.2) v = -v * 0.5; return E.rp(v);
   }
   function applyEnv() {
-    const a = AC(); let lev = 20, sp = 0.30, real = false;
+    const a = AC(); let lev = 20, sp = 0.30 * E.PK, real = false;
     if (a) { lev = a.lev || 20; if (a.cond) { real = !!a.cond.varSpread; sp = spreadFor(S ? E.t(S.cur) : 0, a); } }
     E.LEV = lev; E.SPREAD = sp; E.REAL = real; E.nowT = S ? E.t(S.cur) : 0;
   }
-  function tradeCond(a) { if (!a) return null; const c = a.type === 'live' ? a.cond : { comm: (a.cfg && a.cfg.comm) || 0 }; return (c.comm || c.swap) ? { comm: c.comm || 0, swap: !!c.swap, swapL: 0.20, swapS: 0.05 } : null; }
+  function tradeCond(a) { if (!a) return null; const c = a.type === 'live' ? a.cond : { comm: (a.cfg && a.cfg.comm) || 0 }; return (c.comm || c.swap) ? { comm: c.comm || 0, swap: !!c.swap, swapL: 0.20 * E.PK, swapS: 0.05 * E.PK } : null; }
 
   const ACT_STAGE = (a) => (a.type === 'live' ? 'Live' : a.status === 'failed' ? 'Failed' : a.stage === 'funded' ? 'Funded' : 'Phase ' + (a.phase + 1) + '/' + a.cfg.ph.length);
   function acctInit(a) {
@@ -806,14 +821,14 @@
     chart = LW.createChart($('#chart'), {
       autoSize: true, layout: { background: { color: '#131722' }, textColor: '#9aa4b2', fontSize: 11, panes: { separatorColor: '#2a2e39' }, attributionLogo: false },
       grid: { vertLines: { color: '#1b2030' }, horzLines: { color: '#1b2030' } },
-      localization: { priceFormatter: (p) => p.toFixed(2) },
+      localization: { priceFormatter: (p) => p.toFixed(E.DEC) },
       timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6, borderColor: '#2a2e39', barSpacing: 9, minBarSpacing: 3 },
       rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.08, bottom: 0.14 } }, crosshair: { mode: (P.set && P.set.cross) ? 0 : 2 },
     });
     PZ.k = 1; PZ.off = 0; man = false;
     series = chart.addSeries(LW.CandlestickSeries, {
       upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350', priceLineVisible: true,
-      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
+      priceFormat: { type: 'price', precision: E.DEC, minMove: 1 / E.SC },
       // price-axis wheel zoom / pan is applied on top of the automatic range
       autoscaleInfoProvider: (base) => {
         const r = base(); if (!r || !r.priceRange || (PZ.k === 1 && !PZ.off)) return r;
@@ -989,7 +1004,7 @@
   function unproj(x, y, snap) {
     const l = chart.timeScale().coordinateToLogical(x), p = series.coordinateToPrice(y);
     if (l == null || p == null) return null;
-    let o = { t: l2t(l), p: Math.round(p * 100) / 100, l };
+    let o = { t: l2t(l), p: E.rp(p), l };
     const mg = (P.set && P.set.magnet) || 0;
     if (snap && mg && HIST.length) {
       const i = Math.max(0, Math.min(HIST.length - 1, Math.round(l))), b = HIST[i];
@@ -1083,7 +1098,7 @@
   };
   RD.hline = (c, Q, d, e) => {
     e.L({ x: 0, y: Q[0].y }, { x: e.pw, y: Q[0].y });
-    e.post.push(() => tag(c, d.pts[0].p.toFixed(2), e.pw + 1, Q[0].y, d.color || DCOL, '#10141a', 'l'));
+    e.post.push(() => tag(c, d.pts[0].p.toFixed(E.DEC), e.pw + 1, Q[0].y, d.color || DCOL, '#10141a', 'l'));
   };
   RD.hray = (c, Q, d, e) => { e.L({ x: Q[0].x, y: Q[0].y }, { x: e.pw, y: Q[0].y }); };
   RD.vline = (c, Q, d, e) => e.L({ x: Q[0].x, y: 0 }, { x: Q[0].x, y: e.ph });
@@ -1134,12 +1149,12 @@
   }
   RD.fib = (c, Q, d, e) => {
     const x0 = Math.min(Q[0].x, Q[1].x), x1 = Math.max(Q[0].x, Q[1].x) + (Math.abs(Q[1].x - Q[0].x) < 40 ? 60 : 0), a = d.pts[0].p, b = d.pts[1].p;
-    fibLines(e, FIBS, (L) => b + (a - b) * L, x0, x1, (L, p) => L + ' (' + p.toFixed(2) + ')');
+    fibLines(e, FIBS, (L) => b + (a - b) * L, x0, x1, (L, p) => L + ' (' + p.toFixed(E.DEC) + ')');
     c.strokeStyle = '#787b86'; e.dash([4, 4]); c.globalAlpha = 0.6; e.L(Q[0], Q[1]); c.globalAlpha = 1; e.dash();
   };
   RD.fibext = (c, Q, d, e) => {
     const lv = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618], mv = d.pts[1].p - d.pts[0].p, base = d.pts[2].p;
-    fibLines(e, lv, (L) => base + mv * L, Math.min(Q[1].x, Q[2].x), Math.max(Q[2].x + 120, Q[1].x + 120), (L, p) => L + ' (' + p.toFixed(2) + ')');
+    fibLines(e, lv, (L) => base + mv * L, Math.min(Q[1].x, Q[2].x), Math.max(Q[2].x + 120, Q[1].x + 120), (L, p) => L + ' (' + p.toFixed(E.DEC) + ')');
     c.strokeStyle = '#787b86'; e.dash([4, 4]); e.poly(Q.slice(0, 3)); e.dash();
   };
   RD.fibchan = (c, Q, d, e) => {
@@ -1259,7 +1274,7 @@
     e.tag('Target: ' + sgn(st.tp - st.en) + f2(st.tp - st.en) + ' (' + sgn(st.tp - st.en) + f2(pctOf(st.en, st.tp)) + '%)  ' + fmt(st.reward), cx, b.y + (b.y < a.y ? -13 : 13), '#1b8a7f', '#fff', 'c');
     e.tag('Stop: ' + sgn(st.sl - st.en) + f2(st.sl - st.en) + ' (' + sgn(st.sl - st.en) + f2(pctOf(st.en, st.sl)) + '%)  -' + fmt(st.risk).replace('-', ''), cx, s.y + (s.y < a.y ? -13 : 13), '#c8433f', '#fff', 'c');
     const stat = st.status === 'target' ? 'Target hit +' + fmt(st.reward).replace('$', '$') : st.status === 'stop' ? 'Stopped -' + fmt(st.risk) : st.status === 'open' ? 'Open P&L ' + fmt(st.open) : 'Not entered yet';
-    e.tag(stat + '  |  Qty ' + st.units + ' oz  |  R:R ' + st.rr.toFixed(2), cx, a.y, '#363c4e', '#fff', 'c');
+    e.tag(stat + '  |  Qty ' + st.units + ' ' + E.UNIT + '  |  R:R ' + st.rr.toFixed(2), cx, a.y, '#363c4e', '#fff', 'c');
     void dir;
   }
   RD.longpos = posDraw; RD.shortpos = posDraw;
@@ -1336,8 +1351,8 @@
   RD.note = (c, Q, d, e) => { e.tag(d.text || '', Q[0].x, Q[0].y, d.color || DCOL, '#10141a', 'c'); };
   RD.comment = (c, Q, d, e) => { e.tag(d.text || '', Q[0].x + 4, Q[0].y - 14, '#363c4e'); c.beginPath(); c.arc(Q[0].x, Q[0].y, 3, 0, 6.3); c.fillStyle = d.color || DCOL; c.fill(); };
   RD.callout = (c, Q, d, e) => { e.L(Q[0], Q[1]); c.beginPath(); c.arc(Q[0].x, Q[0].y, 3.5, 0, 6.3); c.fillStyle = d.color || DCOL; c.fill(); e.tag(d.text || '', Q[1].x, Q[1].y, d.color || DCOL, '#10141a', 'c'); };
-  RD.pricelabel = (c, Q, d, e) => { c.fillStyle = d.color || DCOL; arrowHead(c, { x: Q[0].x + 12, y: Q[0].y }, { x: Q[0].x, y: Q[0].y }, 8); e.tag(d.pts[0].p.toFixed(2), Q[0].x + 6, Q[0].y, d.color || DCOL, '#10141a'); };
-  RD.pricenote = (c, Q, d, e) => { e.dash([3, 4]); e.L(Q[0], Q[1]); e.dash(); c.beginPath(); c.arc(Q[0].x, Q[0].y, 3, 0, 6.3); c.fillStyle = d.color || DCOL; c.fill(); e.tag((d.text || '') + '  ' + d.pts[0].p.toFixed(2), Q[1].x + 6, Q[1].y, d.color || DCOL, '#10141a'); };
+  RD.pricelabel = (c, Q, d, e) => { c.fillStyle = d.color || DCOL; arrowHead(c, { x: Q[0].x + 12, y: Q[0].y }, { x: Q[0].x, y: Q[0].y }, 8); e.tag(d.pts[0].p.toFixed(E.DEC), Q[0].x + 6, Q[0].y, d.color || DCOL, '#10141a'); };
+  RD.pricenote = (c, Q, d, e) => { e.dash([3, 4]); e.L(Q[0], Q[1]); e.dash(); c.beginPath(); c.arc(Q[0].x, Q[0].y, 3, 0, 6.3); c.fillStyle = d.color || DCOL; c.fill(); e.tag((d.text || '') + '  ' + d.pts[0].p.toFixed(E.DEC), Q[1].x + 6, Q[1].y, d.color || DCOL, '#10141a'); };
   RD.pin = (c, Q, d, e) => { e.L(Q[0], { x: Q[0].x, y: Q[0].y - 14 }); c.beginPath(); c.arc(Q[0].x, Q[0].y - 20, 7, 0, 6.3); c.fillStyle = d.color || DCOL; c.fill(); if (d.text) e.tag(d.text, Q[0].x + 12, Q[0].y - 22, '#363c4e'); };
   RD.signpost = (c, Q, d, e) => { e.L({ x: Q[0].x, y: Q[0].y }, { x: Q[0].x, y: e.ph }); e.tag(d.text || '', Q[0].x + 2, Q[0].y, d.color || DCOL, '#10141a'); };
   RD.flagnote = (c, Q, d, e) => { e.L(Q[0], { x: Q[0].x, y: Q[0].y - 36 }); e.tag(d.text || '', Q[0].x + 1, Q[0].y - 30, d.color || DCOL, '#10141a'); };
@@ -1500,7 +1515,7 @@
       ctx.beginPath(); ctx.moveTo(Math.round(mx) + .5, 0); ctx.lineTo(Math.round(mx) + .5, ps.ph); ctx.moveTo(0, Math.round(my) + .5); ctx.lineTo(ps.pw, Math.round(my) + .5); ctx.stroke(); ctx.restore(); }
       const pill = (txt, cx, cy) => { const w = ctx.measureText(txt).width + 12; ctx.fillStyle = '#363c4e'; ctx.fillRect(cx - w / 2, cy - 9, w, 18); ctx.fillStyle = '#e6edf3'; ctx.fillText(txt, cx, cy); };
       if (l != null) { const lab = tlabel(l2t(l), true); const w = ctx.measureText(lab).width + 12; pill(lab, Math.max(w / 2, Math.min(ps.pw - w / 2, mx)), ps.ph + 14); }
-      if (p != null && own) pill(p.toFixed(2), ps.pw + (ps.w - ps.pw) / 2, my);
+      if (p != null && own) pill(p.toFixed(E.DEC), ps.pw + (ps.w - ps.pw) / 2, my);
     }
   }
   function ovLoop() {
@@ -1599,7 +1614,7 @@
     if (n === 1) {
       if (dTool === 'longpos' || dTool === 'shortpos') {
         const dir = dTool === 'longpos' ? 1 : -1, dist = defaultDist(), t1 = l2t(u.l + 30);
-        addDraw({ type: dTool, pts: [{ t: u.t, p: u.p }, { t: t1, p: +(u.p + dir * dist * Math.max(1, P.plan.risk.minRR)).toFixed(2) }, { t: t1, p: +(u.p - dir * dist).toFixed(2) }] }); return;
+        addDraw({ type: dTool, pts: [{ t: u.t, p: u.p }, { t: t1, p: E.rp(u.p + dir * dist * Math.max(1, P.plan.risk.minRR)) }, { t: t1, p: E.rp(u.p - dir * dist) }] }); return;
       }
       const o = { type: dTool, pts: [{ t: u.t, p: u.p }] };
       if (TEXTY[dTool]) { const t = askText(''); if (!t) { dTool = 'cur'; drawTb(); setOvMode(); return; } o.text = t; }
@@ -1643,7 +1658,7 @@
             else if (dDrag.h === 1) { d.pts[1] = { t: u.t, p: u.p }; d.pts[2] = { t: u.t, p: d.pts[2].p }; }
             else d.pts[2] = { t: d.pts[1].t, p: u.p };
           } else d.pts[dDrag.h] = { t: u.t, p: u.p };
-        } else { const dl = u.l - dDrag.l0, dp = u.p - dDrag.p0; d.pts = dDrag.orig.map((q) => ({ t: l2t(t2l(q.t) + dl), p: Math.round((q.p + dp) * 100) / 100 })); }
+        } else { const dl = u.l - dDrag.l0, dp = u.p - dDrag.p0; d.pts = dDrag.orig.map((q) => ({ t: l2t(t2l(q.t) + dl), p: E.rp(q.p + dp) })); }
         setDirty();
       }
     });
@@ -1866,7 +1881,7 @@
   function openHistory() {
     const H = S.hist || [], o = S.open, net = S.balance - S.startBal;
     const row = (h, tag) => '<div class="card hrow"><div class="jt"><b>' + (h.dir > 0 ? 'LONG' : 'SHORT') + '</b> <span class="muted sm">' + fdate(h.t0).slice(5, 16) + '</span>' + (tag ? '<span class="sc">' + tag + '</span>' : '<span class="muted sm" style="margin-left:auto">' + h.reason + '</span>') + '</div>' +
-      '<div class="muted sm">' + h.entry.toFixed(2) + (h.exit != null ? ' &rarr; ' + h.exit.toFixed(2) : '') + ' &middot; ' + h.units + ' oz</div>' +
+      '<div class="muted sm">' + h.entry.toFixed(E.DEC) + (h.exit != null ? ' &rarr; ' + h.exit.toFixed(E.DEC) : '') + ' &middot; ' + h.units + ' ' + E.UNIT + '</div>' +
       (h.pnl != null ? '<div class="' + (h.pnl >= 0 ? 'up' : 'dn') + '">' + fmt(h.pnl) + ' (' + h.r.toFixed(2) + 'R)</div>' : '') + '</div>';
     let h = '<h3>Session trades</h3><div class="srow"><span>Closed trades</span><b>' + H.length + '</b></div><div class="srow"><span>Session P&amp;L</span><b class="' + (net >= 0 ? 'up' : 'dn') + '">' + fmt(net) + '</b></div>';
     if (o) { const f = E.floating(o, E.close(S.cur)); h += row({ dir: o.dir, t0: o.t0, entry: o.entry, units: o.units, pnl: f, r: o.riskUsd ? f / o.riskUsd : 0 }, 'OPEN'); }
@@ -2084,7 +2099,7 @@
     let units = t.units, risk = t.riskUsd;
     if (setup && which === 'sl') { const sz = E.size(t.startBal, t.riskPct, t.entry, price); units = sz.units; risk = sz.riskUsd; }
     const pnl = units * (price - t.entry) * t.dir, r = risk ? pnl / risk : 0;
-    if (which === 'sl') return 'SL ' + fmt(pnl) + (setup ? ' \u00b7 ' + units + ' oz' : '');
+    if (which === 'sl') return 'SL ' + fmt(pnl) + (setup ? ' \u00b7 ' + units + ' ' + E.UNIT + '' : '');
     return 'TP +' + fmt(Math.abs(pnl)).replace('$', '$') + ' \u00b7 ' + Math.abs(r).toFixed(1) + 'R';
   }
   function track() {
@@ -2117,7 +2132,7 @@
     const rect = $('#chart').getBoundingClientRect();
     let p = series.coordinateToPrice(e.clientY - rect.top);
     if (p == null) return;
-    p = Math.round(p * 100) / 100;
+    p = E.rp(p);
     const t = S.open, cur = E.close(S.cur), md = 0.5;
     if (drag.which === 'sl') p = t.dir > 0 ? Math.min(p, cur - md) : Math.max(p, cur + md);
     else p = t.dir > 0 ? Math.max(p, cur + md) : Math.min(p, cur - md);
@@ -2160,13 +2175,14 @@
   function updateOpenPanel() {
     const t = S.open, el = $('#o_pnl'); if (!t || !el) return;
     const f = E.floating(t, E.close(S.cur)), r = t.riskUsd ? f / t.riskUsd : 0;
-    $('#o_dir').textContent = (t.dir > 0 ? 'LONG ' : 'SHORT ') + t.units + ' oz';
-    $('#o_info').textContent = '@ ' + t.entry.toFixed(2);
+    $('#o_dir').textContent = (t.dir > 0 ? 'LONG ' : 'SHORT ') + t.units + ' ' + E.UNIT + '';
+    $('#o_info').textContent = '@ ' + t.entry.toFixed(E.DEC);
     el.textContent = fmt(f) + '  (' + r.toFixed(2) + 'R)'; el.className = 'big ' + (f >= 0 ? 'up' : 'dn');
   }
 
   function defaultDist() {
     const cs = E.candles(S.tf, S.cur, 20); let s = 0; cs.forEach((c) => (s += c.high - c.low));
+    if (E.PK !== 1) { const avg = cs.length ? s / cs.length : 0; return Math.max(10 / E.SC, E.rp(avg * 1.5)); } // own data: any market
     const avg = cs.length ? s / cs.length : 5; return Math.max(1, Math.round(avg * 1.5 * 10) / 10);
   }
   // BUY / SELL: market order at once, default SL and TP, you drag them where you want
@@ -2178,7 +2194,7 @@
     let rp = P.plan.risk.pct; if (ac && ac.cfg && ac.cfg.maxRisk && rp > ac.cfg.maxRisk) { rp = ac.cfg.maxRisk; toast('Risk capped at ' + rp + '% by the account rules'); }
     const slipIn = ac && ac.cond && ac.cond.slip ? slipAmt(E.t(S.cur), ac.cond) : 0;
     const plan = P.plan, px = E.close(S.cur), dist = defaultDist();
-    const slCalc = +(px - dir * dist).toFixed(2), tpCalc = +(px + dir * (E.SPREAD / 2 + (dist + E.SPREAD / 2) * Math.max(plan.risk.minRR, 1))).toFixed(2);
+    const slCalc = E.rp(px - dir * dist), tpCalc = E.rp(px + dir * (E.SPREAD / 2 + (dist + E.SPREAD / 2) * Math.max(plan.risk.minRR, 1)));
     const sl = (P.set && P.set.noSL) ? null : slCalc, tp = (P.set && P.set.noTP) ? null : tpCalc;
     const over = S.dayTrades >= plan.risk.maxTrades, breach = (S.dayStartBal - S.balance) >= S.dayStartBal * plan.risk.dailyLoss / 100;
     const tr = E.openTrade({ dir, price: px, sl, tp, sizeSl: slCalc, balance: S.balance, riskPct: rp, slip: slipIn, cond: tradeCond(ac), t: E.t(S.cur), check: null, note: '', ctx: { overTrades: over, dailyBreach: breach } });
@@ -2368,7 +2384,7 @@
   function tradeHistory(J) {
     if (!J.length) return '';
     const rows = J.slice().sort((a, b) => b.t1 - a.t1), shown = histAll ? rows : rows.slice(0, 25), NM = { SL: 'Stop', TP: 'Target', MANUAL: 'Manual', BREACH: 'Rules', WEEKEND: 'Weekend', STOPOUT: 'Stop-out' };
-    const px = (v) => (v == null ? '--' : (+v).toFixed(2));
+    const px = (v) => (v == null ? '--' : (+v).toFixed(E.DEC));
     return '<div class="card"><b>Trade history</b> <span class="muted sm">(' + J.length + ' trades, newest first)</span><div style="overflow-x:auto"><table class="dt th2"><tr><th>Closed</th><th>Dir</th><th>Entry</th><th>Exit</th><th>End</th><th>R</th><th>P&amp;L</th></tr>' +
       shown.map((j) => '<tr><td>' + fdate(j.t1).slice(5, 16) + '</td><td>' + (j.dir > 0 ? 'Long' : 'Short') + '</td><td>' + px(j.entry) + '</td><td>' + px(j.exit) + '</td><td>' + esc(NM[j.reason] || j.reason || '--') + '</td><td class="' + (j.r > 0 ? 'up' : j.r < 0 ? 'dn' : '') + '">' + (j.r == null ? '--' : j.r.toFixed(2)) + '</td><td class="' + (j.pnl > 0 ? 'up' : j.pnl < 0 ? 'dn' : '') + '">' + fmt(j.pnl, 0) + '</td></tr>').join('') + '</table></div>' +
       (rows.length > 25 ? '<button class="btn ghost" id="th_more" style="margin-top:8px">' + (histAll ? 'Show latest 25' : 'Show all ' + rows.length) + '</button>' : '') + '</div>';
@@ -2456,10 +2472,61 @@
   async function forceRefresh() {
     try { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } catch (e) {}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
-    const files = ['./', 'index.html', 'app.js', 'engine.js', 'sync.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'data-index.json'];
+    const files = ['./', 'index.html', 'app.js', 'engine.js', 'sync.js', 'csvdata.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'data-index.json'];
     await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
     location.replace(location.pathname + '?r=' + Date.now());
   }
+  // ---------- your own price data (CSV import, kept in IndexedDB by csvdata.js) ----------
+  const ivlLabel = (m) => (!m || m === 1 ? '1-minute' : m < 60 ? m + '-minute' : m % 1440 === 0 ? (m / 1440) + '-day' : m % 60 === 0 ? (m / 60) + '-hour' : m + '-minute');
+  const ddate = (tm) => new Date(tm * 60000).toISOString().slice(0, 10);
+  function switchData(id, label) {
+    const go = () => { CsvData.setActive(id); if (P.session) { P.session = null; saveP(); } location.reload(); };
+    if (!P.session) { go(); return; }
+    modal('<h3>Switch to ' + esc(label) + '?</h3><p class="muted sm">Your replay session in progress will end. Your journal, plan and accounts are kept.</p><div class="tbtns"><button class="ghost2" id="sw_no">Cancel</button><button class="close" id="sw_yes">Switch</button></div>');
+    $('#sw_no').onclick = closeModal; $('#sw_yes').onclick = () => { closeModal(); go(); };
+  }
+  async function bindDataSets() {
+    const box = $('#ds_list'); if (!box || !window.CsvData) return;
+    const cur = CsvData.active();
+    let sets = []; try { sets = await CsvData.list(); } catch (e) { box.textContent = 'Saved data sets could not be read on this device.'; }
+    if (!$('#ds_list')) return;
+    const row = (id, name, info) => '<div class="tr" style="display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid #2a2e39"><div style="flex:1;min-width:0"><b>' + esc(name) + '</b>' + (id === cur ? ' <span class="up">in use</span>' : '') + '<div class="muted sm">' + info + '</div></div>' +
+      (id === cur ? '' : '<button class="btn ghost" data-dsuse="' + esc(id) + '">Use</button>') + (id ? '<button class="btn ghost" data-dsdel="' + esc(id) + '" title="Delete">&times;</button>' : '') + '</div>';
+    box.innerHTML = row('', 'Gold (built-in)', 'XAUUSD, 1-minute') + sets.map((x) => row(x.id, x.name, ivlLabel(x.ivl) + ', ' + x.n.toLocaleString() + ' candles, ' + ddate(x.first) + ' to ' + ddate(x.last))).join('');
+    box.querySelectorAll('[data-dsuse]').forEach((b) => (b.onclick = () => { const id = b.dataset.dsuse, x = sets.find((y) => y.id === id); switchData(id, x ? x.name : 'gold'); }));
+    box.querySelectorAll('[data-dsdel]').forEach((b) => (b.onclick = () => {
+      const id = b.dataset.dsdel, x = sets.find((y) => y.id === id); if (!x) return;
+      modal('<h3>Delete ' + esc(x.name) + '?</h3><p class="muted sm">This removes the imported candles from this device. Journal entries stay.</p><div class="tbtns"><button class="ghost2" id="dd_no">Cancel</button><button class="close" id="dd_yes">Delete</button></div>');
+      $('#dd_no').onclick = closeModal;
+      $('#dd_yes').onclick = async () => { closeModal(); await CsvData.remove(id).catch(() => {}); if (id === cur) switchData('', 'gold'); else { toast('Deleted'); bindDataSets(); } };
+    }));
+    $('#ds_imp').onclick = () => $('#ds_file').click();
+    $('#ds_file').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importCsv(f); };
+  }
+  async function importCsv(file) {
+    if (file.size > 150 * 1024 * 1024) { toast('That file is over 150 MB. Export a shorter date range.'); return; }
+    modal('<h3>Reading ' + esc(file.name) + '&hellip;</h3><p class="muted sm">Big files can take a few seconds.</p>');
+    let p;
+    try { const text = await file.text(); await new Promise((r) => setTimeout(r, 30)); p = CsvData.parse(text); }
+    catch (e) { modal('<h3>Could not import</h3><p class="sm">' + esc(e.message || String(e)) + '</p><div class="tbtns"><button class="close" id="ci_ok">OK</button></div>'); $('#ci_ok').onclick = closeModal; return; }
+    const sp = CsvData.guessSpread(p), base = file.name.replace(/\.(csv|txt)$/i, '').slice(0, 40);
+    modal('<h3>Import ' + p.n.toLocaleString() + ' candles</h3><p class="muted sm">' + ivlLabel(p.ivl) + ' candles from ' + ddate(p.first) + ' to ' + ddate(p.last) + ', prices to ' + p.dec + ' decimals. Times are treated as UTC.' + (p.skipped ? ' Skipped ' + p.skipped + ' unreadable lines.' : '') + '</p>' +
+      p.warnings.map((w) => '<p class="sm dn">' + esc(w) + '</p>').join('') +
+      '<label>Name</label><input id="ci_name" value="' + esc(base) + '" maxlength="40" style="width:100%">' +
+      '<label>Spread (in price, e.g. 0.30 for gold, 0.0001 for EURUSD)</label><input id="ci_sp" type="number" step="any" min="0" value="' + sp + '" style="width:100%">' +
+      '<div class="tbtns"><button class="ghost2" id="ci_no">Cancel</button><button class="close" id="ci_yes">Save and use</button></div>');
+    $('#ci_no').onclick = closeModal;
+    $('#ci_yes').onclick = async () => {
+      const name = ($('#ci_name').value || '').trim() || base, spread = Math.max(0, +$('#ci_sp').value || 0) || Math.pow(10, -p.dec);
+      $('#ci_yes').disabled = true; $('#ci_yes').textContent = 'Saving…';
+      const id = 'ds' + Date.now().toString(36);
+      try {
+        await CsvData.save({ id, name, n: p.n, first: p.first, last: p.last, dec: p.dec, ivl: p.ivl, spread, added: Date.now(), buf: CsvData.pack(p) });
+        closeModal(); switchData(id, name);
+      } catch (e) { modal('<h3>Could not save</h3><p class="sm">' + esc(e.message || 'Not enough storage space on this device.') + '</p><div class="tbtns"><button class="close" id="ci_ok">OK</button></div>'); $('#ci_ok').onclick = closeModal; }
+    };
+  }
+
   function renderSettings() {
     const imgs = loadImgs(), ft = E.t(0), lt = E.t(E.n() - 1), nd = dayList().length;
     const tfOpts = TFS.map((t) => '<option value="' + t[0] + '"' + ((P.set.tf || 15) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
@@ -2468,7 +2535,8 @@
       '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
       '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> Lightweight Charts&trade;.</div></div>' +
-      '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">Spot gold XAUUSD (Dukascopy bid), 1-minute, prices to 2 decimals, UTC.<br>' + fdate(ft) + ' to ' + fdate(lt) + '<br>' + nd + ' trading days. More days are added automatically.</div></div>' +
+      '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Spot gold XAUUSD (Dukascopy bid), 1-minute, prices to 2 decimals, UTC.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + '<br>' + nd + ' trading days.' + (DS ? '' : ' More days are added automatically.') + '</div></div>' +
+      '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Replay any market by importing candles as a CSV file, for example exported from MetaTrader, TradingView or Dukascopy. Columns: date/time, open, high, low, close (volume optional). 1-minute candles work best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button><input type="file" id="ds_file" accept=".csv,.txt,text/csv,text/plain" style="display:none"></div>' +
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Bottom edge (Home Screen app: raise until the gap is filled)</label><select id="st_bx">' + [0, 10, 20, 30, 40].map((v) => '<option value="' + v + '"' + ((P.set.bx || 0) === v ? ' selected' : '') + '>' + (v ? '+' + v + ' px' : 'Default') + '</option>').join('') + '</select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
@@ -2481,6 +2549,7 @@
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Latest on server: could not check (offline?)' : lb === BUILD ? '<span class="up">Up to date</span> (' + lb + ')' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
     $('#v_check').onclick = () => { $('#v_latest').textContent = 'Latest on server: checking\u2026'; latestBuild().then((lb) => { $('#v_latest').innerHTML = !lb ? 'Could not check' : lb === BUILD ? '<span class="up">Up to date</span> (' + lb + ')' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; }); };
     $('#v_force').onclick = forceRefresh;
+    bindDataSets();
     $('#st_tf').onchange = () => { P.set.tf = +$('#st_tf').value; saveP(); toast('Saved'); };
     $('#st_cr').onchange = () => { P.set.cross = $('#st_cr').value === '1'; saveP(); toast('Saved'); };
     $('#st_bx').onchange = () => { P.set.bx = +$('#st_bx').value; saveP(); applyBx(); toast('Saved'); };
