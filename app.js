@@ -289,10 +289,16 @@
     }
     return out;
   }
+  // A session may only start if at least RUNWAY_MIN minutes (one calendar week,
+  // about 5 trading days) of data follow it, so a replay never runs out mid-trade.
+  // If the whole data set is shorter than that, fall back to the old 2-hour minimum.
+  const RUNWAY_MIN = 7 * 1440;
+  const runway = () => (E.n() && E.t(E.n() - 1) - E.t(0) > RUNWAY_MIN * 2 ? RUNWAY_MIN : 120);
   function startIdx(day, hour) {
     const tm = day * 1440 + hour * 60, i = E.find(tm - 1) + 1;
     if (i >= E.n() || E.t(i) - tm > 180) return -1;
-    return i >= 120 && i < E.n() - 120 ? i : -1;
+    if (i < 120 || E.t(E.n() - 1) - E.t(i) < runway()) return -1;
+    return i;
   }
   let selDay = null, selSess = 1;
   function renderStart() {
@@ -306,6 +312,7 @@
     $('#view').innerHTML = '<div class="page"><h2>New session</h2>' +
       '<div class="card" id="ac_box"></div><div class="card"><label>Day</label><select id="s_day">' + days.slice().reverse().map((d) => '<option value="' + d + '"' + (d === selDay ? ' selected' : '') + '>' + fmtDay(d) + '</option>').join('') + '</select>' +
       '<label>Session (UTC start time)</label><div class="chips" id="s_sess"></div>' +
+      (runway() === RUNWAY_MIN ? '<div class="muted sm" style="margin:6px 0">Days run up to ' + d1 + ', so every session has at least a week of data after it.</div>' : '') +
       '<button class="btn big" id="s_go">Begin session</button><button class="btn ghost big" id="s_rand">Random day and session</button>' +
       '</div>' +
       '<div class="card"><b>Your risk rules</b><div class="muted">' + P.plan.risk.pct + '% per trade &middot; min RR ' + P.plan.risk.minRR + ' &middot; ' + P.plan.risk.maxTrades + ' trades/day &middot; ' + P.plan.risk.dailyLoss + '% daily loss limit</div></div></div>';
