@@ -4,6 +4,7 @@
   const CFG = { apiKey: 'AIzaSyCpJyXT7bKU5hx9EmyXeyHMSO7ZSq8wvhY', authDomain: 'retest-16dee.firebaseapp.com', projectId: 'retest-16dee', storageBucket: 'retest-16dee.firebasestorage.app', messagingSenderId: '777287438035', appId: '1:777287438035:web:69bae0f0b1f947ea0f8e26' };
   const V = '10.14.1', BASE = 'https://www.gstatic.com/firebasejs/' + V + '/';
   const MKEY = 'retest.sync.m', UKEY = 'retest.sync.uid';
+  const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a></p>';
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
 
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
@@ -82,21 +83,44 @@
     else checkRemote();
   });
 
+  // Permanently delete the signed-in account: cloud data first, then the Firebase Auth user.
+  // Required by the App Store and Google Play for apps with accounts.
+  async function deleteAccount() {
+    if (!user) return;
+    const last = Date.parse(user.metadata && user.metadata.lastSignInTime) || 0;
+    if (Date.now() - last > 4 * 60 * 1000) { status = 'For safety, sign out and sign in again, then delete right away.'; refresh(); return; }
+    busy = true; clearTimeout(timer); timer = null; status = 'Deleting account\u2026'; refresh();
+    try {
+      const imgs = await imgCol().get();
+      const docs = imgs.docs;
+      for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
+      await docRef().delete();
+      await user.delete();
+      localStorage.removeItem(UKEY); localStorage.removeItem(MKEY);
+      status = 'Account deleted. Data on this device was kept.';
+    } catch (e) {
+      status = e.code === 'auth/requires-recent-login' ? 'Sign out and sign in again, then try deleting again.' : 'Delete failed: ' + (e.message || e.code);
+    }
+    busy = false; refresh();
+  }
+
   const errMsg = (e) => ({ 'auth/invalid-credential': 'Wrong email or password', 'auth/invalid-email': 'That email looks wrong', 'auth/weak-password': 'Password needs 6+ characters', 'auth/email-already-in-use': 'That email already has an account, use Sign in', 'auth/popup-closed-by-user': 'Sign-in cancelled', 'auth/unauthorized-domain': 'This site is not an authorized domain in Firebase', 'auth/operation-not-allowed': 'That sign-in method is not enabled in Firebase' }[e.code] || e.message || 'Failed');
 
   window.Sync = {
     attach(h) { H = h; boot(); },
     changed,
     cardHtml(welcome) {
-      if (user) return '<div class="card"><b>Account</b><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><button class="btn" id="sy_now">Upload this device</button> <button class="btn ghost" id="sy_pull">Load from cloud</button> <button class="btn ghost" id="sy_out">Sign out</button></div>';
+      if (user) return '<div class="card"><b>Account</b><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><button class="btn" id="sy_now">Upload this device</button> <button class="btn ghost" id="sy_pull">Load from cloud</button> <button class="btn ghost" id="sy_out">Sign out</button> <button class="btn ghost" id="sy_del" style="color:#f85149">Delete account</button>' + LEGAL + '</div>';
       return '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready ? '' : 'Loading\u2026 ') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
         '<input id="sy_em" type="email" placeholder="Email" autocomplete="email" style="width:100%;margin:4px 0"><input id="sy_pw" type="password" placeholder="Password" autocomplete="current-password" style="width:100%;margin:4px 0">' +
-        '<button class="btn" id="sy_in">Sign in</button> <button class="btn ghost" id="sy_up">Create account</button> <button class="btn ghost" id="sy_g">Google</button> <button class="btn ghost" id="sy_rs">Forgot password</button></div>';
+        '<button class="btn" id="sy_in">Sign in</button> <button class="btn ghost" id="sy_up">Create account</button> <button class="btn ghost" id="sy_g">Google</button> <button class="btn ghost" id="sy_rs">Forgot password</button>' + LEGAL + '</div>';
     },
     bind($) {
       const say = (t) => { const e = $('#sy_st'); if (e) e.textContent = t; };
       const go = (fn) => async () => { if (!ready) return say('Not loaded yet, check your connection'); try { await fn(); } catch (e) { say(errMsg(e)); } };
-      if (user) { $('#sy_now').onclick = () => { pushAll(true); }; $('#sy_pull').onclick = async () => { try { status = 'Loading\u2026'; refresh(); if (!(await pullApply())) { status = 'Nothing saved in the cloud yet'; refresh(); } } catch (e) { status = 'Load error: ' + (e.message || e.code); refresh(); } }; $('#sy_out').onclick = async () => { await auth.signOut(); localStorage.removeItem(UKEY); }; return; }
+      if (user) { $('#sy_now').onclick = () => { pushAll(true); }; $('#sy_pull').onclick = async () => { try { status = 'Loading\u2026'; refresh(); if (!(await pullApply())) { status = 'Nothing saved in the cloud yet'; refresh(); } } catch (e) { status = 'Load error: ' + (e.message || e.code); refresh(); } }; $('#sy_out').onclick = async () => { await auth.signOut(); localStorage.removeItem(UKEY); };
+        $('#sy_del').onclick = () => H.ask('<h3>Delete your account?</h3><p class="sm">This permanently deletes your account and everything saved in the cloud: plan, journal, accounts, notes, settings and pictures. It cannot be undone.</p><p class="muted sm">Data on this device is kept. If you have Retest Premium, cancel it in your App Store or Google Play settings.</p><div class="tbtns"><button class="ghost2" id="sy_dev">Cancel</button><button class="close" id="sy_cl" style="background:#da3633">Delete forever</button></div>', () => {}, () => deleteAccount());
+        return; }
       const cr = () => [$('#sy_em').value.trim(), $('#sy_pw').value];
       $('#sy_in').onclick = go(() => auth.signInWithEmailAndPassword(...cr()));
       $('#sy_up').onclick = go(() => auth.createUserWithEmailAndPassword(...cr()));
