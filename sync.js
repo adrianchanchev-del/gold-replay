@@ -4,7 +4,7 @@
   const CFG = { apiKey: 'AIzaSyCpJyXT7bKU5hx9EmyXeyHMSO7ZSq8wvhY', authDomain: 'retest-16dee.firebaseapp.com', projectId: 'retest-16dee', storageBucket: 'retest-16dee.firebasestorage.app', messagingSenderId: '777287438035', appId: '1:777287438035:web:69bae0f0b1f947ea0f8e26' };
   const V = '10.14.1', BASE = 'https://www.gstatic.com/firebasejs/' + V + '/';
   const MKEY = 'retest.sync.m', UKEY = 'retest.sync.uid';
-  const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a></p>';
+  const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">Terms of Use</a></p>';
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
 
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
@@ -85,10 +85,13 @@
 
   // Permanently delete the signed-in account: cloud data first, then the Firebase Auth user.
   // Required by the App Store and Google Play for apps with accounts.
+  const esc = (t) => String(t || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const who = () => user ? (user.email || user.displayName || 'this account') : '';
   async function deleteAccount() {
     if (!user) return;
     const last = Date.parse(user.metadata && user.metadata.lastSignInTime) || 0;
     if (Date.now() - last > 4 * 60 * 1000) { status = 'For safety, sign out and sign in again, then delete right away.'; refresh(); return; }
+    const gone = who();
     busy = true; clearTimeout(timer); timer = null; status = 'Deleting account\u2026'; refresh();
     try {
       const imgs = await imgCol().get();
@@ -97,7 +100,8 @@
       await docRef().delete();
       await user.delete();
       localStorage.removeItem(UKEY); localStorage.removeItem(MKEY);
-      status = 'Account deleted. Data on this device was kept.';
+      status = 'Deleted account ' + gone + '. Data on this device was kept.';
+      setTimeout(() => { status = 'Deleted account ' + gone + '. Data on this device was kept.'; refresh(); }, 500);
     } catch (e) {
       status = e.code === 'auth/requires-recent-login' ? 'Sign out and sign in again, then try deleting again.' : 'Delete failed: ' + (e.message || e.code);
     }
@@ -110,7 +114,7 @@
     attach(h) { H = h; boot(); },
     changed,
     cardHtml(welcome) {
-      if (user) return '<div class="card"><b>Account</b><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><button class="btn" id="sy_now">Upload this device</button> <button class="btn ghost" id="sy_pull">Load from cloud</button> <button class="btn ghost" id="sy_out">Sign out</button> <button class="btn ghost" id="sy_del" style="color:#f85149">Delete account</button>' + LEGAL + '</div>';
+      if (user) return '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><button class="btn" id="sy_now">Upload this device</button> <button class="btn ghost" id="sy_pull">Load from cloud</button> <button class="btn ghost" id="sy_out">Sign out</button> <button class="btn ghost" id="sy_del" style="color:#f85149">Delete account</button>' + LEGAL + '</div>';
       return '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready ? '' : 'Loading\u2026 ') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
         '<input id="sy_em" type="email" placeholder="Email" autocomplete="email" style="width:100%;margin:4px 0"><input id="sy_pw" type="password" placeholder="Password" autocomplete="current-password" style="width:100%;margin:4px 0">' +
         '<button class="btn" id="sy_in">Sign in</button> <button class="btn ghost" id="sy_up">Create account</button> <button class="btn ghost" id="sy_g">Google</button> <button class="btn ghost" id="sy_rs">Forgot password</button>' + LEGAL + '</div>';
@@ -119,7 +123,7 @@
       const say = (t) => { const e = $('#sy_st'); if (e) e.textContent = t; };
       const go = (fn) => async () => { if (!ready) return say('Not loaded yet, check your connection'); try { await fn(); } catch (e) { say(errMsg(e)); } };
       if (user) { $('#sy_now').onclick = () => { pushAll(true); }; $('#sy_pull').onclick = async () => { try { status = 'Loading\u2026'; refresh(); if (!(await pullApply())) { status = 'Nothing saved in the cloud yet'; refresh(); } } catch (e) { status = 'Load error: ' + (e.message || e.code); refresh(); } }; $('#sy_out').onclick = async () => { await auth.signOut(); localStorage.removeItem(UKEY); };
-        $('#sy_del').onclick = () => H.ask('<h3>Delete your account?</h3><p class="sm">This permanently deletes your account and everything saved in the cloud: plan, journal, accounts, notes, settings and pictures. It cannot be undone.</p><p class="muted sm">Data on this device is kept. If you have Retest Premium, cancel it in your App Store or Google Play settings.</p><div class="tbtns"><button class="ghost2" id="sy_dev">Cancel</button><button class="close" id="sy_cl" style="background:#da3633">Delete forever</button></div>', () => {}, () => deleteAccount());
+        $('#sy_del').onclick = () => H.ask('<h3>Delete this account?</h3><p class="sm">You are signed in as <b>' + esc(who()) + '</b>.</p><p class="sm">Only this account is deleted, with everything it saved in the cloud: plan, journal, accounts, notes, settings and pictures. Any other Retest account you have is not touched. This cannot be undone.</p><p class="muted sm">Data on this device is kept. If you have Retest Premium, cancel it in your App Store or Google Play settings.</p><div class="tbtns"><button class="ghost2" id="sy_dev">Cancel</button><button class="close" id="sy_cl" style="background:#da3633">Delete forever</button></div>', () => {}, () => deleteAccount());
         return; }
       const cr = () => [$('#sy_em').value.trim(), $('#sy_pw').value];
       $('#sy_in').onclick = go(() => auth.signInWithEmailAndPassword(...cr()));
