@@ -588,3 +588,18 @@ html.sa #legalov{padding-top:calc(env(safe-area-inset-top) + 40px)}
 #spottip .sprow .linkb{text-decoration:none;color:var(--mu);padding:8px 10px}
 #spottip .sprow .btn{margin:0;min-width:84px}
 @media (prefers-reduced-motion:reduce){#spothole,#spottip{transition:none}}
+
+/* v0.35 switch between saved accounts */
+.swlist{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.swlist.wel{margin-top:22px;width:100%}
+.swlist.wel>p{margin:0 0 2px;text-align:center}
+.swrow{display:flex;align-items:center;gap:8px}
+.swgo{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:var(--raise);border:0;border-radius:14px;padding:10px 12px;color:var(--tx);text-align:left;font:inherit;cursor:pointer}
+.swgo:active{opacity:.8}
+.swav{flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:var(--line);color:var(--tx);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px}
+.swtx{min-width:0;display:flex;flex-direction:column}
+.swtx b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.swtx i{font-style:normal;font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.swx{flex:0 0 auto;width:34px;height:34px;min-width:34px;background:transparent;border:0;color:var(--mu);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.swx svg{width:18px;height:18px}
+#sw_add{width:100%}
