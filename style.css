@@ -572,3 +572,8 @@ html.sa #legalov{padding-top:calc(env(safe-area-inset-top) + 40px)}
 #legalov .backbtn{margin-left:-4px;font-size:16px;color:var(--tx2)}
 #legalov iframe{flex:1;width:100%;border:0;background:var(--bg)}
 #legalov .backbtn svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}
+/* v0.33.5 account buttons: stacked, spaced, delete set apart */
+.acbtns{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.acbtns .btn,.acdanger .btn{width:100%;margin:0;min-height:46px}
+.acdanger{margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
+.acdanger .btn{color:var(--dn)!important;background:transparent}
