@@ -613,3 +613,44 @@ html.sa #legalov{padding-top:calc(env(safe-area-inset-top) + 40px)}
 #rpdrawer .dacct .stag.coin{margin:0;flex:0 0 auto;font-size:13px;padding:3px 10px}
 #rpdrawer .dasub{margin:-6px 0 0;font-size:12px;color:var(--mu)}
 .tfsep{height:1px;background:var(--line);margin:5px 4px}
+
+/* v0.37 drawing tools: side panel over the menu, favourites row with a pop-out */
+#dtpanel{position:fixed;top:0;bottom:0;left:0;z-index:10;width:min(84vw,330px);background:var(--bg);box-shadow:8px 0 30px rgba(0,0,0,.45);transform:translateX(-105%);transition:transform .22s ease;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 20px);display:flex;flex-direction:column;gap:12px}
+html.sa #dtpanel{padding-top:calc(env(safe-area-inset-top) + 40px)}
+.rp.dtopen #dtpanel{transform:none}
+@media (prefers-reduced-motion:reduce){#dtpanel{transition:none}}
+#dtpanel .dhead{display:flex;align-items:center;justify-content:space-between}
+#dtpanel .dhead .ib{background:var(--raise)}
+#dtpanel .dttl{font-size:18px;font-weight:600;color:var(--tx);margin-top:-4px}
+.dtog{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border-radius:14px;padding:12px 14px;font-size:15px;color:var(--tx);cursor:pointer}
+.dtog input{position:absolute;opacity:0;pointer-events:none}
+.dtog i{flex:0 0 auto;width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
+.dtog i::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--tx2);transition:transform .15s,background .15s}
+.dtog input:checked+i{background:var(--acc)}
+.dtog input:checked+i::after{transform:translateX(18px);background:var(--on-acc)}
+.dtog input:focus-visible+i{outline:2px solid var(--acc);outline-offset:2px}
+.dmag{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border-radius:14px;padding:8px 8px 8px 14px;font-size:15px;color:var(--tx)}
+.dmag .segs{display:flex;gap:2px;background:var(--bg);border-radius:999px;padding:3px}
+.dmag .segs button{border:0;background:none;color:var(--mu);font:inherit;font-size:13px;padding:5px 11px;border-radius:999px;cursor:pointer}
+.dmag .segs button.on{background:var(--raise);color:var(--tx)}
+.dtg{background:var(--card);border-radius:14px}
+.dtgh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:13px 14px;color:var(--tx);font:inherit;font-size:15px;font-weight:500;text-align:left;cursor:pointer}
+.dtgh span{flex:1}
+.dtgh em{font-style:normal;font-size:12px;color:var(--mu)}
+.dtgh .chev{width:18px;height:18px;color:var(--mu);transition:transform .15s}
+.dtg.gopen .dtgh .chev{transform:rotate(180deg)}
+.dtgb{display:none;padding:0 6px 8px}
+.dtg.gopen .dtgb{display:block}
+#dtpanel .tpcat{padding:10px 8px 4px;font-size:12px;color:var(--mu)}
+#dtpanel .tprow{display:flex;align-items:center}
+#dtpanel .tpn,.dfavpop .tpn{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;border:0;border-radius:10px;padding:9px 8px;color:var(--tx);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+#dtpanel .tpn:active,.dfavpop .tpn:active{background:var(--raise)}
+@media (hover:hover){#dtpanel .tpn:hover,.dfavpop .tpn:hover,.dtgh:hover{background:var(--raise)}}
+#dtpanel .tpi,.dfavpop .tpi{width:22px;height:22px;flex:0 0 auto;display:grid;place-items:center;color:var(--tx2)}
+#dtpanel .tpi svg,.dfavpop .tpi svg{width:20px;height:20px}
+#dtpanel .tps{flex:0 0 auto;width:36px;height:36px;background:none;border:0;color:var(--mu);display:grid;place-items:center;cursor:pointer;border-radius:10px}
+#dtpanel .tps svg{width:18px;height:18px}
+#dtpanel .tps.on{color:var(--gold)}
+.dfavw .rchev{width:16px;height:16px;margin-left:auto;color:var(--mu)}
+.dfavpop{position:fixed;z-index:20;min-width:200px;max-width:min(80vw,280px);max-height:70vh;overflow-y:auto;background:var(--raise);border-radius:14px;padding:6px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
+#dtpanel .tpn,.dfavpop .tpn{height:auto;min-height:38px;line-height:1.25}

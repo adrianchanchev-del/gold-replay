@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.36.0', BUILD = 'gr-v86';
+  const APP_VERSION = '0.37.0', BUILD = 'gr-v87';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -945,10 +945,10 @@
       '<div class="info2"><p id="h_when" class="dwhen"></p><div class="dacct"><button id="h_acct" class="dacn"></button><span id="h_coin" class="stag coin"></span></div><p id="h_asub" class="dasub" hidden></p>' +
       '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b><em class="sub">Day <u id="h_dcnt"></u></em></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg Reward</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div></div>' +
-      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_cross', '&#8982;', 'Crosshair') + drow('c_fs', '', 'Full screen') + '</div>' +
+      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_cross', '&#8982;', 'Crosshair') + drow('c_fs', '', 'Full screen') + '</div>' +
       '<div class="dsec"><h4>Session</h4><div class="spw"><span class="dlab">Speed</span><button id="c_speed"></button><div id="c_menu" class="spmenu"></div></div>' +
-      drow('c_sess', UI.skip, 'Next session') + drow('c_hist', UI.list, 'Trade history') + drow('c_note', UI.note, 'Quick note') + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside>' +
-      '<div id="chartwrap"><div id="chart"></div><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="toolpanel" class="toolpanel"></div><div id="ctxm" class="ctxm"></div>' +
+      drow('c_sess', UI.skip, 'Next session') + drow('c_hist', UI.list, 'Trade history') + drow('c_note', UI.note, 'Quick note') + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
+      '<div id="chartwrap"><div id="chart"></div><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
@@ -975,10 +975,11 @@
     $('#c_note').onclick = toggleNote;
     $('#c_end').onclick = endSession;
     // Left-side menu: everything except the chart, play / next candle and Buy / Sell lives here.
-    const rp = $('.rp'), dMenu = (on) => { rp.classList.toggle('dopen', on); if (on) pause(); };
+    const rp = $('.rp'), dMenu = (on) => { rp.classList.toggle('dopen', on); if (on) pause(); else { rp.classList.remove('dtopen'); closeFavPop(); } };
     $('#rp_menu').onclick = () => dMenu(true);
     $('#rp_x').onclick = $('#rpscrim').onclick = () => dMenu(false);
-    document.querySelector('[data-fw="rp_draw"]').onclick = () => { P.set.dOpen = true; saveP(); dMenu(false); drawTb(); drawFav(); requestAnimationFrame(fitMargins); };
+    document.querySelector('[data-fw="rp_draw"]').onclick = () => { drawToolPanel(); rp.classList.add('dtopen'); };
+    drawMenuFavs();
     const KEEP = { c_cross: 1, c_fs: 1 }; // toggles stay in the menu; everything else closes it
     document.querySelectorAll('#rpdrawer [data-fw]').forEach((r) => { if (r.dataset.fw === 'rp_draw') return; r.onclick = () => { const id = r.dataset.fw; if (!KEEP[id]) dMenu(false); $('#' + id).click(); }; });
     drawTradebar(); refreshHud(); drawLines();
@@ -1542,54 +1543,93 @@
     const ov = $('#ov'); if (!ov) return;
     ov.classList.toggle('act', dTool !== 'cur' || dGrab);
     document.querySelectorAll('[data-dt]').forEach((b) => b.classList.toggle('on', b.dataset.dt === dTool));
-    const tb = $('#dt_tools'); if (tb) tb.classList.toggle('on', dTool !== 'cur');
     const dl = $('#dt_del'); if (dl) dl.classList.toggle('dis', dSel == null);
   }
   function pickTool(id) {
     dTool = id; dDraft = null; if (id !== 'cur') { dSel = null; dGrab = false; }
-    const pn = $('#toolpanel'); if (pn) pn.classList.remove('on');
+    closeFavPop(); const rp = $('.rp'); if (rp && id !== 'cur') rp.classList.remove('dtopen', 'dopen');
     setDirty(); drawTb(); drawFav();
   }
   function cycleMagnet() { P.set.magnet = ((P.set.magnet || 0) + 1) % 3; saveP(); drawTb(); toast(magLabel()); }
-  function toggleFav(id) { let f = dfavs().slice(); f = f.includes(id) ? f.filter((x) => x !== id) : f.concat(id); P.set.dfavs = f; saveP(); drawFav(); drawToolPanel(); }
+  function toggleFav(id) { let f = dfavs().slice(); f = f.includes(id) ? f.filter((x) => x !== id) : f.concat(id); P.set.dfavs = f; saveP(); drawFav(); drawToolPanel(); drawMenuFavs(); }
   function drawTb() {
     const el = $('#dtb'); if (!el) return;
     const mg = (P.set && P.set.magnet) || 0, d = dSel != null && S.draws ? S.draws[dSel] : null;
-    // Calm by default: one pencil button. Opening it shows the drawing bar and favourite tools.
-    const open = !!(P.set && P.set.dOpen) || dTool !== 'cur' || dSel != null;
-    const fv = $('#favis'); if (fv) fv.classList.toggle('hid', !open);
+    // The drawing bar only shows while a tool is in use or a drawing is selected. Tools live in Menu > Drawing tools.
+    const open = dTool !== 'cur' || dSel != null;
     if (!open) {
       el.innerHTML = '';
       setOvMode(); return;
     }
-    el.innerHTML = '<button id="dt_x" class="ib" title="Hide drawing tools">' + UI.close + '</button><button id="dt_tools" class="ib' + (dTool !== 'cur' ? ' on' : '') + '" title="Drawing tools">' + (dTool !== 'cur' && TOOL[dTool] ? TOOL[dTool].icon : UI.pencil) + '</button>' +
-      '<button id="dt_cur" class="ib' + (dTool === 'cur' ? ' on' : '') + '" title="Cursor (Esc)">' + UI.cursor + '</button>' +
+    el.innerHTML = '<button id="dt_x" class="ib" title="Done (Esc)">' + UI.close + '</button>' + (dTool !== 'cur' && TOOL[dTool] ? '<button id="dt_cur" class="ib on" title="' + TOOL[dTool].name + ' (tap to stop)">' + TOOL[dTool].icon + '</button>' : '') +
       '<button id="dt_mag" class="ib' + (mg ? ' on' : '') + '" title="' + magLabel() + '">' + UI.magnet + (mg ? '<span class="mgb">' + (mg === 1 ? 'W' : 'S') + '</span>' : '') + '</button>' +
       '<button id="dt_del" class="ib dis" title="Delete selected drawing">' + UI.trash + '</button>' +
       (d ? '<span class="dsw">' + DSW.map((cl) => '<i data-dc="' + cl + '" style="background:' + cl + '"' + (d.color === cl ? ' class="on"' : '') + '></i>').join('') + '<button class="ib wd" id="dt_w" title="Line width">' + (d.w || 1.5) + '</button></span>' : '');
-    $('#dt_tools').onclick = (e) => { e.stopPropagation(); const p = $('#toolpanel'); drawToolPanel(); p.classList.toggle('on'); };
-    $('#dt_cur').onclick = () => { pickTool('cur'); };
-    $('#dt_x').onclick = () => { P.set.dOpen = false; saveP(); dSel = null; dGrab = false; pickTool('cur'); requestAnimationFrame(fitMargins); };
+    const dc = $('#dt_cur'); if (dc) dc.onclick = () => { pickTool('cur'); };
+    $('#dt_x').onclick = () => { dSel = null; dGrab = false; pickTool('cur'); requestAnimationFrame(fitMargins); };
     $('#dt_mag').onclick = cycleMagnet;
     $('#dt_del').onclick = delSel;
     document.querySelectorAll('[data-dc]').forEach((b) => (b.onclick = () => { if (d) { d.color = b.dataset.dc; saveP(); setDirty(); drawTb(); } }));
     const w = $('#dt_w'); if (w) w.onclick = () => { d.w = d.w === 1.5 || !d.w ? 3 : d.w === 3 ? 1 : 1.5; saveP(); setDirty(); drawTb(); };
     setOvMode();
   }
+  // Drawing tools: a side panel over the menu, grouped the way TradingView groups them.
+  const DGROUPS = [['Trend line tools', ['Lines', 'Channels', 'Pitchforks']], ['Gann and Fibonacci', ['Fibonacci', 'Gann']], ['Patterns', ['Patterns', 'Elliott waves', 'Cycles']],
+    ['Forecasting and measuring', ['Projection', 'Measure']], ['Shapes and brushes', ['Brushes and arrows', 'Shapes']], ['Text and notes', ['Text and notes']]];
+  const DCATN = { Patterns: 'Chart patterns' };
+  const favOnChart = () => !(P.set && P.set.favChart === false);
   function drawToolPanel() {
-    const pn = $('#toolpanel'); if (!pn) return; const fav = dfavs(); let cat = '', h = '';
-    TOOLS.forEach((t) => {
-      if (t[2] !== cat) { cat = t[2]; h += '<div class="tpcat">' + cat + '</div>'; }
-      h += '<div class="tprow"><button class="tpn" data-pt="' + t[0] + '"><span class="tpi">' + TOOL[t[0]].icon + '</span>' + t[1] + '</button><button class="tps' + (fav.includes(t[0]) ? ' on' : '') + '" data-pf="' + t[0] + '" title="Favorite">' + (fav.includes(t[0]) ? UI.starOn : UI.star) + '</button></div>';
+    const pn = $('#dtpanel'); if (!pn) return; const fav = dfavs(), og = (P.set && P.set.dtGroups) || [0], mg = (P.set && P.set.magnet) || 0, sc = pn.scrollTop;
+    const row = (t) => '<div class="tprow"><button class="tpn" data-pt="' + t[0] + '"><span class="tpi">' + TOOL[t[0]].icon + '</span>' + t[1] + '</button><button class="tps' + (fav.includes(t[0]) ? ' on' : '') + '" data-pf="' + t[0] + '" title="Favorite" aria-label="Favorite ' + t[1] + '">' + (fav.includes(t[0]) ? UI.starOn : UI.star) + '</button></div>';
+    let h = '<div class="dhead"><button class="backbtn" id="dt_back">' + UI.back + 'Menu</button><button id="dt_x2" class="ib" title="Close">' + UI.close + '</button></div><b class="dttl">Drawing tools</b>' +
+      '<label class="dtog"><span>Show favorites on chart</span><input type="checkbox" id="dt_fc"' + (favOnChart() ? ' checked' : '') + '><i></i></label>' +
+      '<div class="dmag"><span>Magnet</span><div class="segs">' + ['Off', 'Weak', 'Strong'].map((l, i) => '<button data-mg="' + i + '" class="' + (mg === i ? 'on' : '') + '">' + l + '</button>').join('') + '</div></div>';
+    DGROUPS.forEach((g, gi) => {
+      const ts = TOOLS.filter((t) => g[1].includes(t[2])), open = og.includes(gi);
+      h += '<div class="dtg' + (open ? ' gopen' : '') + '"><button class="dtgh" data-dg="' + gi + '"><span>' + g[0] + '</span><em>' + ts.length + '</em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="dtgb">' +
+        g[1].map((c) => (g[1].length > 1 ? '<div class="tpcat">' + (DCATN[c] || c) + '</div>' : '') + ts.filter((t) => t[2] === c).map(row).join('')).join('') + '</div></div>';
     });
-    pn.innerHTML = h;
+    pn.innerHTML = h; pn.scrollTop = sc;
+    const rp = $('.rp');
+    $('#dt_back').onclick = () => rp.classList.remove('dtopen');
+    $('#dt_x2').onclick = () => rp.classList.remove('dtopen', 'dopen');
+    $('#dt_fc').onchange = (e) => { P.set.favChart = e.target.checked; saveP(); drawFav(); };
+    pn.querySelectorAll('[data-mg]').forEach((b) => (b.onclick = () => { P.set.magnet = +b.dataset.mg; saveP(); drawTb(); drawToolPanel(); }));
+    pn.querySelectorAll('[data-dg]').forEach((b) => (b.onclick = () => { const gi = +b.dataset.dg; let o = ((P.set && P.set.dtGroups) || [0]).slice(); o = o.includes(gi) ? o.filter((x) => x !== gi) : o.concat(gi); P.set.dtGroups = o; saveP(); drawToolPanel(); }));
     pn.querySelectorAll('[data-pt]').forEach((b) => (b.onclick = () => pickTool(b.dataset.pt)));
-    pn.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const sc = pn.scrollTop; toggleFav(b.dataset.pf); pn.scrollTop = sc; }));
+    pn.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); toggleFav(b.dataset.pf); }));
   }
+  // Menu > Favorites: only there once something is starred. Hover (or tap) opens a small list beside the menu.
+  let favPopT = 0;
+  function closeFavPop() { clearTimeout(favPopT); const p = $('#dfavpop'); if (p) p.remove(); }
+  const closeFavSoon = () => { clearTimeout(favPopT); favPopT = setTimeout(closeFavPop, 220); };
+  function openFavPop() {
+    const row = $('#rp_favs'); if (!row) return; closeFavPop();
+    const fav = dfavs().filter((id) => TOOL[id]), r = row.getBoundingClientRect(), pop = document.createElement('div');
+    pop.id = 'dfavpop'; pop.className = 'dfavpop';
+    pop.innerHTML = fav.map((id) => '<button class="tpn" data-fp="' + id + '"><span class="tpi">' + TOOL[id].icon + '</span>' + TOOL[id].name + '</button>').join('');
+    document.body.appendChild(pop);
+    const W = innerWidth, pw = pop.offsetWidth, ph = pop.offsetHeight, dr = $('#rpdrawer').getBoundingClientRect();
+    let left = dr.right + 6, top = Math.max(8, Math.min(innerHeight - ph - 8, r.top - 6));
+    if (left + pw > W - 6) { left = Math.max(6, W - pw - 6); top = Math.min(innerHeight - ph - 8, r.bottom + 4); }
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+    pop.querySelectorAll('[data-fp]').forEach((b) => (b.onclick = () => pickTool(b.dataset.fp)));
+    pop.onmouseenter = () => clearTimeout(favPopT);
+    pop.onmouseleave = closeFavSoon;
+  }
+  function drawMenuFavs() {
+    const w = $('#rp_favw'); if (!w) return; const fav = dfavs().filter((id) => TOOL[id]);
+    if (!fav.length) { w.innerHTML = ''; closeFavPop(); return; }
+    w.innerHTML = '<button class="drow" id="rp_favs"><i class="dic">' + UI.star + '</i><span>Favorites</span><svg class="rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    const b = $('#rp_favs'), hover = matchMedia('(hover: hover)').matches;
+    if (hover) { b.onmouseenter = () => { clearTimeout(favPopT); if (!$('#dfavpop')) openFavPop(); }; b.onmouseleave = closeFavSoon; }
+    b.onclick = (e) => { e.stopPropagation(); if ($('#dfavpop') && !hover) closeFavPop(); else openFavPop(); };
+  }
+  document.addEventListener('pointerdown', (e) => { if ($('#dfavpop') && !e.target.closest('#dfavpop,#rp_favs')) closeFavPop(); }, true);
   function drawFav() {
     const el = $('#favis'); if (!el) return; const fav = dfavs().filter((id) => TOOL[id]);
     el.style.display = fav.length ? '' : 'none';
-    el.classList.toggle('hid', !((P.set && P.set.dOpen) || dTool !== 'cur' || dSel != null));
+    el.classList.toggle('hid', !favOnChart());
     el.innerHTML = '<div class="grip" data-grip="fav" title="Drag to move">' + UI.grip + '</div>' + fav.map((id) => '<button class="ib' + (dTool === id ? ' on' : '') + '" data-dt="' + id + '" title="' + TOOL[id].name + '">' + TOOL[id].icon + '</button>').join('');
     el.querySelectorAll('[data-dt]').forEach((b) => (b.onclick = () => pickTool(dTool === b.dataset.dt ? 'cur' : b.dataset.dt)));
     placeMovable('fav'); bindGrip(el.querySelector('.grip'), el, 'fav'); requestAnimationFrame(fitMargins);
@@ -1926,7 +1966,6 @@
     // right-click menu
     wrap.addEventListener('contextmenu', (e) => { e.preventDefault(); const { x, y } = localXY(e); openCtx(x, y); });
     wrap.addEventListener('pointerdown', (e) => { if (!e.target.closest('#ctxm')) closeCtx(); }, true);
-    wrap.addEventListener('pointerdown', (e) => { if (!e.target.closest('#toolpanel,#dt_tools')) { const p = $('#toolpanel'); if (p) p.classList.remove('on'); } }, true);
   }
 
   // ---------- right-click menu ----------
