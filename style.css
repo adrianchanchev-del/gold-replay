@@ -565,3 +565,10 @@ html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
 #modal.kbup .sheet{max-height:calc(var(--vvh,100vh) - 12px);border-radius:22px;padding-bottom:16px}
 @media (prefers-reduced-motion:reduce){#modal{transition:none}}
 .obsub{margin:0 0 4px;line-height:1.45}
+/* v0.33.4 Terms / Privacy inside the app */
+#legalov{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+html.sa #legalov{padding-top:calc(env(safe-area-inset-top) + 40px)}
+#legalov .lghead{padding:6px 14px 8px;flex:0 0 auto}
+#legalov .backbtn{margin-left:-4px;font-size:16px;color:var(--tx2)}
+#legalov iframe{flex:1;width:100%;border:0;background:var(--bg)}
+#legalov .backbtn svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}

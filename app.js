@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.33.3', BUILD = 'gr-v81';
+  const APP_VERSION = '0.33.4', BUILD = 'gr-v82';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -159,6 +159,16 @@
     W = JSON.parse(JSON.stringify(P.plan || defaultPlan()));
     W._editing = !!editing; wStep = editing ? 0 : -2; renderWizard();
   }
+  // Terms / Privacy open on top of the app (with Go back) instead of leaving it, so nothing in progress is lost.
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href$="terms.html"], a[href$="privacy.html"]'); if (!a) return;
+    e.preventDefault();
+    let ov = $('#legalov'); if (ov) ov.remove();
+    ov = document.createElement('div'); ov.id = 'legalov';
+    ov.innerHTML = '<div class="lghead"><button class="backbtn" id="lg_back">' + UI.back + 'Go back</button></div><iframe src="' + a.getAttribute('href') + '" title="' + esc(a.textContent) + '"></iframe>';
+    document.body.appendChild(ov);
+    $('#lg_back').onclick = () => ov.remove();
+  }, true);
   // ---------- first start: just Sign in or Create account ----------
   // Signing in loads the account's data; a new account (or one with nothing saved yet) starts with an empty
   // beginner plan via freshStart(). The detailed plan stays optional (Plan > Edit plan).
@@ -181,7 +191,7 @@
     $('#app').innerHTML = '<div class="wiz"><div class="wbody"><div class="wel"><img src="icon-192.png" class="welico" alt=""><h2>Your trading hub.</h2><p class="muted">Everything behind the scenes you need to succeed. Learn, Practice, and Evolve.</p>' +
       '<button class="btn big" id="w_create">Create account</button><button class="btn big ghost" id="w_signin">Sign in</button>' +
       (off || !window.Sync ? '<button class="linkb" id="w_local">No connection? Continue without an account</button>' : '') + '</div></div></div>';
-    $('#w_create').onclick = () => { OB = { nick: '', exp: null, markets: [], goal: null, heard: null }; createStep(0); };
+    $('#w_create').onclick = () => { OB = { nick: '', exp: null, markets: [], goal: null, heard: null, heardOther: '' }; createStep(0); };
     $('#w_signin').onclick = () => authSheet(false);
     const lo = $('#w_local'); if (lo) lo.onclick = freshStart;
   }
@@ -192,25 +202,27 @@
     { k: 'exp', q: 'How much have you traded?', one: [['new', 'Complete beginner'], ['some', 'Some experience'], ['pro', 'Experienced']] },
     { k: 'markets', q: 'What do you want to trade?', many: [['gold', 'Gold'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']], sub: 'If you don\'t know what these are, pick any and you can change them later.' },
     { k: 'goal', q: 'What\'s your main goal?', one: [['learn', 'Learn the basics'], ['prop', 'Pass a prop firm challenge'], ['test', 'Test my strategy']] },
-    { k: 'heard', q: 'How did you hear about Retest?', one: [['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['friend', 'A friend'], ['other', 'Other']] },
+    { k: 'heard', q: 'How did you hear about Retest?', one: [['shorts', 'Short videos (TikTok, Reels, Shorts)'], ['youtube', 'YouTube videos'], ['reddit', 'Reddit'], ['friend', 'A friend'], ['other', 'Other']] },
   ];
   function createStep(i) {
     if (i >= OBQ.length) { authSheet(true); return; }
     const Q = OBQ[i], dots = '<div class="obdots">' + OBQ.concat([0]).map((_, j) => '<i class="' + (j === i ? 'on' : j < i ? 'done' : '') + '"></i>').join('') + '</div>';
     let body = '';
     if (Q.k === 'nick') body = '<input id="ob_nick" placeholder="Nickname" maxlength="24" autocomplete="nickname" value="' + esc(OB.nick) + '">';
-    else if (Q.one) body = Q.one.map((o) => '<button class="obopt' + (OB[Q.k] === o[0] ? ' sel' : '') + '" data-ob="' + o[0] + '">' + o[1] + '</button>').join('');
+    else if (Q.one) body = Q.one.map((o) => '<button class="obopt' + (OB[Q.k] === o[0] ? ' sel' : '') + '" data-ob="' + o[0] + '">' + o[1] + '</button>').join('') +
+      (Q.k === 'heard' && OB.heard === 'other' ? '<input id="ob_other" placeholder="Where? (optional)" maxlength="60" value="' + esc(OB.heardOther || '') + '">' : '');
     else body = '<div class="chips obchips">' + Q.many.map((o) => '<span class="chip' + (OB[Q.k].includes(o[0]) ? ' on' : '') + '" data-obm="' + o[0] + '">' + o[1] + '</span>').join('') + '</div>';
-    const needNext = !Q.one;
+    const needNext = !Q.one || (Q.k === 'heard' && OB.heard === 'other');
     modal('<div class="auhead">' + (i ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' : '<span></span>') + dots + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
       '<h3>' + Q.q + '</h3>' + body + (Q.sub ? '<p class="muted sm obsub">' + Q.sub + '</p>' : '') +
       (needNext ? '<button class="btn big" id="ob_next">Next</button>' : ''), 'auth');
     $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
     const bk = $('#ob_back'); if (bk) bk.onclick = () => createStep(i - 1);
-    document.querySelectorAll('[data-ob]').forEach((b) => (b.onclick = () => { OB[Q.k] = b.dataset.ob; createStep(i + 1); }));
+    document.querySelectorAll('[data-ob]').forEach((b) => (b.onclick = () => { OB[Q.k] = b.dataset.ob; if (Q.k === 'heard' && b.dataset.ob === 'other') { createStep(i); const o = $('#ob_other'); if (o) o.focus(); return; } createStep(i + 1); }));
+    const oth = $('#ob_other'); if (oth) oth.oninput = () => { OB.heardOther = oth.value.trim(); };
     document.querySelectorAll('[data-obm]').forEach((c) => (c.onclick = () => { const v = c.dataset.obm, L = OB[Q.k]; OB[Q.k] = L.includes(v) ? L.filter((x) => x !== v) : L.concat(v); c.classList.toggle('on'); upd(); }));
     const nx = $('#ob_next'), nk = $('#ob_nick');
-    const upd = () => { if (nx) nx.disabled = Q.k === 'nick' ? !nk.value.trim() : !OB[Q.k].length; };
+    const upd = () => { if (nx) nx.disabled = Q.k === 'nick' ? !nk.value.trim() : !OB[Q.k] || !OB[Q.k].length; };
     if (nk) { nk.oninput = () => { OB.nick = nk.value.trim(); upd(); }; nk.onkeydown = (e) => { if (e.key === 'Enter' && !nx.disabled) nx.click(); }; setTimeout(() => nk.focus(), 60); }
     if (nx) { upd(); nx.onclick = () => createStep(i + 1); }
   }
