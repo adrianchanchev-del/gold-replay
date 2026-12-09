@@ -2576,8 +2576,8 @@
   }
   // Step-by-step guide for exporting candles from a broker's MetaTrader (free with almost every broker).
   function mtGuide() {
-    const step = (n, title, body) => '<div style="display:flex;gap:10px;margin:10px 0"><div style="flex:none;width:26px;height:26px;border-radius:50%;background:#2962ff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">' + n + '</div><div style="flex:1"><b>' + title + '</b><div class="muted sm">' + body + '</div></div></div>';
-    const key = (k) => '<span style="display:inline-block;padding:1px 6px;border:1px solid #434651;border-radius:5px;font-family:monospace">' + k + '</span>';
+    const step = (n, title, body) => '<div style="display:flex;gap:10px;margin:10px 0"><div style="flex:none;width:26px;height:26px;border-radius:50%;background:var(--acc);color:var(--on-acc);display:flex;align-items:center;justify-content:center;font-weight:700">' + n + '</div><div style="flex:1"><b>' + title + '</b><div class="muted sm">' + body + '</div></div></div>';
+    const key = (k) => '<span style="display:inline-block;padding:1px 6px;border:1px solid var(--line);border-radius:5px;font-family:monospace">' + k + '</span>';
     modal('<h3>Get data from MetaTrader</h3><p class="muted sm">Any broker\'s free MetaTrader works: forex, gold, indices like US30 or NAS100, oil. You need a computer (Windows, or MetaTrader 5 for Mac). A free demo account is enough.</p>' +
       '<p class="sm"><b>MetaTrader 5</b></p>' +
       step(1, 'Open the Symbols window', 'Press ' + key('Ctrl') + ' + ' + key('U') + ', or go to View &rarr; Symbols.') +
