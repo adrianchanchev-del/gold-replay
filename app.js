@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.39.0', BUILD = 'gr-v89';
+  const APP_VERSION = '0.40.0', BUILD = 'gr-v90';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -945,10 +945,10 @@
       '<div class="info2"><p id="h_when" class="dwhen"></p><div class="dacct"><button id="h_acct" class="dacn"></button><span id="h_coin" class="stag coin"></span></div><p id="h_asub" class="dasub" hidden></p>' +
       '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b><em class="sub">Day <u id="h_dcnt"></u></em></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg Reward</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div></div>' +
-      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_cross', '&#8982;', 'Crosshair') + '</div>' +
+      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_ct', CTICON.candles, 'Chart type <em>' + ctName() + '</em>') + drow('c_cross', '&#8982;', 'Crosshair') + '</div>' +
       '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + '</div>' +
       '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
-      '<div id="chartwrap"><div id="chart"></div><div class="rptl"><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><button id="c_note" class="ib" title="Quick note">' + UI.note + '</button><button id="c_fs" class="ib" title="Full screen">' + UI.expand + '</button></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
+      '<div id="chartwrap"><div id="chart"></div><div class="rptl"><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><button id="c_note" class="ib" title="Quick note">' + UI.note + '</button><button id="c_fs" class="ib" title="Full screen">' + UI.expand + '</button></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
@@ -966,6 +966,7 @@
     $('#chartwrap').addEventListener('pointerdown', (e) => { if (!e.target.closest('.spw')) $('#c_menu').classList.remove('on'); });
     $('#view').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tfmw')) { const p = $('#tf_panel'); if (p) p.classList.remove('on'); } });
     $('#c_ind').onclick = () => { pause(); openInd(); };
+    $('#c_ct').onclick = () => { pause(); openCtypes(); };
     setFs(!!(P.set && P.set.fschart));
     $('#c_fs').onclick = () => setFs(!document.body.classList.contains('fschart'), true);
     wireCross();
@@ -1012,8 +1013,15 @@
       rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.08, bottom: 0.14 } }, ...crossOpts(!!(P.set && P.set.cross)),
     });
     PZ.k = 1; PZ.off = 0; man = false;
-    series = chart.addSeries(LW.CandlestickSeries, {
-      upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350', priceLineVisible: true,
+    const ct = ctype(), UP = '#26a69a', DN = '#ef5350';
+    const look = ct === 'hollow' ? [LW.CandlestickSeries, { upColor: 'rgba(0,0,0,0)', downColor: DN, borderVisible: true, borderUpColor: UP, borderDownColor: DN, wickUpColor: UP, wickDownColor: DN }]
+      : ct === 'bars' || ct === 'hlc' ? [LW.BarSeries, { upColor: UP, downColor: DN, openVisible: ct === 'bars', thinBars: false }]
+      : ct === 'line' || ct === 'step' ? [LW.LineSeries, { color: '#4f8cff', lineWidth: 2, lineType: ct === 'step' ? 1 : 0, crosshairMarkerRadius: 3 }]
+      : ct === 'area' ? [LW.AreaSeries, { lineColor: '#4f8cff', topColor: 'rgba(79,140,255,.35)', bottomColor: 'rgba(79,140,255,0)', lineWidth: 2 }]
+      : ct === 'baseline' ? [LW.BaselineSeries, { baseValue: { type: 'price', price: 0 }, topLineColor: UP, topFillColor1: 'rgba(38,166,154,.28)', topFillColor2: 'rgba(38,166,154,.04)', bottomLineColor: DN, bottomFillColor1: 'rgba(239,83,80,.04)', bottomFillColor2: 'rgba(239,83,80,.28)', lineWidth: 2 }]
+      : [LW.CandlestickSeries, { upColor: UP, downColor: DN, borderVisible: false, wickUpColor: UP, wickDownColor: DN }];
+    series = chart.addSeries(look[0], Object.assign(look[1], {
+      priceLineVisible: true,
       priceFormat: { type: 'price', precision: E.DEC, minMove: 1 / E.SC },
       // price-axis wheel zoom / pan is applied on top of the automatic range
       autoscaleInfoProvider: (base) => {
@@ -1021,9 +1029,52 @@
         const a = r.priceRange.minValue, b = r.priceRange.maxValue, c = (a + b) / 2, hh = (b - a) / 2 * PZ.k, o = (b - a) * PZ.off;
         return { priceRange: { minValue: c - hh + o, maxValue: c + hh + o }, margins: r.margins };
       },
-    });
+    }));
     mkApi = LW.createSeriesMarkers ? LW.createSeriesMarkers(series, []) : null;
     requestAnimationFrame(fitMargins);
+  }
+  // ---- chart types: the real candles (HIST) stay as they are; only what the main series shows changes ----
+  const CTYPES = [['candles', 'Candles'], ['hollow', 'Hollow candles'], ['ha', 'Heikin Ashi'], ['bars', 'Bars'], ['hlc', 'HLC bars'], ['line', 'Line'], ['step', 'Step line'], ['area', 'Area'], ['baseline', 'Baseline']];
+  const ctype = () => { const t = P.set && P.set.ctype; return CTYPES.some((x) => x[0] === t) ? t : 'candles'; };
+  const ctName = () => CTYPES.find((x) => x[0] === ctype())[1];
+  let HA = [];
+  const haOf = (b, p) => { const c = (b.open + b.high + b.low + b.close) / 4, o = p ? (p.open + p.close) / 2 : (b.open + b.close) / 2; return { time: b.time, open: o, high: Math.max(b.high, o, c), low: Math.min(b.low, o, c), close: c }; };
+  function mainSet() {
+    const ct = ctype();
+    if (ct === 'ha') { HA = []; HIST.forEach((b, i) => HA.push(haOf(b, HA[i - 1]))); series.setData(HA); return; }
+    if (ct === 'line' || ct === 'step' || ct === 'area' || ct === 'baseline') {
+      if (ct === 'baseline' && HIST.length) { try { series.applyOptions({ baseValue: { type: 'price', price: HIST[Math.max(0, HIST.length - 60)].close } }); } catch (e) {} }
+      series.setData(HIST.map((b) => ({ time: b.time, value: b.close }))); return;
+    }
+    series.setData(HIST);
+  }
+  function mainUpd(b) {
+    const ct = ctype();
+    if (ct === 'ha') { const n = HIST.length; if (HA.length && HA[HA.length - 1].time === b.time) HA.pop(); while (HA.length > n - 1) HA.pop(); HA.push(haOf(b, HA[HA.length - 1])); series.update(HA[HA.length - 1]); return; }
+    if (ct === 'line' || ct === 'step' || ct === 'area' || ct === 'baseline') { series.update({ time: b.time, value: b.close }); return; }
+    series.update(b);
+  }
+  function setCtype(t) {
+    if (!S || t === ctype()) return; P.set.ctype = t; saveP();
+    const view = captureView(); mountChart(); loadTF(view); drawLines(); refreshHud();
+    const r = $('#c_ct'); if (r) r.parentElement.querySelector('span').innerHTML = 'Chart type <em>' + ctName() + '</em>';
+    toast(ctName());
+  }
+  function openCtypes() {
+    modal('<div class="ihead"><h3>Chart type</h3><button class="ib" id="ct_x" title="Close">' + UI.close + '</button></div><div class="ctlist">' + CTYPES.map((x) => '<button class="ctrow' + (x[0] === ctype() ? ' on' : '') + '" data-ct="' + x[0] + '"><span class="ctic">' + CTICON[x[0]] + '</span>' + x[1] + '</button>').join('') + '</div>', 'ind ctsheet');
+    $('#ct_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
+    document.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { closeModal(); setCtype(b.dataset.ct); }));
+  }
+  // Indicator labels at the top left of the chart: tap one for its settings, the eye hides or shows it.
+  function drawLegend() {
+    const el = $('#ilg'); if (!el) return; const RT = window.RTIND;
+    const L = (P.ind || []).map((e, i) => ({ e, i, d: RT.DEF[e.type] })).filter((x) => x.d);
+    const open = !!(P.set && P.set.lgOpen), more = L.length > 2 && !open ? L.length - 2 : 0;
+    el.classList.toggle('open', open);
+    el.innerHTML = (more ? L.slice(0, 2) : L).map(({ e, i, d }) => '<span class="lgc' + (e.on ? '' : ' off') + '"><button class="lgn" data-lg="' + i + '" title="Settings"><i style="background:' + e.col[d.outs[0].k] + '"></i>' + esc(RT.label(e)) + '</button><button class="lge" data-lgon="' + i + '" title="' + (e.on ? 'Hide' : 'Show') + '" aria-label="' + (e.on ? 'Hide ' : 'Show ') + esc(d.short) + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + (e.on ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" opacity=".4"/><path d="M4 4l16 16"/>') + '</svg></button></span>').join('') + (more ? '<button class="lgc lgm" id="lg_more">+' + more + ' more</button>' : L.length > 2 ? '<button class="lgc lgm" id="lg_more">Show less</button>' : '');
+    const lm = $('#lg_more'); if (lm) lm.onclick = (ev) => { ev.stopPropagation(); P.set.lgOpen = !open; saveP(); drawLegend(); };
+    el.querySelectorAll('[data-lg]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); pause(); openInd(+b.dataset.lg); }));
+    el.querySelectorAll('[data-lgon]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const e = P.ind[+b.dataset.lgon]; e.on = !e.on; saveP(); buildInd(); }));
   }
   // Reserve room at the top and bottom of the price scale for the floating panels
   // (drawing toolbar, favourite tools, play controls), so the newest candles and the
@@ -1048,7 +1099,7 @@
   }
   function loadTF(v) {
     HIST = E.candles(S.tf, S.cur, 700);
-    series.setData(HIST); S.run = HIST[HIST.length - 1] || null;
+    mainSet(); S.run = HIST[HIST.length - 1] || null;
     buildInd(); refreshMarkers(); dVer++;
     if (v) { applyView(v); return; }
     PZ.k = 1; PZ.off = 0; man = false; try { series.priceScale().applyOptions({ autoScale: true }); } catch (e) {}
@@ -1149,6 +1200,17 @@
     ['flagnote', 'Flag note', 'Text and notes', 1, Pa('M6 21V4') + Pa('M6 4H19V12H6')],
   ];
   const TOOL = {}; TOOLS.forEach((t) => (TOOL[t[0]] = { id: t[0], name: t[1], cat: t[2], n: t[3], icon: svg(t[4]) }));
+  const CTICON = {
+    candles: svg(Pa('M8 4V20M16 4V20') + '<rect x="5.5" y="8" width="5" height="8" rx="1" fill="currentColor"/><rect x="13.5" y="6" width="5" height="9" rx="1"/>'),
+    hollow: svg(Pa('M8 4V20M16 4V20') + '<rect x="5.5" y="8" width="5" height="8" rx="1"/><rect x="13.5" y="6" width="5" height="9" rx="1"/>'),
+    ha: svg(Pa('M8 3V21M16 3V21') + '<rect x="5.5" y="9" width="5" height="9" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="5" height="9" rx="1" fill="currentColor" fill-opacity=".45"/>'),
+    bars: svg(Pa('M8 4V20M5 8H8M8 16H11M16 4V20M13 7H16M16 15H19')),
+    hlc: svg(Pa('M8 4V20M8 16H11M16 4V20M16 15H19')),
+    line: svg(Pa('M3 17L9 11L13 14L21 6')),
+    step: svg(Pa('M3 17H8V11H13V14H17V6H21')),
+    area: svg(Pa('M3 17L9 11L13 14L21 6') + Pa('M3 17L9 11L13 14L21 6V20H3Z', 'fill="currentColor" fill-opacity=".25" stroke="none"')),
+    baseline: svg(Pa('M3 12H21', 'stroke-dasharray="2 2"') + Pa('M3 15L8 8L13 16L21 9')),
+  };
   const UI = {
     pencil: svg(Pa('M4 20L5 15L16 4L20 8L9 19Z') + Pa('M14 6L18 10')),
     cursor: svg(Pa('M6 3L18 12L12 13L9 19Z')),
@@ -1570,6 +1632,7 @@
     const mg = (P.set && P.set.magnet) || 0, d = dSel != null && S.draws ? S.draws[dSel] : null;
     // The drawing bar only shows while a tool is in use or a drawing is selected. Tools live in Menu > Drawing tools.
     const open = dTool !== 'cur' || dSel != null;
+    const cw = $('#chartwrap'); if (cw) cw.classList.toggle('drawing', open);
     if (!open) {
       el.innerHTML = '';
       setOvMode(); return;
@@ -2202,7 +2265,7 @@
       IS.push({ d: e, def: d, s: out });
     });
     try { chart.panes().forEach((p, i) => { if (i) p.setStretchFactor(0.35); }); } catch (e) {}
-    updateInd(); fitMargins();
+    updateInd(); fitMargins(); drawLegend();
   }
   function updateInd() {
     if (!IS.length || !HIST.length) return;
@@ -2218,9 +2281,9 @@
   // ---- indicator picker: search, favourites, categories, and settings for each indicator on the chart ----
   const ICOLS = ['#e6c14b', '#ff9f43', '#ef5350', '#ff6f91', '#c792ea', '#9b8cff', '#4f8cff', '#5ad1c4', '#26a69a', '#8d929a', '#e6e8eb'];
   const ifavs = () => (P.set && Array.isArray(P.set.ifav) ? P.set.ifav : []);
-  function openInd() {
+  function openInd(start) {
     P.ind = P.ind || []; const RT = window.RTIND;
-    let q = '', view = -1;
+    let q = '', view = start == null ? -1 : start;
     const apply = () => { saveP(); buildInd(); };
     const addInd = (id) => { const e = RT.norm({ type: id }); if (id !== 'vol' && RT.DEF[id].pane === 'main' && RT.DEF[id].outs.length === 1) { const used = P.ind.map((x) => x.col[RT.DEF[x.type].outs[0].k]); const c = ICOLS.find((x) => !used.includes(x)); if (c) e.col[RT.DEF[id].outs[0].k] = c; } P.ind.push(e); apply(); toast(RT.DEF[id].short + ' added'); };
     const star = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5L14.6 9L20.5 9.7L16 13.8L17.3 19.8L12 16.8L6.7 19.8L8 13.8L3.5 9.7L9.4 9Z"' + (on ? ' fill="currentColor"' : '') + '/></svg>';
@@ -2275,7 +2338,7 @@
       $('#i_rm').onclick = () => { P.ind.splice(i, 1); view = -1; apply(); draw(); };
     }
     draw();
-    if (!('ontouchstart' in window)) setTimeout(() => { const f = $('#i_q'); if (f) f.focus(); }, 60);
+    if (view < 0 && !('ontouchstart' in window)) setTimeout(() => { const f = $('#i_q'); if (f) f.focus(); }, 60);
   }
 
   function dayRoll() {
@@ -2284,7 +2347,7 @@
   }
   const wAcc = { dy: 0, shift: false, raf: 0 };
   let trimView = null;
-  function setDataKeep() { const v = trimView || captureView(); trimView = null; series.setData(HIST); if (v) applyView(v); }
+  function setDataKeep() { const v = trimView || captureView(); trimView = null; mainSet(); if (v) applyView(v); }
   function sync(crossed, stepped, trimmed) {
     if (!stepped || !series) return;
     if (trimmed) setDataKeep();
@@ -2298,7 +2361,7 @@
       S.run = E.mergeBar(S.run, S.tf, S.cur);
       const last = HIST[HIST.length - 1];
       if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; if (HIST.length > 3000) { if (!trimView) trimView = captureView(); HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
-      if (series && !trimmed) series.update(S.run);
+      if (series && !trimmed) mainUpd(S.run);
       dayRoll();
       if (S.open) {
         const r = E.stepTrade(S.open, S.cur);
