@@ -65,7 +65,10 @@
       const iDate = h0.indexOf('date'), iTime = h0.indexOf('time');
       if (iDate >= 0 && iTime >= 0) { col.date = iDate; col.time = iTime; }
       if (col.date < 0) col.date = 0;
-      if (col.o < 0 || col.h < 0 || col.l < 0 || col.c < 0) throw new Error('Could not find Open, High, Low and Close columns in the header.');
+      if (col.o < 0 || col.h < 0 || col.l < 0 || col.c < 0) {
+        if (h0.some((x) => x === 'bid' || x === 'ask')) throw new Error('This looks like tick data (Bid/Ask). In MetaTrader, export Bars with the 1-minute timeframe (M1) instead of Ticks.');
+        throw new Error('Could not find Open, High, Low and Close columns in the header.');
+      }
       rows = rows.slice(1);
     } else {
       const r = rows[0];
@@ -117,6 +120,25 @@
     return +Math.max(tick, Math.round(med * 0.1 / tick) * tick).toFixed(p.dec);
   }
 
+  // File bytes -> text. MetaTrader can save exports as UTF-16, so check the byte order mark
+  // (and stray zero bytes) before falling back to UTF-8.
+  function decode(buf) {
+    const b = new Uint8Array(buf);
+    let enc = 'utf-8';
+    if (b[0] === 0xff && b[1] === 0xfe) enc = 'utf-16le';
+    else if (b[0] === 0xfe && b[1] === 0xff) enc = 'utf-16be';
+    else if (b.length > 3 && b[1] === 0 && b[3] === 0 && b[0] !== 0) enc = 'utf-16le';
+    else if (b.length > 3 && b[0] === 0 && b[2] === 0 && b[1] !== 0) enc = 'utf-16be';
+    return new TextDecoder(enc).decode(b).replace(/^\uFEFF/, '');
+  }
+  // "EURUSD_M1_202401020000_202412312359.csv" (MetaTrader 5 export) -> "EURUSD M1"
+  function niceName(file) {
+    const base = String(file).replace(/\.(csv|txt|tsv)$/i, '');
+    const m = /^([A-Za-z0-9.#!_-]+?)_(M1|M5|M15|M30|H1|H4|D1)(?:_\d{8,12}){0,2}$/.exec(base) || /^([A-Za-z0-9.#!-]+?)(1|5|15|30|60|240|1440)$/.exec(base);
+    if (m) return (m[1].replace(/_+$/, '') + ' ' + (/^\d+$/.test(m[2]) ? ({ 60: 'H1', 240: 'H4', 1440: 'D1' }[m[2]] || 'M' + m[2]) : m[2])).slice(0, 40);
+    return base.slice(0, 40);
+  }
+
   // ---------- storage (IndexedDB) ----------
   function db() {
     return new Promise((res, rej) => {
@@ -142,7 +164,7 @@
   }
 
   const ACTIVE = 'retest.ds';
-  const api = { parse, pack, guessSpread, save, get, remove, list,
+  const api = { parse, decode, niceName, pack, guessSpread, save, get, remove, list,
     active: () => { try { return localStorage.getItem(ACTIVE) || ''; } catch (e) { return ''; } },
     setActive: (id) => { try { if (id) localStorage.setItem(ACTIVE, id); else localStorage.removeItem(ACTIVE); } catch (e) {} } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CsvData = api;

@@ -2571,15 +2571,35 @@
       $('#dd_yes').onclick = async () => { closeModal(); await CsvData.remove(id).catch(() => {}); if (id === cur) switchData('', 'gold'); else { toast('Deleted'); bindDataSets(); } };
     }));
     $('#ds_imp').onclick = () => $('#ds_file').click();
+    $('#ds_how').onclick = mtGuide;
     $('#ds_file').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importCsv(f); };
+  }
+  // Step-by-step guide for exporting candles from a broker's MetaTrader (free with almost every broker).
+  function mtGuide() {
+    const step = (n, title, body) => '<div style="display:flex;gap:10px;margin:10px 0"><div style="flex:none;width:26px;height:26px;border-radius:50%;background:#2962ff;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">' + n + '</div><div style="flex:1"><b>' + title + '</b><div class="muted sm">' + body + '</div></div></div>';
+    const key = (k) => '<span style="display:inline-block;padding:1px 6px;border:1px solid #434651;border-radius:5px;font-family:monospace">' + k + '</span>';
+    modal('<h3>Get data from MetaTrader</h3><p class="muted sm">Any broker\'s free MetaTrader works: forex, gold, indices like US30 or NAS100, oil. You need a computer (Windows, or MetaTrader 5 for Mac). A free demo account is enough.</p>' +
+      '<p class="sm"><b>MetaTrader 5</b></p>' +
+      step(1, 'Open the Symbols window', 'Press ' + key('Ctrl') + ' + ' + key('U') + ', or go to View &rarr; Symbols.') +
+      step(2, 'Pick your instrument', 'Open the <b>Bars</b> tab, then choose the symbol (for example NAS100) and the timeframe <b>M1</b>.') +
+      step(3, 'Choose dates and load', 'Set a start and end date (a few months is a good start) and press <b>Request</b>.') +
+      step(4, 'Export', 'Press <b>Export Bars</b> and save the .csv file.') +
+      '<p class="sm"><b>MetaTrader 4</b></p>' +
+      step(1, 'Open the History Center', 'Press ' + key('F2') + ', or go to Tools &rarr; History Center.') +
+      step(2, 'Pick symbol and M1', 'Open your symbol, double-click <b>1 Minute (M1)</b>, then press <b>Export</b> and save the .csv file.') +
+      '<p class="sm"><b>Then</b></p>' +
+      step('&check;', 'Import it into Retest', 'Send the file to your phone (email, iCloud, Google Drive), then tap <b>Import CSV file</b> here and pick it.') +
+      '<p class="muted sm">The data is for your own practice and stays on this device. Retest does not upload or share it.</p>' +
+      '<div class="tbtns"><button class="close" id="mg_ok">Got it</button></div>');
+    $('#mg_ok').onclick = closeModal;
   }
   async function importCsv(file) {
     if (file.size > 150 * 1024 * 1024) { toast('That file is over 150 MB. Export a shorter date range.'); return; }
     modal('<h3>Reading ' + esc(file.name) + '&hellip;</h3><p class="muted sm">Big files can take a few seconds.</p>');
     let p;
-    try { const text = await file.text(); await new Promise((r) => setTimeout(r, 30)); p = CsvData.parse(text); }
+    try { const text = CsvData.decode(await file.arrayBuffer()); await new Promise((r) => setTimeout(r, 30)); p = CsvData.parse(text); }
     catch (e) { modal('<h3>Could not import</h3><p class="sm">' + esc(e.message || String(e)) + '</p><div class="tbtns"><button class="close" id="ci_ok">OK</button></div>'); $('#ci_ok').onclick = closeModal; return; }
-    const sp = CsvData.guessSpread(p), base = file.name.replace(/\.(csv|txt)$/i, '').slice(0, 40);
+    const sp = CsvData.guessSpread(p), base = CsvData.niceName(file.name);
     modal('<h3>Import ' + p.n.toLocaleString() + ' candles</h3><p class="muted sm">' + ivlLabel(p.ivl) + ' candles from ' + ddate(p.first) + ' to ' + ddate(p.last) + ', prices to ' + p.dec + ' decimals. Times are treated as UTC.' + (p.skipped ? ' Skipped ' + p.skipped + ' unreadable lines.' : '') + '</p>' +
       p.warnings.map((w) => '<p class="sm dn">' + esc(w) + '</p>').join('') +
       '<label>Name</label><input id="ci_name" value="' + esc(base) + '" maxlength="40" style="width:100%">' +
@@ -2606,7 +2626,7 @@
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
       '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">TradingView</a> Lightweight Charts&trade;.</div></div>' +
       '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Gold (XAUUSD), 1-minute candles.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + ', ' + nd + ' trading days' + '</div></div>' +
-      '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Import candles from a CSV file (MetaTrader, TradingView, Dukascopy). 1-minute data works best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button><input type="file" id="ds_file" accept=".csv,.txt,text/csv,text/plain" style="display:none"></div>' +
+      '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Import candles from a CSV file (MetaTrader, TradingView, Dukascopy). 1-minute data works best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button> <button class="btn ghost" id="ds_how">How to get data from MetaTrader</button><input type="file" id="ds_file" accept=".csv,.txt,.tsv,text/csv,text/plain" style="display:none"></div>' +
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
