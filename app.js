@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.32.0', BUILD = 'gr-v77';
+  const APP_VERSION = '0.33.0', BUILD = 'gr-v78';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -78,7 +78,7 @@
 
   // ---------- modal / toast ----------
   function modal(html, cls) {
-    const m = $('#modal');
+    const m = $('#modal'); m.onclick = null;
     m.innerHTML = '<div class="sheet ' + (cls || '') + '">' + html + '</div>';
     m.classList.add('on');
   }
@@ -128,6 +128,7 @@
       refresh: () => { if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
       applyRemote: (p, imgs, m) => { frozen = true; p._m = m; localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(IKEY, JSON.stringify(imgs || [])); localStorage.setItem('retest.sync.m', String(m)); location.reload(); },
       wipe: () => { frozen = true; localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
+      fresh: () => freshStart(),
       ask: (html, onDev, onCloud) => { modal(html); $('#sy_dev').onclick = () => { closeModal(); onDev(); }; $('#sy_cl').onclick = () => { closeModal(); onCloud(); }; }
     });
     try { await loadData(); } catch (e) {
@@ -143,41 +144,88 @@
   // ---------- wizard ----------
   function startWizard(editing) {
     W = JSON.parse(JSON.stringify(P.plan || defaultPlan()));
-    W._editing = !!editing; wStep = editing ? 0 : -2; wSign = false; renderWizard();
+    W._editing = !!editing; wStep = editing ? 0 : -2; renderWizard();
   }
-  // ---------- first start: calm welcome instead of the full plan form ----------
-  // -2: welcome (new to trading / already trade / sign in), -1: name + practice balance.
-  // New traders start straight away with an empty plan; traders who already trade go on to the plan steps (all skippable).
-  let wPath = null, wSign = false;
-  const BALS = [1000, 10000, 50000, 100000];
-  function renderWelcome() {
-    let body, nav = '';
-    if (wStep === -2) {
-      body = '<div class="wel"><img src="icon-192.png" class="welico" alt=""><h2>Welcome to Retest</h2><p class="muted">Practice trading on real past markets, without risking money.</p>' +
-        '<button class="pathc" data-path="new"><b>I\'m new to trading</b><span>Start right away. You can add a plan later.</span></button>' +
-        '<button class="pathc" data-path="pro"><b>I already trade</b><span>Add your trading plan, so every trade is checked against it.</span></button>' +
-        (window.Sync ? (wSign ? window.Sync.cardHtml(true) : '<button class="linkb" id="w_signt">Already have an account? Sign in</button>') : '') + '</div>';
-    } else {
-      body = '<h2>' + (wPath === 'new' ? 'Almost ready' : 'A few basics') + '</h2>' +
-        '<label>What should we call you? (optional)</label><input id="w_name" value="' + esc(W.name) + '" placeholder="Your name">' +
-        '<label>Practice balance</label><div class="chips">' + BALS.map((v) => '<span class="chip ' + (W.balance === v ? 'on' : '') + '" data-bal="' + v + '">$' + v.toLocaleString('en-US') + '</span>').join('') + '</div>' +
-        '<p class="muted sm">Gold (XAUUSD) is built in. You can add other markets later in Settings.</p>';
-      nav = '<div class="wnav"><button class="btn ghost" id="wBack">Back</button><button class="btn" id="wNext">' + (wPath === 'new' ? 'Start' : 'Next') + '</button></div>';
-    }
-    $('#app').innerHTML = '<div class="wiz"><div class="wbody">' + body + '</div>' + nav + '</div>';
-    document.querySelectorAll('[data-path]').forEach((b) => (b.onclick = () => { wPath = b.dataset.path; if (!BALS.includes(W.balance)) W.balance = 10000; wStep = -1; renderWizard(); }));
-    const st = $('#w_signt'); if (st) st.onclick = () => { wSign = true; renderWizard(); const e = $('#sy_em'); if (e) e.focus(); };
-    if (window.Sync && document.querySelector('#sy_in, #sy_out')) window.Sync.bind($);
-    document.querySelectorAll('[data-bal]').forEach((c) => (c.onclick = () => { W.balance = +c.dataset.bal; document.querySelectorAll('[data-bal]').forEach((x) => x.classList.toggle('on', x === c)); }));
-    const bk = $('#wBack'); if (bk) bk.onclick = () => { collect(); wStep = -2; renderWizard(); };
-    const nx = $('#wNext'); if (nx) nx.onclick = () => {
-      collect();
-      if (wPath === 'new') { W.steps = []; W.conf = []; W.avoid = []; W.level = 'beginner'; finishWizard(); return; }
-      wStep = 1; renderWizard(); window.scrollTo(0, 0);
-    };
-  }
-  const STEPS = ['Basics', 'Entry steps', 'Confluences', 'Rules', 'Review'];
+  // ---------- first start: just Sign in or Create account ----------
+  // Signing in loads the account's data; a new account (or one with nothing saved yet) starts with an empty
+  // beginner plan via freshStart(). The detailed plan stays optional (Plan > Edit plan).
 
+  const OBKEY = 'retest.onboard';   // Create-account answers, kept until the account exists (survives the Google redirect)
+  function freshStart() {
+    if (P.plan) return;
+    closeModal();
+    let ob = null; try { ob = JSON.parse(localStorage.getItem(OBKEY) || 'null'); } catch (e) {}
+    localStorage.removeItem(OBKEY);
+    W = defaultPlan(); W.steps = []; W.conf = []; W.avoid = [];
+    W.level = ob && ob.exp && ob.exp !== 'new' ? 'intermediate' : 'beginner';
+    if (ob) { W.name = ob.nick || ''; P.profile = Object.assign({}, ob, { at: Date.now() }); }
+    if (W.level === 'beginner') { finishWizard(); return; }
+    // Traders with experience go on to their plan (every step can be skipped).
+    W._editing = false; wStep = 1; renderWizard();
+  }
+  function renderWelcome() {
+    const off = window.Sync && window.Sync.offline();
+    $('#app').innerHTML = '<div class="wiz"><div class="wbody"><div class="wel"><img src="icon-192.png" class="welico" alt=""><h2>Retest</h2><p class="muted">Practice trading on real past markets, without risking money.</p>' +
+      '<button class="btn big" id="w_create">Create account</button><button class="btn big ghost" id="w_signin">Sign in</button>' +
+      (off || !window.Sync ? '<button class="linkb" id="w_local">No connection? Continue without an account</button>' : '') + '</div></div></div>';
+    $('#w_create').onclick = () => { OB = { nick: '', exp: null, markets: [], goal: null, heard: null }; createStep(0); };
+    $('#w_signin').onclick = () => authSheet(false);
+    const lo = $('#w_local'); if (lo) lo.onclick = freshStart;
+  }
+  // ---------- Create account: 5 quick questions, then email or Google ----------
+  let OB = null;
+  const OBQ = [
+    { k: 'nick', q: 'What should we call you?' },
+    { k: 'exp', q: 'How much have you traded?', one: [['new', 'Complete beginner'], ['some', 'Some experience'], ['pro', 'Experienced']] },
+    { k: 'markets', q: 'What do you want to trade?', many: [['gold', 'Gold'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']], sub: 'Pick any.' },
+    { k: 'goal', q: 'What\'s your main goal?', one: [['learn', 'Learn the basics'], ['prop', 'Pass a prop firm challenge'], ['test', 'Test my strategy']] },
+    { k: 'heard', q: 'How did you hear about Retest?', one: [['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['friend', 'A friend'], ['other', 'Other']] },
+  ];
+  function createStep(i) {
+    if (i >= OBQ.length) { authSheet(true); return; }
+    const Q = OBQ[i], dots = '<div class="obdots">' + OBQ.concat([0]).map((_, j) => '<i class="' + (j === i ? 'on' : j < i ? 'done' : '') + '"></i>').join('') + '</div>';
+    let body = '';
+    if (Q.k === 'nick') body = '<input id="ob_nick" placeholder="Nickname" maxlength="24" autocomplete="nickname" value="' + esc(OB.nick) + '">';
+    else if (Q.one) body = Q.one.map((o) => '<button class="obopt' + (OB[Q.k] === o[0] ? ' sel' : '') + '" data-ob="' + o[0] + '">' + o[1] + '</button>').join('');
+    else body = '<div class="chips obchips">' + Q.many.map((o) => '<span class="chip' + (OB[Q.k].includes(o[0]) ? ' on' : '') + '" data-obm="' + o[0] + '">' + o[1] + '</span>').join('') + '</div>';
+    const needNext = !Q.one;
+    modal('<div class="auhead">' + (i ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' : '<span></span>') + dots + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
+      '<h3>' + Q.q + '</h3>' + (Q.sub ? '<p class="muted sm">' + Q.sub + '</p>' : '') + body +
+      (needNext ? '<button class="btn big" id="ob_next">Next</button>' : ''), 'auth');
+    $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
+    const bk = $('#ob_back'); if (bk) bk.onclick = () => createStep(i - 1);
+    document.querySelectorAll('[data-ob]').forEach((b) => (b.onclick = () => { OB[Q.k] = b.dataset.ob; createStep(i + 1); }));
+    document.querySelectorAll('[data-obm]').forEach((c) => (c.onclick = () => { const v = c.dataset.obm, L = OB[Q.k]; OB[Q.k] = L.includes(v) ? L.filter((x) => x !== v) : L.concat(v); c.classList.toggle('on'); upd(); }));
+    const nx = $('#ob_next'), nk = $('#ob_nick');
+    const upd = () => { if (nx) nx.disabled = Q.k === 'nick' ? !nk.value.trim() : !OB[Q.k].length; };
+    if (nk) { nk.oninput = () => { OB.nick = nk.value.trim(); upd(); }; nk.onkeydown = (e) => { if (e.key === 'Enter' && !nx.disabled) nx.click(); }; setTimeout(() => nk.focus(), 60); }
+    if (nx) { upd(); nx.onclick = () => createStep(i + 1); }
+  }
+  function authSheet(create) {
+    const dots = create ? '<div class="obdots">' + OBQ.concat([0]).map((_, j) => '<i class="' + (j === OBQ.length ? 'on' : 'done') + '"></i>').join('') + '</div>' : '';
+    modal('<div class="auhead">' + (create ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' + dots : '<h3>Sign in</h3>') + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
+      (create ? '<h3>Create your account</h3>' : '') +
+      '<input id="au_em" type="email" placeholder="Email" autocomplete="email">' +
+      '<input id="au_pw" type="password" placeholder="Password' + (create ? ' (6+ characters)' : '') + '" autocomplete="' + (create ? 'new-password' : 'current-password') + '">' +
+      (create ? '<label class="inl au_age"><input type="checkbox" id="au_age"> I confirm I\'m 18 or older</label>' : '') +
+      '<p class="sm au_st" id="au_st"></p>' +
+      '<button class="btn big" id="au_go">' + (create ? 'Create account' : 'Sign in') + '</button>' +
+      '<button class="btn big ghost" id="au_g">Continue with Google</button>' +
+      (create ? '<p class="muted sm au_legal">By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>'
+        : '<button class="linkb" id="au_rs">Forgot password?</button>'), 'auth');
+    $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
+    const say = (t) => { const e = $('#au_st'); if (e) e.textContent = t || ''; };
+    const age = $('#au_age'), bk = $('#ob_back');
+    if (bk) bk.onclick = () => createStep(OBQ.length - 1);
+    const busy = (on) => document.querySelectorAll('#modal .btn').forEach((b) => (b.disabled = on || (age && !age.checked)));
+    if (age) { age.onchange = () => busy(false); busy(false); }
+    const run = async (fn, wait) => { if (create && OB) localStorage.setItem(OBKEY, JSON.stringify(OB)); busy(true); say(wait); const err = await fn(); busy(false); say(err || (create ? 'Account created, loading\u2026' : 'Signed in, loading\u2026')); };
+    $('#au_go').onclick = () => { const em = $('#au_em').value.trim(), pw = $('#au_pw').value; if (!em || !pw) return say('Type your email and password'); run(() => (create ? window.Sync.signUp(em, pw) : window.Sync.signIn(em, pw)), create ? 'Creating your account\u2026' : 'Signing in\u2026'); };
+    $('#au_g').onclick = () => run(() => window.Sync.google(), 'Opening Google\u2026');
+    $('#au_pw').onkeydown = (e) => { if (e.key === 'Enter') $('#au_go').click(); };
+    const rs = $('#au_rs'); if (rs) rs.onclick = async () => { const err = await window.Sync.reset($('#au_em').value.trim()); say(err || 'Reset email sent. Check your inbox.'); };
+    setTimeout(() => { const e = $('#au_em'); if (e) e.focus(); }, 60);
+  }
   function renderWizard() {
     if (wStep < 0) { renderWelcome(); return; }
     const first = !W._editing, off = first ? 1 : 0;   // first start: basics were on the welcome screens
@@ -210,7 +258,7 @@
       body = '<h2>Your trading plan</h2><div class="card">' + planSummary(W) + '</div><p class="muted">Your trades are scored against this plan. You can edit it any time.</p>';
     }
     $('#app').innerHTML = '<div class="wiz">' + prog + '<div class="wbody">' + body + '</div><div class="wnav">' +
-      (wStep > 0 ? '<button class="btn ghost" id="wBack">Back</button>' : (W._editing ? '<button class="btn ghost" id="wCancel">Cancel</button>' : '<span></span>')) +
+      (wStep > (first ? 1 : 0) ? '<button class="btn ghost" id="wBack">Back</button>' : (W._editing ? '<button class="btn ghost" id="wCancel">Cancel</button>' : '<span></span>')) +
       (first && wStep < 4 ? '<button class="linkb" id="wSkip">Skip for now</button>' : '') +
       '<button class="btn" id="wNext">' + (wStep === 4 ? (W._editing ? 'Save plan' : 'Start training') : 'Next') + '</button></div></div>';
     bindWizard();
@@ -1066,6 +1114,7 @@
     step: svg(Pa('M6 5L15 12L6 19Z', 'fill="currentColor"') + Pa('M18 5V19', 'stroke-width="2.4"')),
     skip: svg(Pa('M3 5L11 12L3 19Z', 'fill="currentColor"') + Pa('M11 5L19 12L11 19Z', 'fill="currentColor"') + Pa('M21 5V19', 'stroke-width="2.2"')),
     close: svg(Pa('M6 6L18 18M18 6L6 18')),
+    back: svg(Pa('M15 5L8 12L15 19')),
     menu: svg(Pa('M4 7H20M4 12H20M4 17H20')),
     collapse: svg(Pa('M9 4V9H4') + Pa('M15 4V9H20') + Pa('M9 20V15H4') + Pa('M15 20V15H20')),
   };
