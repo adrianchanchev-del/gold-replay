@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.41.0', BUILD = 'gr-v91';
+  const APP_VERSION = '0.42.0', BUILD = 'gr-v92';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -138,8 +138,8 @@
     P.ind = P.ind.map((e) => window.RTIND.norm(e)).filter(Boolean);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if (window.Sync) window.Sync.attach({
-      getP: () => P, getImgs: loadImgs,
-      refresh: () => { if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
+      getP: () => P, getImgs: loadImgs, perks: () => perksHtml(),
+      refresh: () => { proGold(); if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
       applyRemote: (p, imgs, m) => { frozen = true; p._m = m; localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(IKEY, JSON.stringify(imgs || [])); localStorage.setItem('retest.sync.m', String(m)); location.reload(); },
       wipe: () => { frozen = true; localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
       fresh: () => freshStart(),
@@ -439,8 +439,10 @@
   let selDay = null, selSess = 1;
   function renderStart() {
     ensureEcon();
-    const days = dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0));
+    let days = dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0));
     if (!days.length) { $('#view').innerHTML = '<div class="page"><h2>No data</h2></div>'; return; }
+    const capped = !DS && !pro() && days[days.length - 1] - days[0] > FREE_DAYS;
+    if (capped) { const lastD = days[days.length - 1]; days = days.filter((d) => d > lastD - FREE_DAYS); }
     if (selDay == null || !days.includes(selDay)) selDay = days[days.length - 1];
     if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active') || L[0]; P.curAcct = pick.id; saveP(); }
     const a0 = curAcct();
@@ -456,11 +458,12 @@
       document.querySelectorAll('[data-sess]').forEach((el) => (el.onclick = () => { if (el.classList.contains('dis')) { toast('No data for that session'); return; } selSess = +el.dataset.sess; drawSess(); }));
     };
     const pickDay = () => {
-      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Gold') + ', ' + d0 + ' to ' + d1 + '</div>' +
+      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Gold') + ', ' + d0 + ' to ' + d1 + '</div>' + (capped ? '<button class="linkbtn sm" id="s_more">Free plan: last 3 months. Unlock the full history</button>' : '') +
         '<label>Day</label><select id="s_day">' + days.slice().reverse().map((d) => '<option value="' + d + '"' + (d === selDay ? ' selected' : '') + '>' + fmtDay(d) + '</option>').join('') + '</select>' +
         '<label>Session (UTC)</label><div class="chips" id="s_sess"></div>' +
         '<button class="btn big" id="s_go">Begin session</button><button class="btn ghost big" id="s_x">Cancel</button>');
       drawSess();
+      const sm = $('#s_more'); if (sm) sm.onclick = () => needPro('Full gold history');
       $('#s_day').onchange = () => { selDay = +$('#s_day').value; drawSess(); };
       $('#s_go').onclick = begin; $('#s_x').onclick = closeModal;
     };
@@ -664,6 +667,27 @@
   // 1 coin per $100 of challenge size; live deposits are $10 per coin; payouts pay 1 coin per $5.
   const COIN = { fund: 100, live: 10, pay: 5, base: 10, streakMax: 10 };
   const coins = () => (P.coins || 0);
+  // ---- Premium ----
+  // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
+  const pro = () => !window.Sync || !Sync.pro || Sync.pro();
+  const PERKS = [['Full gold history', 'Every day of data, not just the last 3 months'], ['Your own data', 'Import any market from MetaTrader or a CSV file'], ['Deep stats', 'Breakdowns by session, weekday, plan and more, plus CSV export'], ['Unlimited indicators', 'Free plan: 3 at a time'], ['+300 gold every month', 'Open more funded accounts']];
+  // Pay-what-you-want tip (a Polar checkout link). Empty = the tip button stays hidden.
+  const TIP_URL = '';
+  const PRO_MONTHLY_GOLD = 300, FREE_IND = 3, FREE_DAYS = 92;
+  const perksHtml = () => '<div class="perks">' + PERKS.map((p) => '<div class="perk"><b>' + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>';
+  function needPro(what) {
+    modal('<h3>' + esc(what) + '</h3><p class="muted sm">This is part of Retest Premium.</p>' + perksHtml() +
+      '<button class="btn big" id="np_go">See Premium</button><button class="btn ghost big" id="np_x">Not now</button>');
+    $('#np_x').onclick = closeModal;
+    $('#np_go').onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
+  }
+  // Premium members get gold once per calendar month (UTC).
+  function proGold() {
+    if (!P || !window.Sync || !Sync.isPremium || !Sync.isPremium()) return;
+    const mk = new Date().toISOString().slice(0, 7);
+    if (P.proGold === mk) return;
+    P.proGold = mk; coinTx(PRO_MONTHLY_GOLD, 'Premium monthly gold'); saveP(); toast('+' + PRO_MONTHLY_GOLD + ' gold: thanks for supporting Retest');
+  }
   // Every change to the gold balance goes through here so it shows up in the gold history.
   function coinTx(d, why) {
     d = Math.round(d * 100) / 100; if (!d) return;
@@ -2291,7 +2315,7 @@
     P.ind = P.ind || []; const RT = window.RTIND;
     let q = '', view = start == null ? -1 : start;
     const apply = () => { saveP(); buildInd(); };
-    const addInd = (id) => { const e = RT.norm({ type: id }); if (id !== 'vol' && RT.DEF[id].pane === 'main' && RT.DEF[id].outs.length === 1) { const used = P.ind.map((x) => x.col[RT.DEF[x.type].outs[0].k]); const c = ICOLS.find((x) => !used.includes(x)); if (c) e.col[RT.DEF[id].outs[0].k] = c; } P.ind.push(e); apply(); toast(RT.DEF[id].short + ' added'); };
+    const addInd = (id) => { if (!pro() && P.ind.length >= FREE_IND) { needPro('More than ' + FREE_IND + ' indicators'); return; } const e = RT.norm({ type: id }); if (id !== 'vol' && RT.DEF[id].pane === 'main' && RT.DEF[id].outs.length === 1) { const used = P.ind.map((x) => x.col[RT.DEF[x.type].outs[0].k]); const c = ICOLS.find((x) => !used.includes(x)); if (c) e.col[RT.DEF[id].outs[0].k] = c; } P.ind.push(e); apply(); toast(RT.DEF[id].short + ' added'); };
     const star = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5L14.6 9L20.5 9.7L16 13.8L17.3 19.8L12 16.8L6.7 19.8L8 13.8L3.5 9.7L9.4 9Z"' + (on ? ' fill="currentColor"' : '') + '/></svg>';
     const eye = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + (on ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" opacity=".4"/><path d="M4 4l16 16"/>') + '</svg>';
     const gear = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>';
@@ -2695,6 +2719,18 @@
     ensureTlog(); const f = dataFilter();
     return P.tlog.filter((j) => (f.mode === 'all' || (j.mode || 'trade') === f.mode) && (f.acct === 'all' || (f.acct === 'none' ? !j.acct : j.acct === f.acct)) && (f.sess === 'all' || sessName(j.t0) === f.sess));
   }
+  // Premium: trades as a spreadsheet file (opens in Excel, Numbers, Google Sheets).
+  function exportTradesCsv(J) {
+    if (!pro()) { needPro('Export trades'); return; }
+    const iso = (m) => new Date(m * 60000).toISOString().slice(0, 16).replace('T', ' ');
+    const q = (v) => { const x = v == null ? '' : String(v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+    const rows = [['Opened (UTC)', 'Closed (UTC)', 'Direction', 'Entry', 'Exit', 'Size', 'P&L', 'R', 'How it ended', 'Session', 'On plan', 'Why', 'Note']];
+    J.forEach((j) => rows.push([iso(j.t0), iso(j.t1), j.dir > 0 ? 'Long' : 'Short', j.entry, j.exit, j.units, j.pnl != null ? j.pnl.toFixed(2) : '', j.r != null ? j.r.toFixed(2) : '', j.reason || '', sessName(j.t0), !j.max ? '' : j.level === 2 ? 'Yes' : 'No', j.why || '', j.note || '']));
+    const blob = new Blob([rows.map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
+    const name = 'retest-trades.csv', f = new File([blob], name, { type: 'text/csv' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: 'Retest trades' }).catch(() => {}); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  }
   function renderStats() {
     if (S && S.notes) { P.qnotes = P.qnotes || []; S.notes.forEach((n) => { if (!n.g) { n.g = 1; n.at = n.at || Date.now(); n.vid = S.vid; P.qnotes.push(n); } }); }
     const st = (P.set && P.set.stTab2) || 'data', J = P.journal || [];
@@ -2707,6 +2743,8 @@
       document.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { P.set.stTab2 = b.dataset.stt; saveP(); closeModal(); renderStats(); }));
     };
     const dm = $('#dt_more'); if (dm) dm.onclick = () => { dataMore = !dataMore; renderStats(); };
+    const ps = $('#pro_stats'); if (ps) ps.onclick = () => needPro('Deep stats');
+    const dc = $('#dt_csv'); if (dc) dc.onclick = () => exportTradesCsv(filteredTrades());
     document.querySelectorAll('[data-ss]').forEach((el) => (el.onclick = () => { P.set.sessSel = el.dataset.ss; saveP(); renderStats(); }));
     const tm = $('#th_more'); if (tm) tm.onclick = () => { histAll = !histAll; renderStats(); };
     const sb = $('#ss_back'); if (sb) sb.onclick = () => { P.set.sessSel = null; saveP(); renderStats(); };
@@ -2784,12 +2822,14 @@
       return '<div class="card"><b>' + title + '</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Avg Reward</th><th>Net</th></tr>' + keys.map((k) => { const a = m[k], r = sum(a, (j) => j.r) / a.length, p = sum(a, (j) => j.pnl); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + Math.round(a.filter((j) => j.pnl > 0).length / a.length * 100) + '%</td><td class="' + sgn(r) + '">' + r.toFixed(2) + '</td><td class="' + sgn(p) + '">' + fmt(p, 0) + '</td></tr>'; }).join('') + '</table></div>';
     };
     const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], NM = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by hand', BREACH: 'Account rules', WEEKEND: 'Weekend close', STOPOUT: 'Margin stop-out' };
+    if (!pro()) { h += '<div class="card"><b>Breakdowns</b><p class="muted sm">See your results by session, weekday, direction, plan and result size, and export your trades.</p><button class="btn ghost" id="pro_stats">Unlock with Premium</button></div>'; return h + tradeHistory(J); }
     h += grp('By direction', (j) => (j.dir > 0 ? 'Long' : 'Short'), ['Long', 'Short']) + grp('By session (entry time)', (j) => sessName(j.t0), ['Asia', 'London', 'New York', 'Late']) +
       grp('By weekday', (j) => DOW[new Date(j.t0 * 60000).getUTCDay()], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sun', 'Sat']) + grp('By how it ended', (j) => NM[j.reason] || j.reason) +
       grp('By plan adherence', (j) => (!j.max ? 'Not scored' : j.level === 2 ? 'On plan' : 'Off plan'), ['On plan', 'Off plan', 'Not scored']) + grp('By result size', (j) => (j.r <= -1.05 ? 'Worse than -1R' : j.r < 0 ? '0 to -1R' : j.r < 1 ? '0 to 1R' : j.r < 2 ? '1R to 2R' : '2R or more'), ['Worse than -1R', '0 to -1R', '0 to 1R', '1R to 2R', '2R or more']);
     const sc = J.filter((j) => j.max); const scd = J.filter((j) => j.max), ad = scd.filter((j) => j.level === 2).length;
     const leaks = [['Skipped checklist items', J.filter((j) => j.flags && j.flags.incomplete).length], ['Risked more than plan', J.filter((j) => j.flags && j.flags.risk).length], ['Took below-minimum RR', J.filter((j) => j.flags && j.flags.rr).length], ['Broke daily limits', J.filter((j) => j.flags && j.flags.limits).length], ['Widened a stop', J.filter((j) => j.flags && j.flags.widened).length], ['Closed manually', J.filter((j) => j.flags && j.flags.manual).length], ['Overclaimed in review', J.filter((j) => j.verdict === 'overclaimed').length]].sort((a, b) => b[1] - a[1]);
     h += '<div class="card"><b>Discipline</b>' + rr('Fully on plan (scored trades: ' + scd.length + ')', scd.length ? Math.round(ad / scd.length * 100) + '%' : '--') + rr('Average process score', sc.length ? Math.round(sum(sc, (j) => j.score / j.max * 100) / sc.length) + '%' : '--') + '<h4>Where you leak</h4>' + leaks.map((l) => rr(l[0], l[1], l[1] ? 'dn' : 'up')).join('') + '</div>';
+    h += '<button class="btn ghost" id="dt_csv" style="margin:4px 0 12px">Export these trades (CSV)</button>';
     const ses = P.sessLog || []; if (ses.length) { const sw = ses.filter((x) => x.st.net > 0).length; h += '<div class="card"><b>Sessions</b>' + rr('Sessions played', ses.length) + rr('Profitable sessions', Math.round(sw / ses.length * 100) + '%') + rr('Best / worst session', fmt(Math.max.apply(null, ses.map((x) => x.st.net))) + ' / ' + fmt(Math.min.apply(null, ses.map((x) => x.st.net)))) + '</div>'; }
     return h + tradeHistory(J);
   }
@@ -2935,7 +2975,7 @@
       $('#dd_no').onclick = closeModal;
       $('#dd_yes').onclick = async () => { closeModal(); await CsvData.remove(id).catch(() => {}); if (id === cur) switchData('', 'gold'); else { toast('Deleted'); bindDataSets(); } };
     }));
-    $('#ds_imp').onclick = () => $('#ds_file').click();
+    $('#ds_imp').onclick = () => { if (!pro()) { needPro('Your own price data'); return; } $('#ds_file').click(); };
     $('#ds_how').onclick = mtGuide;
     $('#ds_file').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importCsv(f); };
   }
@@ -3080,7 +3120,7 @@
       '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
       (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
-      '<div class="card"><b>About</b><div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
+      '<div class="card"><b>About</b>' + (TIP_URL ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Tip what you like</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
     $('#v_check').onclick = () => { $('#v_latest').textContent = 'Checking\u2026'; latestBuild().then((lb) => { $('#v_latest').innerHTML = !lb ? 'Could not check' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; }); };

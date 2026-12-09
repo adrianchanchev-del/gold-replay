@@ -756,3 +756,11 @@ body.fschart #tradebar{padding-top:2px}
 .dfavpop .tps{flex:0 0 auto;width:36px;height:36px;color:var(--gold)}
 .dfavpop .tps svg{width:18px;height:18px}
 #rptop #rp_menu{position:static}
+
+/* v0.42 Premium perks, tip box */
+.perks { display: grid; gap: 8px; margin: 10px 0 12px; }
+.perk { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--raise, #22262b); border-radius: 12px; }
+.perk b { font-weight: 600; }
+.tipbox { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 10px; padding: 10px 12px; background: var(--raise, #22262b); border-radius: 12px; }
+.tipbox .btn { white-space: nowrap; text-decoration: none; }
+.linkbtn { display: block; background: none; border: 0; padding: 6px 0 0; color: var(--acc, #e8eaed); text-decoration: underline; cursor: pointer; text-align: left; }

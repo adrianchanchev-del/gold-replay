@@ -10,7 +10,9 @@
   // Address of the Retest Premium worker on Cloudflare (premium-worker/worker.js). Empty = Premium buttons stay hidden.
   const PREMIUM_URL = 'https://retest-premium.adrian-chanchev.workers.dev';
   // While Premium runs in Polar test mode, only these accounts see it. Empty the list to show it to everyone.
-  const PREMIUM_TESTERS = ['adrian.chanchev@gmail.com'];
+  const PREMIUM_TESTERS = ['adrian.chanchev@gmail.com', 'dev@retest.example.com'];
+  // Premium is on sale to this person: everyone once PREMIUM_TESTERS is empty, otherwise only the testers.
+  const onSale = () => !!PREMIUM_URL && (!PREMIUM_TESTERS.length || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
   let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
   let leaving = false, redirP = Promise.resolve(), ovT = null;
@@ -89,10 +91,11 @@
   }
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
-    if (PREMIUM_TESTERS.length && !(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase()))) return '';
-    if (!user) return '<div class="card"><b>Retest Premium</b><p class="muted sm">Sign in first, then you can upgrade to Premium.</p></div>';
-    if (isPremium()) return '<div class="card"><b>Retest Premium \u2713</b><p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
-    return '<div class="card"><b>Retest Premium</b><p class="muted sm">Support Retest and unlock everything. Prices include VAT. Cancel anytime.</p><p class="sm" id="pr_st"></p><button class="btn" id="pr_m">\u20ac2.99 / month</button> <button class="btn ghost" id="pr_y">\u20ac24.99 / year</button></div>';
+    if (!onSale()) return '';
+    const perks = H && H.perks ? H.perks() : '';
+    if (!user) return '<div class="card"><b>Retest Premium</b>' + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
+    if (isPremium()) return '<div class="card"><b>Retest Premium</b> <span class="up sm">Active</span>' + perks + '<p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
+    return '<div class="card"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">\u20ac2.99 / month</button><button class="btn ghost" id="pr_y">\u20ac24.99 / year <span class="muted">(save 30%)</span></button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p></div>';
   }
   function bindPremium($) {
     const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };
@@ -262,6 +265,7 @@
     attach(h) { H = h; boot(); },
     changed,
     isPremium,
+    pro: () => !onSale() || isPremium(),
     cardHtml(welcome) {
       if (user) return (welcome ? '' : premiumHtml() + switchHtml(false)) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><div class="acbtns"><button class="btn ghost" id="sy_now">Upload this device</button><button class="btn ghost" id="sy_pull">Load from cloud</button><button class="btn" id="sy_out">Sign out</button></div><div class="acdanger"><button class="btn ghost" id="sy_del">Delete account</button></div>' + LEGAL + '</div>';
       return '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready || /unavailable/.test(status) ? '' : ' Loading\u2026') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
