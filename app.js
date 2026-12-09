@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.29.10', BUILD = 'gr-v73';
+  const APP_VERSION = '0.29.11', BUILD = 'gr-v74';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2548,7 +2548,7 @@
     Object.assign(EDGE, { sh, vh, top, bot, gap });
     // iOS 26+ Home Screen apps draw a frosted blur that reaches ~20px below the status bar:
     // start our content below it so nothing sits in the blur, even at the top of a page.
-    root.classList.toggle('sa', standalone && top > 0);
+    root.classList.toggle('sa', standalone);
     root.style.setProperty('--gap', gap + 'px');
     if (pb == null) root.style.removeProperty('--navpb'); else root.style.setProperty('--navpb', pb + 'px');
     const el = document.getElementById('v_disp');
