@@ -577,3 +577,14 @@ html.sa #legalov{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .acbtns .btn,.acdanger .btn{width:100%;margin:0;min-height:46px}
 .acdanger{margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
 .acdanger .btn{color:var(--dn)!important;background:transparent}
+/* v0.34 spotlight tour */
+#spotov{position:fixed;inset:0;z-index:60}
+#spothole{position:fixed;z-index:61;border-radius:16px;box-shadow:0 0 0 9999px rgba(8,9,11,.74);pointer-events:none;transition:left .25s ease,top .25s ease,width .25s ease,height .25s ease}
+#spottip{position:fixed;z-index:62;left:16px;right:16px;max-width:380px;margin:0 auto;background:var(--raise);border-radius:18px;padding:16px 16px 12px;box-shadow:0 12px 36px rgba(0,0,0,.5);transition:top .25s ease}
+#spottip b{display:block;font-size:17px;font-weight:600;color:var(--tx);margin-bottom:4px}
+#spottip p{margin:0 0 12px;font-size:15px;line-height:1.45;color:var(--tx2)}
+#spottip .sprow{display:flex;align-items:center;gap:8px}
+#spottip .sprow .muted{flex:1}
+#spottip .sprow .linkb{text-decoration:none;color:var(--mu);padding:8px 10px}
+#spottip .sprow .btn{margin:0;min-width:84px}
+@media (prefers-reduced-motion:reduce){#spothole,#spottip{transition:none}}
