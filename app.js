@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.29.1', BUILD = 'gr-v64';
+  const APP_VERSION = '0.29.2', BUILD = 'gr-v65';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2546,6 +2546,9 @@
       pb = 22;
     }
     Object.assign(EDGE, { sh, vh, top, bot, gap });
+    // iOS 26+ Home Screen apps draw a frosted blur that reaches ~20px below the status bar:
+    // start our content below it so nothing sits in the blur, even at the top of a page.
+    root.classList.toggle('sa', standalone && top > 0);
     root.style.setProperty('--gap', gap + 'px');
     if (pb == null) root.style.removeProperty('--navpb'); else root.style.setProperty('--navpb', pb + 'px');
     const el = document.getElementById('v_disp');
@@ -2560,7 +2563,7 @@
     const o = document.createElement('div');
     o.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:' + (-g) + 'px;z-index:99999;background:#141619;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center';
     o.innerHTML = '<div style="position:absolute;left:0;right:0;bottom:0;height:' + g + 'px;background:#2ea043"></div>' +
-      '<div style="max-width:320px"><h3 style="margin:0 0 10px">Bottom strip test</h3><p class="muted" style="margin:0 0 18px">Look at the very bottom edge of your screen, under this text. Is there a <b style="color:#2ea043">green bar</b> there?</p>' +
+      '<div style="max-width:320px"><h3 style="margin:0 0 10px">Quick screen check</h3><p class="muted" style="margin:0 0 18px">Look at the very bottom edge of your screen. Is there a <b style="color:#2ea043">green bar</b> there?</p>' +
       '<button class="btn" id="eg_y" style="width:100%;margin-bottom:10px">Yes, I see green</button><button class="btn ghost" id="eg_n" style="width:100%">No, it\'s dark</button></div>';
     document.body.appendChild(o);
     const done = (v) => { try { localStorage.setItem('retest.edge', v); } catch (e) {} o.remove(); applyBx(); toast(v === '1' ? 'Tab bar moved to the bottom' : 'Thanks, layout kept as is'); };
@@ -2765,4 +2768,6 @@
   document.addEventListener('focusout', () => setTimeout(applyBx, 400));
   window.addEventListener('resize', () => { if ($('#chartwrap')) { placeMovable('isl'); placeMovable('fav'); placeMovable('note'); } });
   boot();
+  // Ask the bottom-strip question once, automatically, on phones where iOS leaves the strip.
+  setTimeout(() => { if (EDGE.gap && edgeAns() == null && !document.querySelector('#modal.on')) edgeTest(); }, 2500);
 })();
