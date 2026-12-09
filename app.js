@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.26.3', BUILD = 'gr-v58';
+  const APP_VERSION = '0.27.0', BUILD = 'gr-v59';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -150,18 +150,18 @@
     const prog = '<div class="wprog">' + STEPS.map((s, i) => '<span class="' + (i === wStep ? 'on' : i < wStep ? 'done' : '') + '">' + (i + 1) + '</span>').join('') + '</div>';
     let body = '';
     if (wStep === 0) {
-      body = (!W._editing && !P.plan && window.Sync ? window.Sync.cardHtml(true) : '') + '' + '<h2>What are you trading?</h2><p class="muted">Retest comes with spot gold (XAUUSD) on 1-minute candles. You can import other markets from a CSV file later in Settings.</p>' +
+      body = (!W._editing && !P.plan && window.Sync ? window.Sync.cardHtml(true) : '') + '' + '<h2>What are you trading?</h2><p class="muted">Gold (XAUUSD) is built in. You can add other markets later in Settings.</p>' +
         '<label>Your name or trader tag</label><input id="w_name" value="' + esc(W.name) + '" placeholder="e.g. Andi">' +
         '<label>Market</label><input value="XAUUSD (gold)" disabled>' +
         '<label>Timeframes you use (tap to toggle)</label><div class="chips">' +
         TFS.map((t) => '<span class="chip ' + (W.tfs.includes(t[1]) ? 'on' : '') + '" data-tf="' + t[1] + '">' + t[1] + '</span>').join('') + '</div>' +
         '<label>Starting balance (simulated, 20x leverage)</label><input id="w_bal" type="number" inputmode="decimal" value="' + W.balance + '">';
     } else if (wStep === 1) {
-      body = '<h2>How will you trade it?</h2><p class="muted">List the steps you wait for, in order, before you enter. Write them as plainly as you would to a friend.</p><div id="stepsList">' +
+      body = '<h2>How will you trade it?</h2><p class="muted">What do you wait for before you enter? One step per line, in order.</p><div id="stepsList">' +
         W.steps.map((s, i) => '<div class="row"><b>' + (i + 1) + '</b><input data-step="' + i + '" value="' + esc(s) + '" placeholder="e.g. Daily candle gives direction"><button class="x" data-delstep="' + i + '">&times;</button></div>').join('') +
         '</div><button class="btn ghost" id="addStep">+ Add step</button>';
     } else if (wStep === 2) {
-      body = '<h2>Your confluences</h2><p class="muted">Add what you need to see. For each one, pick the picture that matches YOUR version of it. If none match, say so and explain it properly.</p>' +
+      body = '<h2>Your confluences</h2><p class="muted">Add what you need to see, then pick the picture closest to your version.</p>' +
         '<div class="chips">' + PT.list.map((c) => '<span class="chip add" data-addconf="' + c.id + '">+ ' + esc(c.name) + '</span>').join('') + '<span class="chip add" data-addconf="custom">+ Custom</span></div><div id="confList">' + W.conf.map(confCard).join('') + '</div>';
     } else if (wStep === 3) {
       body = '<h2>Your rules</h2><p class="muted">When you should NOT trade, and how much you risk.</p>' +
@@ -173,7 +173,7 @@
         '<div><label>Max trades per day</label><input id="r_max" type="number" inputmode="numeric" value="' + W.risk.maxTrades + '"></div>' +
         '<div><label>Daily loss limit %</label><input id="r_dl" type="number" step="0.5" inputmode="decimal" value="' + W.risk.dailyLoss + '"></div></div>';
     } else {
-      body = '<h2>Your trading plan</h2><div class="card">' + planSummary(W) + '</div><p class="muted">The game scores you against this plan. You can edit it later, but trades already logged keep the plan they were taken under.</p>';
+      body = '<h2>Your trading plan</h2><div class="card">' + planSummary(W) + '</div><p class="muted">Your trades are scored against this plan. You can edit it any time.</p>';
     }
     $('#app').innerHTML = '<div class="wiz">' + prog + '<div class="wbody">' + body + '</div><div class="wnav">' +
       (wStep > 0 ? '<button class="btn ghost" id="wBack">Back</button>' : (W._editing ? '<button class="btn ghost" id="wCancel">Cancel</button>' : '<span></span>')) +
@@ -326,10 +326,10 @@
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
     $('#view').innerHTML = '<div class="page"><h2>New session</h2>' +
-      '<div class="muted sm" style="margin:-4px 0 8px">Data: ' + (DS ? esc(DS.name) : 'Gold (built-in)') + ' &middot; change in Settings</div>' +
+      '<div class="muted sm" style="margin:-4px 0 8px">' + (DS ? esc(DS.name) : 'Gold') + '</div>' +
       '<div class="card" id="ac_box"></div><div class="card"><label>Day</label><select id="s_day">' + days.slice().reverse().map((d) => '<option value="' + d + '"' + (d === selDay ? ' selected' : '') + '>' + fmtDay(d) + '</option>').join('') + '</select>' +
       '<label>Session (UTC start time)</label><div class="chips" id="s_sess"></div>' +
-      (runway() === RUNWAY_MIN ? '<div class="muted sm" style="margin:6px 0">Days run up to ' + d1 + ', so every session has at least a week of data after it.</div>' : '') +
+      (runway() === RUNWAY_MIN ? '<div class="muted sm" style="margin:6px 0">Latest start: ' + d1 + '</div>' : '') +
       '<button class="btn big" id="s_go">Begin session</button><button class="btn ghost big" id="s_rand">Random day and session</button>' +
       '</div>' +
       '<div class="card"><b>Your risk rules</b><div class="muted">' + P.plan.risk.pct + '% per trade &middot; min RR ' + P.plan.risk.minRR + ' &middot; ' + P.plan.risk.maxTrades + ' trades/day &middot; ' + P.plan.risk.dailyLoss + '% daily loss limit</div></div></div>';
@@ -561,7 +561,7 @@
   function walletHtml() {
     const goal = P.goal || 10000, c = coins();
     return '<div class="wallet"><div class="wl1"><span class="coinbig">' + Math.floor(c).toLocaleString('en-US') + '</span><span class="muted"> gold coins</span><a id="wl_goal" class="wlink">goal ' + goal.toLocaleString('en-US') + '</a></div>' + pbar(c / goal) +
-      '<div class="muted sm">Earn ' + COIN.base + '+ coins for every trade that follows your whole plan, win or lose. Journaling after the session earns none.</div></div>';
+      '<div class="muted sm">Earn coins for every trade that follows your plan.</div></div>';
   }
 
   // ---------- account UI ----------
@@ -716,7 +716,7 @@
   function bindAcctBox(a0) {
     const box = $('#ac_box'); if (!box) return; const list = P.accts || [];
     let h = walletHtml() + '<label class="lbl" style="margin-top:0">Account</label><div class="chips">' + list.map((x) => '<span class="chip ' + (a0 && a0.id === x.id ? 'on' : '') + '" data-ac="' + x.id + '">' + esc(x.name) + '</span>').join('') + '<span class="chip add" id="ac_new">+ New account</span></div>';
-    if (!a0) h += '<p class="muted">You need a trading account before you can start a session. Tap + New account to make a live or funded-prep account.</p>';
+    if (!a0) h += '<p class="muted">Create an account to start a session.</p>';
     if (a0) {
       const m = acctM(a0, a0.bal);
       h += acctStatsHtml(a0) + '<div class="srow"><span>' + (a0.type === 'live' ? 'Account' : 'Funded prep') + ' &middot; ' + ACT_STAGE(a0) + '</span><b>' + fmt(a0.bal) + '</b></div>' +
@@ -822,8 +822,8 @@
     destroyChart();
     const LW = window.LightweightCharts;
     chart = LW.createChart($('#chart'), {
-      autoSize: true, layout: { background: { color: '#131722' }, textColor: '#9aa4b2', fontSize: 11, panes: { separatorColor: '#2a2e39' }, attributionLogo: false },
-      grid: { vertLines: { color: '#1b2030' }, horzLines: { color: '#1b2030' } },
+      autoSize: true, layout: { background: { color: '#141619' }, textColor: '#8d929a', fontSize: 11, panes: { separatorColor: '#24272c' }, attributionLogo: false },
+      grid: { vertLines: { color: '#1a1d21' }, horzLines: { color: '#1a1d21' } },
       localization: { priceFormatter: (p) => p.toFixed(E.DEC) },
       timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6, borderColor: '#2a2e39', barSpacing: 9, minBarSpacing: 3 },
       rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.08, bottom: 0.14 } }, crosshair: { mode: (P.set && P.set.cross) ? 0 : 2 },
@@ -1768,7 +1768,7 @@
   function noteModal() {
     pause();
     const list = (S.notes || []).slice(-3).reverse().map((n) => '<div class="muted sm">' + fdate(n.t).slice(5, 16) + ' &middot; ' + esc(n.text) + '</div>').join('');
-    modal('<h3>Quick note</h3><p class="muted sm">Jot down anything that came to mind. It is saved with this session and does not replace your trade journal.</p><textarea id="qn_t" rows="4" placeholder="What did you notice?"></textarea>' +
+    modal('<h3>Quick note</h3><p class="muted sm">Anything worth remembering from this session?</p><textarea id="qn_t" rows="4" placeholder="What did you notice?"></textarea>' +
       (list ? '<h4>Recent</h4>' + list : '') + '<div class="tbtns"><button class="ghost2" id="qn_c">Cancel</button><button class="buy" id="qn_s">Save</button></div>');
     setTimeout(() => { const t = $('#qn_t'); if (t) t.focus(); }, 50);
     $('#qn_c').onclick = closeModal;
@@ -1848,7 +1848,7 @@
   function kbCardHtml() {
     const km = keysMap();
     if (!kbOpen && kbCapture == null) return '<div class="card"><b>Keyboard shortcuts</b><p class="muted sm">For laptops and tablets with a keyboard.</p><button class="btn ghost" id="kb_show">Show shortcuts</button></div>';
-    return '<div class="card"><b>Keyboard shortcuts</b><p class="muted sm">For laptops. Click a button, then press the key (or a combination) you want. Backspace clears one. Esc cancels. Shortcuts work on the Replay screen when no pop-up is open.</p>' +
+    return '<div class="card"><b>Keyboard shortcuts</b><p class="muted sm">Click a button, then press the key you want. Backspace clears, Esc cancels.</p>' +
       ACTIONS.map((a) => '<div class="kbrow"><span>' + a[1] + '</span><button class="kbb' + (kbCapture === a[0] ? ' cap' : '') + '" data-kb="' + a[0] + '">' + (kbCapture === a[0] ? 'Press a key\u2026' : comboLabel(km[a[0]])) + '</button></div>').join('') +
       '<button class="btn ghost" id="kb_reset" style="margin-top:12px">Reset shortcuts to default</button></div>';
   }
@@ -1923,7 +1923,7 @@
     if (!st.n) h += '<p class="muted sm">No trades this session.</p>';
     if (S && S.endCoins && S.endCoins.total > 0) { const c = S.endCoins; h += '<div class="wallet"><b>+' + c.total.toFixed(2) + ' coins</b><div class="muted sm">' + c.n + ' winning trades x ' + c.mult.toFixed(2) + 'x (win rate ' + c.wr.toFixed(0) + '%, avg win ' + c.ar.toFixed(2) + 'R)</div></div>'; }
     h += '<h4>This is how they compare to last session</h4>';
-    if (!prev) h += '<p class="muted sm">This is your first finished session, so there is nothing to compare yet.</p>';
+    if (!prev) h += '<p class="muted sm">Nothing to compare yet. This was your first session.</p>';
     else {
       h += '<div class="cmp head"><span></span><span>Last</span><span>Now</span><span></span></div>';
       h += SMET.filter((m) => has(st[m[0]]) || has(prev[m[0]])).map((m) => {
@@ -1936,7 +1936,7 @@
     modal(h, 'tall nodismiss'); $('#st_done').onclick = done;
   }
   function reflectModal(next) {
-    modal('<h3>Session journal</h3><p class="muted sm">Jot down anything that popped up in your mind during trading that you might want to implement next time you start a sesh.</p>' +
+    modal('<h3>Session journal</h3><p class="muted sm">Anything to try next session?</p>' +
       '<label class="lbl">Did you learn something? What was it?</label><textarea id="rf_a" rows="3"></textarea>' +
       '<label class="lbl">Any change to a step in your plan, another confluence, or anything new worth noting?</label><textarea id="rf_b" rows="3"></textarea>' +
       '<label class="lbl">Anything else to try next session?</label><textarea id="rf_c" rows="3"></textarea>' +
@@ -2171,7 +2171,7 @@
   function drawTradebar() {
     const tb = $('#tradebar'); if (!tb) return;
     if (!S.open) {
-      tb.innerHTML = '<div class="dk"><button class="sell" id="b_sell">SELL</button><button class="buy" id="b_buy">BUY</button></div>';
+      tb.innerHTML = '<div class="dk"><button class="sell" id="b_sell">Sell</button><button class="buy" id="b_buy">Buy</button></div>';
       $('#b_sell').onclick = () => quickTrade(-1); $('#b_buy').onclick = () => quickTrade(1);
     } else {
       tb.innerHTML = '<div class="dk open"><div class="oi"><div id="o_dir"></div><div id="o_info" class="muted"></div></div><div id="o_pnl" class="big"></div><button class="ghost2" id="b_edit">SL/TP</button><button class="close" id="b_close">Close</button></div>';
@@ -2215,7 +2215,7 @@
   function editStops() {
     pause(); const t = S.open;
     modal('<h3>Type SL / TP</h3><div class="grid2"><div><label>Stop loss</label><input id="e_sl" type="number" inputmode="decimal" step="0.01" value="' + (t.sl == null ? '' : t.sl) + '" placeholder="none"></div><div><label>Take profit</label><input id="e_tp" type="number" inputmode="decimal" step="0.01" value="' + (t.tp || '') + '" placeholder="none"></div></div>' +
-      '<p class="muted sm">Leave a field blank for no SL/TP on that side \u2014 you\'ll manage the exit by hand. Moving the stop closer is fine. Widening it after the first candle is scored against you.</p><div class="tbtns"><button class="ghost2" id="e_c">Cancel</button><button class="buy" id="e_s">Save</button></div>');
+      '<p class="muted sm">Leave blank for no SL or TP. Widening your stop after the first candle counts against you.</p><div class="tbtns"><button class="ghost2" id="e_c">Cancel</button><button class="buy" id="e_s">Save</button></div>');
     $('#e_c').onclick = closeModal;
     $('#e_s').onclick = () => {
       const slRaw = $('#e_sl').value, tpRaw = $('#e_tp').value, px = E.close(S.cur);
@@ -2247,7 +2247,7 @@
   }
   function checklistStep(t) {
     const plan = P.plan;
-    modal('<h3>Trade closed</h3><p class="muted sm">Tick what was true when you entered. The result comes next, so you cannot tune the answers to the outcome.</p>' +
+    modal('<h3>Trade closed</h3><p class="muted sm">Tick what was true when you entered. The result comes after.</p>' +
       '<div class="chk"><h4>Your steps</h4>' + plan.steps.map((s, i) => '<label class="inl"><input type="checkbox" data-cs="' + i + '"> ' + esc(s) + '</label>').join('') +
       '<h4>Confluences</h4>' + plan.conf.map((c, i) => { const l = confLabel(c); return '<label class="inl"><input type="checkbox" data-cc="' + i + '"> <span><b>' + esc(l.name) + '</b>' + (c.required ? ' *' : '') + '<br><span class="muted sm">' + esc(l.v) + '</span></span></label>'; }).join('') +
       (plan.avoid.length ? '<h4>Confirm none of these were true</h4>' + plan.avoid.map((s, i) => '<label class="inl"><input type="checkbox" data-ca="' + i + '"> ' + esc(s) + ' (not true)</label>').join('') : '') + '</div>' +
@@ -2410,7 +2410,7 @@
     const rr = (l, v, cls) => '<div class="srow"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>';
     const sgn = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
     h += '<div class="kpis"><div><b>' + n + '</b><span>trades</span></div><div><b>' + wr.toFixed(0) + '%</b><span>win rate</span></div><div><b class="' + sgn(exp) + '">' + exp.toFixed(2) + 'R</b><span>expectancy</span></div><div><b>' + (gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--')) + '</b><span>profit factor</span></div></div>';
-    if (n < 30) h += '<div class="muted sm" style="margin:4px 2px">Only ' + plural(n, 'trade') + '. Under about 30, these numbers are mostly noise.</div>';
+    if (n < 30) h += '<div class="muted sm" style="margin:4px 2px">Only ' + plural(n, 'trade') + ' so far. These numbers settle after about 30.</div>';
     h += '<div class="card"><b>Edge</b>' + rr('Net P&amp;L', fmt(net), sgn(net)) + rr('Total R', tr.toFixed(2) + 'R', sgn(tr)) + rr('Average win / loss', fmt(aw) + ' / ' + fmt(-al)) + rr('Average win / loss in R', awR.toFixed(2) + 'R / ' + alR.toFixed(2) + 'R') +
       rr('Payoff ratio (avg win / avg loss)', payoff ? payoff.toFixed(2) : '--') + rr('Win rate you need to break even', be ? be.toFixed(0) + '%' : '--', be ? (wr >= be ? 'up' : 'dn') : '') + rr('Best / worst trade', fmt(Math.max.apply(null, J.map((j) => j.pnl))) + ' / ' + fmt(Math.min.apply(null, J.map((j) => j.pnl)))) + '</div>';
     h += '<div class="card"><b>Risk and streaks</b>' + rr('Max drawdown (in R)', mdd.toFixed(2) + 'R', mdd > 6 ? 'dn' : '') + rr('Longest win streak / loss streak', bw + ' / ' + bl) + rr('Average hold: all / wins / losses', hm(hold(J)) + ' / ' + hm(hold(W)) + ' / ' + hm(hold(Lo))) + '</div>';
@@ -2512,7 +2512,7 @@
   function edgeTest() {
     const g = EDGE.gap; if (!g) return;
     const o = document.createElement('div');
-    o.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:' + (-g) + 'px;z-index:99999;background:#0d1117;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center';
+    o.style.cssText = 'position:fixed;left:0;right:0;top:0;bottom:' + (-g) + 'px;z-index:99999;background:#141619;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center';
     o.innerHTML = '<div style="position:absolute;left:0;right:0;bottom:0;height:' + g + 'px;background:#2ea043"></div>' +
       '<div style="max-width:320px"><h3 style="margin:0 0 10px">Bottom strip test</h3><p class="muted" style="margin:0 0 18px">Look at the very bottom edge of your screen, under this text. Is there a <b style="color:#2ea043">green bar</b> there?</p>' +
       '<button class="btn" id="eg_y" style="width:100%;margin-bottom:10px">Yes, I see green</button><button class="btn ghost" id="eg_n" style="width:100%">No, it\'s dark</button></div>';
@@ -2596,16 +2596,16 @@
       '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_disp" class="muted sm">' + dispLine() + '</div>' + (EDGE.gap ? '<button class="btn ghost sm" id="v_edge" style="margin-top:8px">Test the bottom strip</button>' : '') + '<div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
       '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">TradingView</a> Lightweight Charts&trade;.</div></div>' +
-      '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Spot gold XAUUSD (Dukascopy bid), 1-minute, prices to 2 decimals, UTC.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + '<br>' + nd + ' trading days.' + (DS ? '' : ' More days are added automatically.') + '</div></div>' +
-      '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Replay any market by importing candles as a CSV file, for example exported from MetaTrader, TradingView or Dukascopy. Columns: date/time, open, high, low, close (volume optional). 1-minute candles work best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button><input type="file" id="ds_file" accept=".csv,.txt,text/csv,text/plain" style="display:none"></div>' +
+      '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Gold (XAUUSD), 1-minute candles.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + ', ' + nd + ' trading days' + '</div></div>' +
+      '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Import candles from a CSV file (MetaTrader, TradingView, Dukascopy). 1-minute data works best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button><input type="file" id="ds_file" accept=".csv,.txt,text/csv,text/plain" style="display:none"></div>' +
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
-      '<p class="muted sm">When off, BUY/SELL opens with no line on the chart for that level \u2014 you manage the exit by hand. Size is still based on your risk % as usual. You can still add one later from SL/TP on an open trade.</p>' +
+      '<p class="muted sm">When off, trades open without that line. You can add it later.</p>' +
       '<button class="btn ghost" id="st_ind" style="margin-top:12px">Indicators&hellip;</button></div>' +
-      '<div class="card"><b>Plan pictures</b><p class="muted sm">Screenshots or photos of your written plan or setups. Kept on this device.</p><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
+      '<div class="card"><b>Plan pictures</b><p class="muted sm">Photos of your plan or setups, kept on this device.</p><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
-      (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Display</b><p class="muted sm">If the replay bar, the drawing toolbar or a note ever gets stuck off-screen or behind the tab bar, this snaps them all back.</p><button class="btn ghost" id="p_unstick">Reset floating panels</button></div>' +
+      (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Display</b><p class="muted sm">Moves stuck panels back on screen.</p><button class="btn ghost" id="p_unstick">Reset floating panels</button></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Latest on server: could not check (offline?)' : lb === BUILD ? '<span class="up">Up to date</span> (' + lb + ')' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
     $('#v_check').onclick = () => { $('#v_latest').textContent = 'Latest on server: checking\u2026'; latestBuild().then((lb) => { $('#v_latest').innerHTML = !lb ? 'Could not check' : lb === BUILD ? '<span class="up">Up to date</span> (' + lb + ')' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; }); };
