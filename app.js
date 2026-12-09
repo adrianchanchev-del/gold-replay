@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.33.2', BUILD = 'gr-v80';
+  const APP_VERSION = '0.33.3', BUILD = 'gr-v81';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -190,7 +190,7 @@
   const OBQ = [
     { k: 'nick', q: 'What should we call you?' },
     { k: 'exp', q: 'How much have you traded?', one: [['new', 'Complete beginner'], ['some', 'Some experience'], ['pro', 'Experienced']] },
-    { k: 'markets', q: 'What do you want to trade?', many: [['gold', 'Gold'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']], sub: 'Pick any.' },
+    { k: 'markets', q: 'What do you want to trade?', many: [['gold', 'Gold'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']], sub: 'If you don\'t know what these are, pick any and you can change them later.' },
     { k: 'goal', q: 'What\'s your main goal?', one: [['learn', 'Learn the basics'], ['prop', 'Pass a prop firm challenge'], ['test', 'Test my strategy']] },
     { k: 'heard', q: 'How did you hear about Retest?', one: [['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['friend', 'A friend'], ['other', 'Other']] },
   ];
@@ -203,7 +203,7 @@
     else body = '<div class="chips obchips">' + Q.many.map((o) => '<span class="chip' + (OB[Q.k].includes(o[0]) ? ' on' : '') + '" data-obm="' + o[0] + '">' + o[1] + '</span>').join('') + '</div>';
     const needNext = !Q.one;
     modal('<div class="auhead">' + (i ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' : '<span></span>') + dots + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
-      '<h3>' + Q.q + '</h3>' + (Q.sub ? '<p class="muted sm">' + Q.sub + '</p>' : '') + body +
+      '<h3>' + Q.q + '</h3>' + body + (Q.sub ? '<p class="muted sm obsub">' + Q.sub + '</p>' : '') +
       (needNext ? '<button class="btn big" id="ob_next">Next</button>' : ''), 'auth');
     $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
     const bk = $('#ob_back'); if (bk) bk.onclick = () => createStep(i - 1);
