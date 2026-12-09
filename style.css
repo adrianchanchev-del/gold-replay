@@ -557,3 +557,5 @@ html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .au_age{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--tx2);margin:2px 0 0}
 .sheet.auth .au_age input{width:20px;height:20px;margin:0;flex:0 0 auto}
 .sheet.auth h3{font-size:20px;font-weight:600}
+.wel h2{font-size:26px;letter-spacing:-.01em}
+.wel>p{max-width:300px;align-self:center;line-height:1.5}

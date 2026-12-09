@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.33.0', BUILD = 'gr-v78';
+  const APP_VERSION = '0.33.1', BUILD = 'gr-v79';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -165,7 +165,7 @@
   }
   function renderWelcome() {
     const off = window.Sync && window.Sync.offline();
-    $('#app').innerHTML = '<div class="wiz"><div class="wbody"><div class="wel"><img src="icon-192.png" class="welico" alt=""><h2>Retest</h2><p class="muted">Practice trading on real past markets, without risking money.</p>' +
+    $('#app').innerHTML = '<div class="wiz"><div class="wbody"><div class="wel"><img src="icon-192.png" class="welico" alt=""><h2>Your trading hub.</h2><p class="muted">Everything behind the scenes you need to succeed. Learn, Practice, and Evolve.</p>' +
       '<button class="btn big" id="w_create">Create account</button><button class="btn big ghost" id="w_signin">Sign in</button>' +
       (off || !window.Sync ? '<button class="linkb" id="w_local">No connection? Continue without an account</button>' : '') + '</div></div></div>';
     $('#w_create').onclick = () => { OB = { nick: '', exp: null, markets: [], goal: null, heard: null }; createStep(0); };
