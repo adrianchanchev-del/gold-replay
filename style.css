@@ -564,3 +564,4 @@ html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
 #modal.kbup{align-items:flex-end}
 #modal.kbup .sheet{max-height:calc(var(--vvh,100vh) - 12px);border-radius:22px;padding-bottom:16px}
 @media (prefers-reduced-motion:reduce){#modal{transition:none}}
+.obsub{margin:0 0 4px;line-height:1.45}
