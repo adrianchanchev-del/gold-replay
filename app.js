@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.42.0', BUILD = 'gr-v92';
+  const APP_VERSION = '0.42.1', BUILD = 'gr-v92b';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -137,6 +137,9 @@
     if (!P.ind) P.ind = [{ type: 'ema', inp: { len: 20 } }, { type: 'vol' }];
     P.ind = P.ind.map((e) => window.RTIND.norm(e)).filter(Boolean);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+    // Back from Polar checkout: say thanks and tidy the address bar.
+    { const q = new URLSearchParams(location.search), th = q.get('premium') === 'thanks' ? 'Welcome to Retest Premium! It unlocks in a few seconds.' : q.get('tip') === 'thanks' ? 'Thank you for the tip, it really helps :)' : '';
+      if (th) { setTimeout(() => toast(th), 1200); history.replaceState(null, '', location.pathname); } }
     if (window.Sync) window.Sync.attach({
       getP: () => P, getImgs: loadImgs, perks: () => perksHtml(),
       refresh: () => { proGold(); if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
@@ -671,8 +674,10 @@
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
   const pro = () => !window.Sync || !Sync.pro || Sync.pro();
   const PERKS = [['Full gold history', 'Every day of data, not just the last 3 months'], ['Your own data', 'Import any market from MetaTrader or a CSV file'], ['Deep stats', 'Breakdowns by session, weekday, plan and more, plus CSV export'], ['Unlimited indicators', 'Free plan: 3 at a time'], ['+300 gold every month', 'Open more funded accounts']];
-  // Pay-what-you-want tip (a Polar checkout link). Empty = the tip button stays hidden.
-  const TIP_URL = '';
+  // Pay-what-you-want tip (a Polar checkout link). Shown only to people Premium is on sale to, so the sandbox link stays with testers.
+  // Going live: swap in the live polar.sh checkout link.
+  const TIP_URL = 'https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_0Va08NT3ahdDiDJpYbTiebVpjTMOkEx3tmMq82YrEwv/redirect';
+  const tipOn = () => !!TIP_URL && !!(window.Sync && Sync.onSale && Sync.onSale());
   const PRO_MONTHLY_GOLD = 300, FREE_IND = 3, FREE_DAYS = 92;
   const perksHtml = () => '<div class="perks">' + PERKS.map((p) => '<div class="perk"><b>' + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>';
   function needPro(what) {
@@ -3120,7 +3125,7 @@
       '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
       (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
-      '<div class="card"><b>About</b>' + (TIP_URL ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Tip what you like</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
+      '<div class="card"><b>About</b>' + (tipOn() ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Tip what you like</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
     $('#v_check').onclick = () => { $('#v_latest').textContent = 'Checking\u2026'; latestBuild().then((lb) => { $('#v_latest').innerHTML = !lb ? 'Could not check' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; }); };

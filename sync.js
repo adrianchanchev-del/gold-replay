@@ -266,6 +266,7 @@
     changed,
     isPremium,
     pro: () => !onSale() || isPremium(),
+    onSale,
     cardHtml(welcome) {
       if (user) return (welcome ? '' : premiumHtml() + switchHtml(false)) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><div class="acbtns"><button class="btn ghost" id="sy_now">Upload this device</button><button class="btn ghost" id="sy_pull">Load from cloud</button><button class="btn" id="sy_out">Sign out</button></div><div class="acdanger"><button class="btn ghost" id="sy_del">Delete account</button></div>' + LEGAL + '</div>';
       return '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready || /unavailable/.test(status) ? '' : ' Loading\u2026') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
