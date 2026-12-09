@@ -559,3 +559,8 @@ html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .sheet.auth h3{font-size:20px;font-weight:600}
 .wel h2{font-size:26px;letter-spacing:-.01em}
 .wel>p{max-width:300px;align-self:center;line-height:1.5}
+/* v0.33.2: popups slide up above the iPhone keyboard (--kb set by kbLift() in app.js) */
+#modal{padding-bottom:var(--kb,0px);transition:padding-bottom .25s ease}
+#modal.kbup{align-items:flex-end}
+#modal.kbup .sheet{max-height:calc(var(--vvh,100vh) - 12px);border-radius:22px;padding-bottom:16px}
+@media (prefers-reduced-motion:reduce){#modal{transition:none}}

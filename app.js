@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.33.1', BUILD = 'gr-v79';
+  const APP_VERSION = '0.33.2', BUILD = 'gr-v80';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -82,6 +82,19 @@
     m.innerHTML = '<div class="sheet ' + (cls || '') + '">' + html + '</div>';
     m.classList.add('on');
   }
+  // iPhone keyboard: it covers the bottom of the screen without resizing the page, so lift popups above it.
+  // The visual viewport is the part still visible; everything below it is keyboard.
+  function kbLift() {
+    const vv = window.visualViewport, m = $('#modal'); if (!vv || !m) return;
+    const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox' && m.contains(ae);
+    const kb = typing ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+    m.style.setProperty('--kb', kb + 'px'); m.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    m.classList.toggle('kbup', kb > 40);
+    if (kb > 40 && typing) requestAnimationFrame(() => { try { ae.scrollIntoView({ block: 'nearest' }); } catch (e) {} });
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', kbLift); visualViewport.addEventListener('scroll', kbLift); }
+  document.addEventListener('focusin', () => setTimeout(kbLift, 50));
+  document.addEventListener('focusout', () => setTimeout(kbLift, 120));
   function closeModal() { const m = $('#modal'); m.classList.remove('on'); m.innerHTML = ''; }
   function toast(t) {
     const el = $('#toast'); el.textContent = t; el.classList.add('on');
