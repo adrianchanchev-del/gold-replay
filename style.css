@@ -603,3 +603,13 @@ html.sa #legalov{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .swx{flex:0 0 auto;width:34px;height:34px;min-width:34px;background:transparent;border:0;color:var(--mu);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .swx svg{width:18px;height:18px}
 #sw_add{width:100%}
+
+/* v0.36 session menu header: date + session, account name with gold opposite */
+#rpdrawer .dwhen{margin:-4px 0 0;font-size:13px;color:var(--mu);line-height:1.4}
+#rpdrawer .dacct{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#rpdrawer .dacn{background:none;border:0;padding:0;font:inherit;font-size:18px;font-weight:600;color:var(--tx);text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rpdrawer .dacn.warn{color:#e0b040}
+#rpdrawer .dacn.bad{color:var(--dn)}
+#rpdrawer .dacct .stag.coin{margin:0;flex:0 0 auto;font-size:13px;padding:3px 10px}
+#rpdrawer .dasub{margin:-6px 0 0;font-size:12px;color:var(--mu)}
+.tfsep{height:1px;background:var(--line);margin:5px 4px}

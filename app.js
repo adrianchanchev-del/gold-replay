@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.35.0', BUILD = 'gr-v85';
+  const APP_VERSION = '0.36.0', BUILD = 'gr-v86';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -737,13 +737,21 @@
     const pb = $('#ap_pay'); if (pb) pb.onclick = () => { const p = payoutCheck(a); doPayout(a); closeModal(); toast('Payout: ' + fmt(p.net) + ' = ' + Math.floor(p.net / COIN.pay) + ' coins'); renderStart(); };
   }
   function acctChip() {
-    const a = AC(), el = $('#h_acct'); if (!el) return;
-    if (!a) { el.style.display = 'none'; return; }
-    const eq = equity(), m = acctM(a, eq); el.style.display = '';
-    const used = Math.max(m.dUsed || 0, m.mUsed || 0);
-    el.textContent = a.name.slice(0, 14) + (a.type === 'funded' ? ' \u00b7 ' + ACT_STAGE(a) : '') + (m.dLevel != null || m.mLevel != null ? ' \u00b7 ' + Math.round(used * 100) + '% DD' : '');
-    el.className = 'stag acc' + (a.status !== 'active' || used > 0.8 ? ' bad' : used > 0.5 ? ' warn' : '');
+    const a = AC(), el = $('#h_acct'), sub = $('#h_asub'); if (!el) return;
+    if (!a) { el.textContent = 'Free session'; el.className = 'dacn'; el.onclick = null; if (sub) sub.hidden = true; return; }
+    const eq = equity(), m = acctM(a, eq);
+    const used = Math.max(m.dUsed || 0, m.mUsed || 0), dd = m.dLevel != null || m.mLevel != null;
+    el.textContent = a.name;
+    el.className = 'dacn' + (a.status !== 'active' || used > 0.8 ? ' bad' : used > 0.5 ? ' warn' : '');
     el.onclick = () => { pause(); openAcctPanel(a, false); };
+    if (sub) { const bits = [a.type === 'funded' ? ACT_STAGE(a) : '', dd ? Math.round(used * 100) + '% of drawdown used' : '', a.status !== 'active' ? a.status : ''].filter(Boolean); sub.textContent = bits.join(' \u00b7 '); sub.hidden = !bits.length; }
+  }
+  // "September 8th 2026 7:00am (UTC) London Session"
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function whenText(tmin) {
+    const d = new Date(tmin * 60000), n = d.getUTCDate(), h = d.getUTCHours(), mi = d.getUTCMinutes();
+    const th = (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+    return MONTHS[d.getUTCMonth()] + ' ' + n + th + ' ' + d.getUTCFullYear() + ' ' + ((h % 12) || 12) + ':' + String(mi).padStart(2, '0') + (h < 12 ? 'am' : 'pm') + ' (UTC) ' + sessName(tmin) + ' Session';
   }
 
   // ---------- account creation form ----------
@@ -846,7 +854,7 @@
     const H = a.tr || [], wr = H.length ? Math.round(H.filter((h) => h.pnl > 0).length / H.length * 100) + '%' : '--', r = avgROf(H), pl = a.bal - a.base, rm = ddRoom(a, a.bal);
     const cl = (v) => (v == null || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'dn');
     const box = (l, v, c) => '<div class="sbox"><i>' + l + '</i><b class="' + (c || '') + '">' + v + '</b></div>';
-    return '<div class="sboxes">' + box('Profit', (pl >= 0 ? '+' : '') + fmt(pl), cl(pl)) + box('Trades', H.length) + box('Win rate', wr) + box('Average win', r == null ? '--' : r.toFixed(2) + 'R') +
+    return '<div class="sboxes">' + box('Profit', (pl >= 0 ? '+' : '') + fmt(pl), cl(pl)) + box('Trades', H.length) + box('Win rate', wr) + box('Avg Reward', r == null ? '--' : r.toFixed(2) + 'R') +
       (a.type === 'funded' && rm.d != null ? box('Room today', fmt(rm.d)) : '') + (a.type === 'funded' && rm.m != null ? box('Room in total', fmt(rm.m)) : '') + '</div>';
   }
   function acctPicker() {
@@ -917,7 +925,8 @@
     // on narrow phones the pinned timeframes scroll sideways: keep the active one in view
     if (pins) requestAnimationFrame(() => { const on = pins.querySelector('.tf.on'); if (!on) return; const pr = pins.getBoundingClientRect(), r = on.getBoundingClientRect(); if (r.right > pr.right) pins.scrollLeft += r.right - pr.right + 4; else if (r.left < pr.left) pins.scrollLeft -= pr.left - r.left + 4; });
     const pn = $('#tf_panel');
-    if (pn) pn.innerHTML = TFS.map((t) => '<div class="tfr"><button class="tfo ' + (S.tf === t[0] ? 'on' : '') + '" data-tfs="' + t[0] + '">' + t[1] + '</button><button class="star ' + (favs.includes(t[0]) ? 'on' : '') + '" data-star="' + t[0] + '" title="Pin to the bar">' + (favs.includes(t[0]) ? '&#9733;' : '&#9734;') + '</button></div>').join('');
+    const tfOrd = TFS.filter((t) => favs.includes(t[0])).concat(TFS.filter((t) => !favs.includes(t[0])));
+    if (pn) pn.innerHTML = tfOrd.map((t, i) => (i && favs.includes(tfOrd[i - 1][0]) && !favs.includes(t[0]) ? '<div class="tfsep"></div>' : '') + '<div class="tfr"><button class="tfo ' + (S.tf === t[0] ? 'on' : '') + '" data-tfs="' + t[0] + '">' + t[1] + '</button><button class="star ' + (favs.includes(t[0]) ? 'on' : '') + '" data-star="' + t[0] + '" title="Pin to the bar">' + (favs.includes(t[0]) ? '&#9733;' : '&#9734;') + '</button></div>').join('');
     document.querySelectorAll('#tf_pins [data-tfs], #tf_panel [data-tfs]').forEach((b) => (b.onclick = () => { setTF(+b.dataset.tfs); const p = $('#tf_panel'); if (p) p.classList.remove('on'); }));
     document.querySelectorAll('[data-star]').forEach((b) => (b.onclick = (e) => {
       e.stopPropagation(); const v = +b.dataset.star; let f = tfFavs().slice();
@@ -933,8 +942,8 @@
     $('#view').innerHTML = '<div class="rp"><div id="rpscrim"></div><aside id="rpdrawer" aria-label="Trading menu">' +
       '<div class="dhead"><b>Menu</b><button id="rp_x" class="ib" title="Close menu">' + UI.close + '</button></div>' +
       '<div class="top">' +
-      '<div class="info2"><div class="i2a"><span id="h_sess" class="stag"></span><span id="h_time"></span><span id="h_acct" class="stag acc" style="display:none"></span><span id="h_coin" class="stag coin"></span></div>' +
-      '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg R</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
+      '<div class="info2"><p id="h_when" class="dwhen"></p><div class="dacct"><button id="h_acct" class="dacn"></button><span id="h_coin" class="stag coin"></span></div><p id="h_asub" class="dasub" hidden></p>' +
+      '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b><em class="sub">Day <u id="h_dcnt"></u></em></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg Reward</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div></div>' +
       '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_cross', '&#8982;', 'Crosshair') + drow('c_fs', '', 'Full screen') + '</div>' +
       '<div class="dsec"><h4>Session</h4><div class="spw"><span class="dlab">Speed</span><button id="c_speed"></button><div id="c_menu" class="spmenu"></div></div>' +
@@ -2088,7 +2097,7 @@
   }
   const SMET = [
     ['net', 'Net P&L', (v) => fmt(v), 1], ['ret', 'Return', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%', 1], ['n', 'Trades', (v) => String(v), 0],
-    ['wr', 'Win rate', (v) => Math.round(v) + '%', 1], ['totR', 'Total R', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1], ['avgR', 'Avg R (wins only)', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1],
+    ['wr', 'Win rate', (v) => Math.round(v) + '%', 1], ['totR', 'Total R', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1], ['avgR', 'Avg Reward (wins only)', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1],
     ['pf', 'Profit factor', (v) => (v >= 99 ? '&infin;' : v.toFixed(2)), 1], ['score', 'Avg plan score', (v) => Math.round(v) + '%', 1], ['best', 'Best trade', (v) => fmt(v), 1], ['worst', 'Worst trade', (v) => fmt(v), 1],
   ];
   function statsModal(st, prev, done) {
@@ -2226,9 +2235,8 @@
   }
   function equity() { return S.balance + (S.open ? E.floating(S.open, E.close(S.cur)) : 0); }
   function refreshHud() {
-    if (!$('#h_time')) return;
-    $('#h_time').textContent = fdate(E.t(S.cur)).slice(5).replace(' UTC', ''); $('#h_sess').textContent = sessName(E.t(S.cur));
-    const cn = $('#h_cnt'); if (cn) cn.textContent = S.dayTrades + '/' + P.plan.risk.maxTrades;
+    if (!$('#h_when')) return;
+    $('#h_when').textContent = whenText(E.t(S.cur));
     const masked = S.pending && !S.pending.check, DOT = '\u2022\u2022\u2022\u2022';
     const put = (id, txt, v) => { const el = $('#' + id); if (!el) return; el.textContent = txt; el.className = v == null || Math.abs(v) < 0.005 ? '' : (v > 0 ? 'up' : 'dn'); };
     const eq = equity(), sg = (v) => (v >= 0 ? '+' : '') + fmt(v), hh = dayHist(), ss = hh.s, rs = avgROf(ss), rd = avgROf(hh.d), ac = AC(), plBase = S.startBal;
@@ -2239,6 +2247,7 @@
     put('h_pnl', masked ? DOT : sg(eq - plBase), masked ? null : eq - plBase);
     if (ac && $('#h_dd')) { const rm = ddRoom(ac, eq); put('h_dd', masked ? DOT : (rm.d != null ? fv(rm.d) : '--'), null); put('h_mdd', masked ? DOT : (rm.m != null ? fv(rm.m) : '--'), null); }
     put('h_dpnl', masked ? DOT : sg(eq - S.dayStartBal), masked ? null : eq - S.dayStartBal);
+    put('h_cnt', String(ss.length), null); put('h_dcnt', S.dayTrades + '/' + P.plan.risk.maxTrades, null);
     put('h_wr', wrOf(ss)); put('h_dwr', wrOf(hh.d));
     put('h_rr', rt(rs), rs); put('h_drr', rt(rd), rd);
     acctChip(); { const hc = $('#h_coin'); if (hc) { hc.innerHTML = coinIco + Math.floor(coins()).toLocaleString('en-US'); hc.onclick = coinHistory; } }
@@ -2603,7 +2612,7 @@
     const grp = (title, keyf, order) => {
       const m = {}; J.forEach((j) => { const k = keyf(j); (m[k] = m[k] || []).push(j); });
       const keys = (order || Object.keys(m)).filter((k) => m[k]);
-      return '<div class="card"><b>' + title + '</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Avg R</th><th>Net</th></tr>' + keys.map((k) => { const a = m[k], r = sum(a, (j) => j.r) / a.length, p = sum(a, (j) => j.pnl); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + Math.round(a.filter((j) => j.pnl > 0).length / a.length * 100) + '%</td><td class="' + sgn(r) + '">' + r.toFixed(2) + '</td><td class="' + sgn(p) + '">' + fmt(p, 0) + '</td></tr>'; }).join('') + '</table></div>';
+      return '<div class="card"><b>' + title + '</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Avg Reward</th><th>Net</th></tr>' + keys.map((k) => { const a = m[k], r = sum(a, (j) => j.r) / a.length, p = sum(a, (j) => j.pnl); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + Math.round(a.filter((j) => j.pnl > 0).length / a.length * 100) + '%</td><td class="' + sgn(r) + '">' + r.toFixed(2) + '</td><td class="' + sgn(p) + '">' + fmt(p, 0) + '</td></tr>'; }).join('') + '</table></div>';
     };
     const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], NM = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by hand', BREACH: 'Account rules', WEEKEND: 'Weekend close', STOPOUT: 'Margin stop-out' };
     h += grp('By direction', (j) => (j.dir > 0 ? 'Long' : 'Short'), ['Long', 'Short']) + grp('By session (entry time)', (j) => sessName(j.t0), ['Asia', 'London', 'New York', 'Late']) +
