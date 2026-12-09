@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.29.0', BUILD = 'gr-v63';
+  const APP_VERSION = '0.29.1', BUILD = 'gr-v64';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2672,6 +2672,34 @@
     const x = $('#tr_x'); if (x) x.onclick = closeModal;
     $('#tr_n').onclick = () => (i === TOUR.length - 1 ? closeModal() : tour(i + 1));
   }
+  // Settings is a menu: each row opens its own page with a Back button.
+  let setPage = null;
+  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['about', 'About'], ['danger', 'Reset everything']];
+  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Retest Premium': 'premium' };
+  function settingsNav() {
+    const pg = document.querySelector('#view .page'); if (!pg) return;
+    const cards = [...pg.querySelectorAll(':scope > .card')], have = {};
+    cards.forEach((c) => { const t = (c.querySelector('b') || {}).textContent || ''; c.dataset.sp = SET_OF[t.trim()] || 'account'; have[c.dataset.sp] = (have[c.dataset.sp] || 0) + 1; });
+    if (setPage && !have[setPage]) setPage = null;
+    const chev = '<svg class="rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const h2 = pg.querySelector(':scope > h2');
+    if (!setPage) {
+      pg.classList.add('setmenu'); pg.classList.remove('setpage');
+      const menu = document.createElement('div'); menu.className = 'smenu';
+      menu.innerHTML = SET_MENU.filter((m) => have[m[0]]).map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
+      h2.after(menu);
+      menu.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
+        const k = b.dataset.spGo; if (k === 'tour') { tour(0); return; }
+        setPage = k; if (k === 'keys') kbOpen = true; renderSettings(); $('#view').scrollTop = 0;
+      }));
+      return;
+    }
+    pg.classList.add('setpage'); pg.classList.remove('setmenu');
+    cards.forEach((c) => c.classList.toggle('sp-cur', c.dataset.sp === setPage));
+    if (have[setPage] === 1) pg.classList.add('sp-one');
+    h2.innerHTML = '<button class="backbtn" id="sp_back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7l-5 5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Settings</button><span>' + (SET_MENU.find((m) => m[0] === setPage) || ['', ''])[1] + '</span>';
+    $('#sp_back').onclick = () => { setPage = null; renderSettings(); $('#view').scrollTop = 0; };
+  }
   function renderSettings() {
     const imgs = loadImgs(), ft = E.t(0), lt = E.t(E.n() - 1), nd = dayList().length;
     const tfOpts = TFS.map((t) => '<option value="' + t[0] + '"' + ((P.set.tf || 15) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
@@ -2688,7 +2716,7 @@
       '<button class="btn ghost" id="st_ind" style="margin-top:12px">Indicators&hellip;</button></div>' +
       '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
-      (window.Sync ? window.Sync.cardHtml() : '') + (matchMedia('(hover: hover) and (pointer: fine)').matches ? kbCardHtml() : '') + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
+      (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
       '<div class="card"><b>About</b><div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
@@ -2714,6 +2742,7 @@
     document.querySelectorAll('[data-view]').forEach((im) => (im.onclick = () => showImg(+im.dataset.view)));
     if (window.Sync) window.Sync.bind($);
     $('#p_unstick').onclick = () => { resetMovables(); toast('Panels reset'); };
+    settingsNav();
     $('#p_reset').onclick = () => { modal('<h3>Reset everything?</h3><p>Deletes your plan, XP and journal on this device.</p><div class="tbtns"><button class="ghost2" id="rs_n">Cancel</button><button class="sell" id="rs_y">Delete</button></div>'); $('#rs_n').onclick = closeModal; $('#rs_y').onclick = () => { localStorage.removeItem(KEY); localStorage.removeItem(IKEY); location.reload(); }; };
   }
   function showImg(i) {
