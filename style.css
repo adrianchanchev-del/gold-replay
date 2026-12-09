@@ -516,3 +516,19 @@ html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .island .fxbar button.pl{flex:0 0 44px}
 .island .fxbar{gap:6px}
 .island .fxbar button{flex:0 0 44px}
+
+/* v0.32 calm first start */
+.wel{display:flex;flex-direction:column;align-items:stretch;gap:10px;max-width:420px;margin:0 auto;padding-top:6vh;text-align:center}
+.wel h2{margin:6px 0 0;font-size:24px;font-weight:600}
+.wel>p{margin:0 0 14px}
+.welico{width:64px;height:64px;border-radius:16px;align-self:center}
+.pathc{display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--card);border:0;border-radius:18px;padding:16px 18px;color:var(--tx);font:inherit;cursor:pointer}
+.pathc b{font-size:16px;font-weight:600}
+.pathc span{font-size:13px;color:var(--mu);line-height:1.4}
+.pathc:active{background:var(--raise)}
+.linkb{background:none;border:0;color:var(--tx2);font:inherit;font-size:14px;padding:12px 8px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.wel .card{text-align:left;margin-top:6px}
+.wnav{align-items:center;gap:8px;border-top:0}
+.wnav .linkb{text-decoration:none;color:var(--mu)}
+.wprog .done{background:var(--raise);color:var(--tx2)}
+.wbody>h2:first-child{margin-top:18px}
