@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.30.0', BUILD = 'gr-v75';
+  const APP_VERSION = '0.31.0', BUILD = 'gr-v76';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -819,14 +819,18 @@
   function renderReplay() {
     applyEnv(); setTimeout(flushAlerts, 250);
     dTool = 'cur'; dSel = null; dDraft = null; dDrag = null; dGrab = false; ovSig = '';
-    $('#view').innerHTML = '<div class="rp">' +
+    const drow = (id, icon, label, cls) => '<button class="drow" data-fw="' + id + '"><i id="' + id + '" class="dic' + (cls ? ' ' + cls : '') + '">' + icon + '</i><span>' + label + '</span></button>';
+    $('#view').innerHTML = '<div class="rp"><div id="rpscrim"></div><aside id="rpdrawer" aria-label="Trading menu">' +
+      '<div class="dhead"><b>Menu</b><button id="rp_x" class="ib" title="Close menu">' + UI.close + '</button></div>' +
       '<div class="top">' +
       '<div class="info2"><div class="i2a"><span id="h_sess" class="stag"></span><span id="h_time"></span><span id="h_acct" class="stag acc" style="display:none"></span><span id="h_coin" class="stag coin"></span></div>' +
       '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg R</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
-      '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div>' +
-      '<button class="tf ind" id="c_hist" title="Trade history">' + UI.list + '</button><button class="tf ind" id="c_note" title="Quick note">' + UI.note + '</button><button class="tf ind" id="c_ind">fx</button><button class="tf ind" id="c_fs" title="Fullscreen"></button></div></div>' +
-      '<div id="chartwrap"><div id="chart"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="toolpanel" class="toolpanel"></div><div id="ctxm" class="ctxm"></div>' +
-      '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed">1x &#9662;</button><div id="c_menu" class="spmenu"></div></div><button id="c_cross" title="Crosshair">&#8982;</button><button id="c_end" class="endb">End</button></div></div></div></div>';
+      '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div></div>' +
+      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_cross', '&#8982;', 'Crosshair') + drow('c_fs', '', 'Full screen') + '</div>' +
+      '<div class="dsec"><h4>Session</h4><div class="spw"><span class="dlab">Speed</span><button id="c_speed"></button><div id="c_menu" class="spmenu"></div></div>' +
+      drow('c_sess', UI.skip, 'Next session') + drow('c_hist', UI.list, 'Trade history') + drow('c_note', UI.note, 'Quick note') + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside>' +
+      '<div id="chartwrap"><div id="chart"></div><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="toolpanel" class="toolpanel"></div><div id="ctxm" class="ctxm"></div>' +
+      '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
     mountChart(); loadTF(savedView && savedView.key === S.vid ? savedView : null); drawTfBits(); drawTb(); drawFav(); bindDraw(); placeMovable('isl'); bindGrip($('.island .grip'), $('.island'), 'isl'); watchMovables();
@@ -835,9 +839,9 @@
     $('#c_next').onclick = () => { pause(); nextCandle(); };
     $('#c_sess').onclick = () => { pause(); nextSession(); };
     $('#c_play').onclick = () => (timer ? pause() : play());
-    const setSp = () => { $('#c_speed').innerHTML = SPEEDS[speedI] + 'x &#9662;'; };
+    const setSp = () => { $('#c_speed').innerHTML = SPEEDS[speedI] + 'x &#9662;'; document.querySelectorAll('[data-sp]').forEach((b) => b.classList.toggle('on', +b.dataset.sp === speedI)); };
     setSp();
-    $('#c_menu').innerHTML = SPEEDS.map((v, i) => '<button data-sp="' + i + '">' + v + 'x</button>').join('');
+    $('#c_menu').innerHTML = SPEEDS.map((v, i) => '<button data-sp="' + i + '">' + v + 'x</button>').join(''); setSp();
     $('#c_speed').onclick = (e) => { e.stopPropagation(); $('#c_menu').classList.toggle('on'); };
     document.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); speedI = +b.dataset.sp; setSp(); $('#c_menu').classList.remove('on'); if (timer) { pause(); play(); } }));
     $('#chartwrap').addEventListener('pointerdown', (e) => { if (!e.target.closest('.spw')) $('#c_menu').classList.remove('on'); });
@@ -851,6 +855,13 @@
     $('#c_hist').onclick = () => { pause(); openHistory(); };
     $('#c_note').onclick = toggleNote;
     $('#c_end').onclick = endSession;
+    // Left-side menu: everything except the chart, play / next candle and Buy / Sell lives here.
+    const rp = $('.rp'), dMenu = (on) => { rp.classList.toggle('dopen', on); if (on) pause(); };
+    $('#rp_menu').onclick = () => dMenu(true);
+    $('#rp_x').onclick = $('#rpscrim').onclick = () => dMenu(false);
+    document.querySelector('[data-fw="rp_draw"]').onclick = () => { P.set.dOpen = true; saveP(); dMenu(false); drawTb(); drawFav(); requestAnimationFrame(fitMargins); };
+    const KEEP = { c_cross: 1, c_fs: 1 }; // toggles stay in the menu; everything else closes it
+    document.querySelectorAll('#rpdrawer [data-fw]').forEach((r) => { if (r.dataset.fw === 'rp_draw') return; r.onclick = () => { const id = r.dataset.fw; if (!KEEP[id]) dMenu(false); $('#' + id).click(); }; });
     drawTradebar(); refreshHud(); drawLines();
     cancelAnimationFrame(ovRaf); ovRaf = requestAnimationFrame(ovLoop);
     if (S.pending) (S.pending.check ? resultStep(S.pending) : checklistStep(S.pending));
@@ -1021,6 +1032,7 @@
     step: svg(Pa('M6 5L15 12L6 19Z', 'fill="currentColor"') + Pa('M18 5V19', 'stroke-width="2.4"')),
     skip: svg(Pa('M3 5L11 12L3 19Z', 'fill="currentColor"') + Pa('M11 5L19 12L11 19Z', 'fill="currentColor"') + Pa('M21 5V19', 'stroke-width="2.2"')),
     close: svg(Pa('M6 6L18 18M18 6L6 18')),
+    menu: svg(Pa('M4 7H20M4 12H20M4 17H20')),
     collapse: svg(Pa('M9 4V9H4') + Pa('M15 4V9H20') + Pa('M9 20V15H4') + Pa('M15 20V15H20')),
   };
   const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618];
@@ -1426,8 +1438,7 @@
     const open = !!(P.set && P.set.dOpen) || dTool !== 'cur' || dSel != null;
     const fv = $('#favis'); if (fv) fv.classList.toggle('hid', !open);
     if (!open) {
-      el.innerHTML = '<button id="dt_open" class="ib" title="Drawing tools">' + UI.pencil + '</button>';
-      $('#dt_open').onclick = () => { P.set.dOpen = true; saveP(); drawTb(); requestAnimationFrame(fitMargins); };
+      el.innerHTML = '';
       setOvMode(); return;
     }
     el.innerHTML = '<button id="dt_x" class="ib" title="Hide drawing tools">' + UI.close + '</button><button id="dt_tools" class="ib' + (dTool !== 'cur' ? ' on' : '') + '" title="Drawing tools">' + (dTool !== 'cur' && TOOL[dTool] ? TOOL[dTool].icon : UI.pencil) + '</button>' +

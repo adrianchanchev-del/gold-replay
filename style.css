@@ -473,3 +473,46 @@ html.sa .page{padding-top:0}
 .hd.drag{outline:1px solid var(--tx2)}
 .tfrow .tf.ind{order:3}
 .hd{left:52px}
+
+/* v0.31 trading menu: everything but the chart, play / next candle and Buy / Sell sits in a left-side menu */
+#rp_menu{position:absolute;left:8px;top:8px;z-index:6}
+#dtb{left:52px}
+.favis{left:52px}
+#rpscrim{position:fixed;inset:0;z-index:8;background:rgba(8,9,11,.55);opacity:0;pointer-events:none;transition:opacity .2s}
+#rpdrawer{position:fixed;top:0;bottom:0;left:0;z-index:9;width:min(84vw,330px);background:var(--bg);box-shadow:8px 0 30px rgba(0,0,0,.45);transform:translateX(-105%);transition:transform .22s ease;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 20px);display:flex;flex-direction:column;gap:14px}
+html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
+.rp.dopen #rpdrawer{transform:none}
+.rp.dopen #rpscrim{opacity:1;pointer-events:auto}
+@media (prefers-reduced-motion:reduce){#rpdrawer,#rpscrim{transition:none}}
+#rpdrawer .dhead{display:flex;align-items:center;justify-content:space-between}
+#rpdrawer .dhead b{font-size:18px;font-weight:600;color:var(--tx)}
+#rpdrawer .dhead .ib{background:var(--raise)}
+#rpdrawer .top{padding:0;border:0;background:none;display:flex;flex-direction:column;gap:12px}
+#rpdrawer .info2{padding:0;gap:10px}
+#rpdrawer .stats4.rps{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#rpdrawer .stats4.rps .kv{background:var(--card);border-radius:14px;padding:10px 12px}
+#rpdrawer .stats4.rps .kv.xs{display:flex}
+#rpdrawer .stats4 .kv b{font-size:17px}
+#rpdrawer .stats4.rps .kv em.sub{display:block}
+#rpdrawer .tfrow{flex-wrap:wrap;padding:0}
+#rpdrawer .tfpins{flex-wrap:wrap;overflow:visible}
+#rpdrawer .tfpanel{top:36px;left:auto;right:0}
+#rpdrawer .dsec{display:flex;flex-direction:column;gap:2px}
+#rpdrawer h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--mu)}
+.drow{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-radius:12px;padding:10px 8px;color:var(--tx);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.drow:active{background:var(--raise)}
+.drow *{pointer-events:none}
+.drow .dic{width:22px;height:22px;display:grid;place-items:center;color:var(--tx2);font-style:normal;font-size:16px}
+.drow .dic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.drow .dic.fx{font-weight:700;font-size:14px}
+.drow .dic.on{color:var(--on-acc);background:var(--acc);border-radius:7px}
+.drow .dic.endi{color:var(--dn)}
+#rpdrawer .spw{display:flex;align-items:center;gap:10px;padding:6px 8px 8px}
+#rpdrawer .dlab{font-size:15px;color:var(--tx);flex:0 0 auto}
+#rpdrawer #c_speed{display:none}
+#rpdrawer .spmenu{display:flex;position:static;flex-direction:row;flex-wrap:wrap;gap:4px;background:none;border:0;padding:0;box-shadow:none}
+#rpdrawer .spmenu button{min-width:0!important;height:30px!important;padding:0 10px;border:0;border-radius:999px;background:transparent;color:var(--mu);font:inherit;font-size:13px}
+#rpdrawer .spmenu button.on{background:var(--raise);color:var(--tx)}
+.island .fxbar button.pl{flex:0 0 44px}
+.island .fxbar{gap:6px}
+.island .fxbar button{flex:0 0 44px}
