@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.34.0', BUILD = 'gr-v84';
+  const APP_VERSION = '0.35.0', BUILD = 'gr-v85';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -190,10 +190,12 @@
     const off = window.Sync && window.Sync.offline();
     $('#app').innerHTML = '<div class="wiz"><div class="wbody"><div class="wel"><img src="icon-192.png" class="welico" alt=""><h2>Your trading hub.</h2><p class="muted">Everything behind the scenes you need to succeed. Learn, Practice, and Evolve.</p>' +
       '<button class="btn big" id="w_create">Create account</button><button class="btn big ghost" id="w_signin">Sign in</button>' +
-      (off || !window.Sync ? '<button class="linkb" id="w_local">No connection? Continue without an account</button>' : '') + '</div></div></div>';
+      (off || !window.Sync ? '<button class="linkb" id="w_local">No connection? Continue without an account</button>' : '') +
+      (window.Sync && window.Sync.switchHtml ? window.Sync.switchHtml(true) : '') + '</div></div></div>';
     $('#w_create').onclick = () => { OB = { nick: '', exp: null, markets: [], goal: null, heard: null, heardOther: '' }; createStep(0); };
     $('#w_signin').onclick = () => authSheet(false);
     const lo = $('#w_local'); if (lo) lo.onclick = freshStart;
+    if (window.Sync && window.Sync.bindSwitch) window.Sync.bindSwitch($('#app'));
   }
   // ---------- Create account: 5 quick questions, then email or Google ----------
   let OB = null;
@@ -2851,7 +2853,7 @@
   // Settings is a menu: each row opens its own page with a Back button.
   let setPage = null;
   const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['about', 'About'], ['danger', 'Reset everything']];
-  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Retest Premium': 'premium' };
+  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium' };
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
     const cards = [...pg.querySelectorAll(':scope > .card')], have = {};

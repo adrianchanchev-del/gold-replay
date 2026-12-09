@@ -15,6 +15,20 @@
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
   let leaving = false, redirP = Promise.resolve(), ovT = null;
 
+  // Several logins on one device. Each saved login lives in its own Firebase app "slot", which keeps its own
+  // sign-in session, so switching never asks for a password. Only one slot is active at a time.
+  const AKEY = 'retest.accts', SLOT = 'retest.slot', SWKEY = 'retest.switching', MAXA = 5;
+  const accts = () => { try { const a = JSON.parse(localStorage.getItem(AKEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const setAccts = (a) => localStorage.setItem(AKEY, JSON.stringify(a));
+  const slot = () => localStorage.getItem(SLOT) || '[DEFAULT]';
+  function remember(u) {
+    const s = slot(), a = accts().filter((x) => x.uid !== u.uid && x.s !== s);
+    a.unshift({ s, uid: u.uid, em: u.email || '', nm: u.displayName || '' });
+    setAccts(a.slice(0, MAXA));
+  }
+  const forget = (s) => setAccts(accts().filter((x) => x.s !== s));
+  const freeSlot = () => { const used = new Set(accts().map((x) => x.s).concat(slot())); if (!used.has('[DEFAULT]')) return '[DEFAULT]'; for (let i = 2; ; i++) if (!used.has('a' + i)) return 'a' + i; };
+
   // Full-screen loading screen while a sign-in finishes and the account's data comes down.
   const SKEY = 'retest.signing';   // set just before leaving for Google, so the app knows a sign-in is on its way back
   const signingBack = () => { const t = +(localStorage.getItem(SKEY) || 0); return t && Date.now() - t < 10 * 60 * 1000; };
@@ -32,26 +46,29 @@
     o.querySelector('#lo_skip').hidden = true;
     ovT = setTimeout(() => { const x = document.querySelector('#loadov'); if (!x) return; x.querySelector('#lo_t').textContent = 'Still loading. Your connection may be slow.'; x.querySelector('#lo_skip').hidden = false; }, 15000);
   }
-  if (signingBack()) overlay(true, 'Signing you in\u2026');
+  const swTo = localStorage.getItem(SWKEY);
+  if (swTo !== null) { localStorage.removeItem(SWKEY); overlay(true, swTo ? 'Switching to ' + swTo + '\u2026' : 'One moment\u2026'); }
+  else if (signingBack()) overlay(true, 'Signing you in\u2026');
 
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
   async function boot() {
     try {
       await loadScript(BASE + 'firebase-app-compat.js');
       await Promise.all([loadScript(BASE + 'firebase-auth-compat.js'), loadScript(BASE + 'firebase-firestore-compat.js')]);
-      fb = window.firebase; fb.initializeApp(CFG); auth = fb.auth(); db = fb.firestore(); ready = true;
+      fb = window.firebase; const app = fb.initializeApp(CFG, slot()); auth = app.auth(); db = app.firestore(); ready = true;
       // Finish a Google sign-in that used a redirect (iPhone home-screen app). Errors show in the account card.
       redirP = auth.getRedirectResult().catch((e) => { status = errMsg(e); refresh(); });
       auth.onAuthStateChanged(async (u) => {
         user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; watchPremium(); refresh();
         if (u) {
+          remember(u);
           if (!hasPlanLocal() || signingBack()) overlay(true, 'Loading your account\u2026');
           await firstSync();
           localStorage.removeItem(SKEY);
           if (!leaving) overlay(false);
         } else {
           await redirP;
-          if (!user) { localStorage.removeItem(SKEY); overlay(false); }
+          if (!user) { forget(slot()); localStorage.removeItem(SKEY); overlay(false); H.refresh && H.refresh(); }
         }
       });
     } catch (e) { status = 'Sync unavailable (offline?)'; refresh(); localStorage.removeItem(SKEY); overlay(false); }
@@ -141,6 +158,39 @@
         () => pushAll(true), () => pullApply());
     } catch (e) { status = 'Sync error: ' + (e.message || e.code); refresh(); }
   }
+  // Save this login's data to the cloud, then reload into another slot. The next login's data comes down on start.
+  async function leaveTo(s, label) {
+    if (user) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      await pushAll(true);
+      if (/error/i.test(status)) { notice('Not switched', 'Your latest changes could not be saved to the cloud (' + esc(status) + '). Check your connection and try again.'); return false; }
+    }
+    localStorage.setItem(SLOT, s);
+    localStorage.setItem(SWKEY, label || '');
+    leaving = true; H.wipe();
+    return true;
+  }
+  const switchTo = (s) => { const a = accts().find((x) => x.s === s); if (!a || s === slot()) return; return leaveTo(s, a.nm || a.em); };
+  const addAccount = () => leaveTo(freeSlot(), '');
+  async function forgetAcct(s) {
+    forget(s);
+    try { if (s !== slot() && fb) { const ap = fb.apps.find((x) => x.name === s) || fb.initializeApp(CFG, s); await ap.auth().signOut(); } } catch (e) {}
+    refresh();
+  }
+  function switchHtml(onWelcome) {
+    const cur = slot(), others = accts().filter((x) => x.s !== cur);
+    if (onWelcome && !others.length) return '';
+    const row = (x) => '<div class="swrow"><button class="swgo" data-sw="' + esc(x.s) + '"><span class="swav">' + esc((x.nm || x.em || '?').trim().charAt(0).toUpperCase()) + '</span><span class="swtx"><b>' + esc(x.nm || x.em.split('@')[0]) + '</b><i>' + esc(x.em) + '</i></span></button><button class="ib swx" data-swx="' + esc(x.s) + '" title="Remove from this device" aria-label="Remove from this device"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>';
+    if (onWelcome) return '<div class="swlist wel"><p class="muted sm">Your accounts on this device</p>' + others.map(row).join('') + '</div>';
+    return '<div class="card"><b>Switch account</b><p class="muted sm">Jump between your accounts without signing in again.</p><div class="swlist">' + others.map(row).join('') + '</div>' +
+      (accts().length < MAXA ? '<button class="btn ghost" id="sw_add">+ Add another account</button>' : '<p class="muted sm">Up to ' + MAXA + ' accounts per device.</p>') + '</div>';
+  }
+  function bindSwitch(root) {
+    const q = (sel) => (root || document).querySelectorAll(sel);
+    q('[data-sw]').forEach((b) => (b.onclick = () => switchTo(b.dataset.sw)));
+    q('[data-swx]').forEach((b) => (b.onclick = () => forgetAcct(b.dataset.swx)));
+    const ad = document.querySelector('#sw_add'); if (ad) ad.onclick = () => addAccount();
+  }
   function changed(imgs) {
     if (!user) return; clearTimeout(timer);
     timer = setTimeout(() => pushAll(!!imgs), imgs ? 800 : 4000);
@@ -181,6 +231,7 @@
       for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
       await docRef().delete();
       await user.delete();
+      forget(slot());
       busy = false;
       H.ask('<h3>Account deleted</h3><p class="sm">' + esc(gone) + ' and all its cloud data are gone. This device will now start fresh.</p><div class="tbtns"><button class="ghost2" id="sy_dev" style="display:none"></button><button class="close" id="sy_cl">OK</button></div>', () => H.wipe(), () => H.wipe());
       return;
@@ -207,20 +258,21 @@
     reset: wrap((em) => { if (!em) throw new Error('Type your email first'); return auth.sendPasswordResetEmail(em); }),
     offline: () => /unavailable/.test(status),
     signedIn: () => !!user,
+    switchHtml, bindSwitch, switchTo, addAccount,
     attach(h) { H = h; boot(); },
     changed,
     isPremium,
     cardHtml(welcome) {
-      if (user) return (welcome ? '' : premiumHtml()) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><div class="acbtns"><button class="btn ghost" id="sy_now">Upload this device</button><button class="btn ghost" id="sy_pull">Load from cloud</button><button class="btn" id="sy_out">Sign out</button></div><div class="acdanger"><button class="btn ghost" id="sy_del">Delete account</button></div>' + LEGAL + '</div>';
+      if (user) return (welcome ? '' : premiumHtml() + switchHtml(false)) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><div class="acbtns"><button class="btn ghost" id="sy_now">Upload this device</button><button class="btn ghost" id="sy_pull">Load from cloud</button><button class="btn" id="sy_out">Sign out</button></div><div class="acdanger"><button class="btn ghost" id="sy_del">Delete account</button></div>' + LEGAL + '</div>';
       return '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready || /unavailable/.test(status) ? '' : ' Loading\u2026') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
         '<input id="sy_em" type="email" placeholder="Email" autocomplete="email" style="width:100%;margin:4px 0"><input id="sy_pw" type="password" placeholder="Password" autocomplete="current-password" style="width:100%;margin:4px 0">' +
         '<button class="btn" id="sy_in">Sign in</button> <button class="btn ghost" id="sy_up">Create account</button> <button class="btn ghost" id="sy_g">Google</button> <button class="btn ghost" id="sy_rs">Forgot password</button>' + LEGAL + '</div>';
     },
     bind($) {
-      bindPremium($);
+      bindPremium($); bindSwitch();
       const say = (t) => { const e = $('#sy_st'); if (e) e.textContent = t; };
       const go = (fn) => async () => { if (!ready) return say('Not loaded yet, check your connection'); try { await fn(); } catch (e) { say(errMsg(e)); } };
-      if (user) { $('#sy_now').onclick = () => { pushAll(true); }; $('#sy_pull').onclick = async () => { try { status = 'Loading\u2026'; refresh(); if (!(await pullApply())) { status = 'Nothing saved in the cloud yet'; refresh(); } } catch (e) { status = 'Load error: ' + (e.message || e.code); refresh(); } }; $('#sy_out').onclick = async () => { status = 'Saving and signing out\u2026'; refresh(); try { if (timer) { clearTimeout(timer); timer = null; } await pushAll(true); } catch (e) {} if (/error/i.test(status)) { notice('Not signed out', 'Your latest changes could not be saved to the cloud (' + esc(status) + '). Check your connection and try again.'); return; } await auth.signOut(); H.wipe(); };
+      if (user) { $('#sy_now').onclick = () => { pushAll(true); }; $('#sy_pull').onclick = async () => { try { status = 'Loading\u2026'; refresh(); if (!(await pullApply())) { status = 'Nothing saved in the cloud yet'; refresh(); } } catch (e) { status = 'Load error: ' + (e.message || e.code); refresh(); } }; $('#sy_out').onclick = async () => { status = 'Saving and signing out\u2026'; refresh(); try { if (timer) { clearTimeout(timer); timer = null; } await pushAll(true); } catch (e) {} if (/error/i.test(status)) { notice('Not signed out', 'Your latest changes could not be saved to the cloud (' + esc(status) + '). Check your connection and try again.'); return; } await auth.signOut(); forget(slot()); H.wipe(); };
         $('#sy_del').onclick = () => {
           let pw = '';
           H.ask('<h3>Delete this account?</h3><p class="sm">You are signed in as <b>' + esc(who()) + '</b>.</p><p class="sm">Only this account is deleted, with everything it saved in the cloud: plan, journal, accounts, notes, settings and pictures. Any other Retest account you have is not touched. This cannot be undone.</p>' + (isPremium() ? '<p class="sm" style="color:#d29922">You have Retest Premium. Cancel it first with Manage subscription, or it will keep charging.</p>' : '') + '' +
