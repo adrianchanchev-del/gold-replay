@@ -99,7 +99,7 @@
   }
   function bindPremium($) {
     const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };
-    const go = (path, body) => async () => { say('Opening secure checkout\u2026'); try { await premiumCall(path, body); } catch (e) { say('Could not open: ' + (e.message || e)); } };
+    const go = (path, body) => async () => { say('Opening secure checkout\u2026'); try { await premiumCall(path, body); } catch (e) { console.warn('checkout', e); say('Checkout could not open. Please try again in a minute.'); } };
     const m = $('#pr_m'), y = $('#pr_y'), mg = $('#pr_manage');
     if (m) m.onclick = go('/checkout', { plan: 'monthly' });
     if (y) y.onclick = go('/checkout', { plan: 'yearly' });
