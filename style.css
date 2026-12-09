@@ -417,3 +417,7 @@ a,.acc{color:var(--tx2)}
 .setpage>h2{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .backbtn{display:inline-flex;align-items:center;gap:2px;background:none;border:0;padding:4px 0;color:var(--mu);font-size:15px;font-weight:500;cursor:pointer;margin-left:-6px}
 .backbtn svg{width:22px;height:22px}
+
+/* v0.29.2: keep content out of the iOS status-bar blur (Home Screen app only) */
+html.sa #app{padding-top:calc(env(safe-area-inset-top) + 20px)}
+html.sa .page{padding-top:0}
