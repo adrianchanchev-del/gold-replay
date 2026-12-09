@@ -654,3 +654,23 @@ html.sa #dtpanel{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .dfavw .rchev{width:16px;height:16px;margin-left:auto;color:var(--mu)}
 .dfavpop{position:fixed;z-index:20;min-width:200px;max-width:min(80vw,280px);max-height:70vh;overflow-y:auto;background:var(--raise);border-radius:14px;padding:6px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
 #dtpanel .tpn,.dfavpop .tpn{height:auto;min-height:38px;line-height:1.25}
+
+/* v0.38 session screen round 2: note + full screen beside the menu, speed + next session on the island, hover menu */
+.rptl{position:absolute;left:8px;top:8px;z-index:6;display:flex;gap:6px}
+.rptl #rp_menu{position:static}
+.rptl .ib svg{width:18px;height:18px}
+#dtb{left:8px;top:52px}
+.favis{left:8px;top:96px}
+.qnote{top:140px}
+#rpdrawer .dend{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+#rpedge{position:fixed;left:0;top:0;bottom:0;width:10px;z-index:7}
+.rp.dhover #rpscrim{opacity:0;pointer-events:none}
+.island .fxbar{align-items:center}
+.island .fxbar #c_sess{flex:0 0 44px}
+.island .spw{flex:0 0 auto}
+.island #c_speed{min-width:54px;height:34px;padding:0 10px;border:0;border-radius:12px;background:var(--line);color:var(--tx);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.island .spmenu{bottom:44px;left:50%;transform:translateX(-50%)}
+.island .spmenu button{border:0;background:none;color:var(--tx2);font:inherit;font-size:13px;border-radius:9px;cursor:pointer}
+.island .spmenu button.on{background:var(--line);color:var(--tx)}
+body.fschart .favis{top:52px}
+body.fschart #tradebar{padding-top:2px}
