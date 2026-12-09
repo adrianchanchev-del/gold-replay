@@ -13,6 +13,26 @@
   const PREMIUM_TESTERS = ['adrian.chanchev@gmail.com'];
   let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
+  let leaving = false, redirP = Promise.resolve(), ovT = null;
+
+  // Full-screen loading screen while a sign-in finishes and the account's data comes down.
+  const SKEY = 'retest.signing';   // set just before leaving for Google, so the app knows a sign-in is on its way back
+  const signingBack = () => { const t = +(localStorage.getItem(SKEY) || 0); return t && Date.now() - t < 10 * 60 * 1000; };
+  function overlay(on, text) {
+    let o = document.querySelector('#loadov');
+    clearTimeout(ovT);
+    if (!on) { if (o) o.remove(); return; }
+    if (!o) {
+      o = document.createElement('div'); o.id = 'loadov';
+      o.innerHTML = '<div class="lo-in"><img src="icon-192.png" alt="" class="lo-ico"><div class="lo-spin"></div><p id="lo_t"></p><button class="btn ghost" id="lo_skip" hidden>Skip</button></div>';
+      document.body.appendChild(o);
+      o.querySelector('#lo_skip').onclick = () => overlay(false);
+    }
+    o.querySelector('#lo_t').textContent = text;
+    o.querySelector('#lo_skip').hidden = true;
+    ovT = setTimeout(() => { const x = document.querySelector('#loadov'); if (!x) return; x.querySelector('#lo_t').textContent = 'Still loading. Your connection may be slow.'; x.querySelector('#lo_skip').hidden = false; }, 15000);
+  }
+  if (signingBack()) overlay(true, 'Signing you in\u2026');
 
   function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
   async function boot() {
@@ -21,9 +41,20 @@
       await Promise.all([loadScript(BASE + 'firebase-auth-compat.js'), loadScript(BASE + 'firebase-firestore-compat.js')]);
       fb = window.firebase; fb.initializeApp(CFG); auth = fb.auth(); db = fb.firestore(); ready = true;
       // Finish a Google sign-in that used a redirect (iPhone home-screen app). Errors show in the account card.
-      auth.getRedirectResult().catch((e) => { status = errMsg(e); refresh(); });
-      auth.onAuthStateChanged((u) => { user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; watchPremium(); refresh(); if (u) firstSync(); });
-    } catch (e) { status = 'Sync unavailable (offline?)'; refresh(); }
+      redirP = auth.getRedirectResult().catch((e) => { status = errMsg(e); refresh(); });
+      auth.onAuthStateChanged(async (u) => {
+        user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; watchPremium(); refresh();
+        if (u) {
+          if (!hasPlanLocal() || signingBack()) overlay(true, 'Loading your account\u2026');
+          await firstSync();
+          localStorage.removeItem(SKEY);
+          if (!leaving) overlay(false);
+        } else {
+          await redirP;
+          if (!user) { localStorage.removeItem(SKEY); overlay(false); }
+        }
+      });
+    } catch (e) { status = 'Sync unavailable (offline?)'; refresh(); localStorage.removeItem(SKEY); overlay(false); }
   }
   // Premium status lives in entitlements/{uid}. Only the Premium worker can write it; the app can only read it.
   function watchPremium() {
@@ -79,28 +110,33 @@
     } catch (e) { status = 'Sync error: ' + (e.message || e.code); }
     busy = false; refresh();
   }
-  async function pullApply() {
-    const snap = await docRef().get(); if (!snap.exists) return false;
-    const d = snap.data(), imgs = (await imgCol().get()).docs.map((x) => x.data().d);
-    H.applyRemote(JSON.parse(d.profile), imgs, d.m);
+  // snap / imgsP let firstSync reuse what it already fetched instead of asking the server twice.
+  async function pullApply(snap, imgsP) {
+    snap = snap || await docRef().get(); if (!snap.exists) return false;
+    const d = snap.data(), q = (imgsP && await imgsP) || await imgCol().get();
+    leaving = true;
+    H.applyRemote(JSON.parse(d.profile), q.docs.map((x) => x.data().d), d.m);
     return true;
   }
   async function firstSync() {
     if (!user) return;
     try {
       const prev = localStorage.getItem(UKEY);
+      // On a fresh device, fetch the pictures at the same time as the profile: they will be needed straight away.
+      const imgsP = hasPlanLocal() ? null : imgCol().get().catch(() => null);
       const snap = await docRef().get(), P = H.getP(), same = prev === user.uid;
-      if (prev && !same) { if (snap.exists) await pullApply(); else H.wipe(); localStorage.setItem(UKEY, user.uid); return; }  // device holds another account's data
+      if (prev && !same) { if (snap.exists) await pullApply(snap, imgsP); else { leaving = true; H.wipe(); } localStorage.setItem(UKEY, user.uid); return; }  // device holds another account's data
       localStorage.setItem(UKEY, user.uid);
       if (!snap.exists) { if (hasPlanLocal()) await pushAll(true); else { status = 'Signed in. This account has no saved plan yet.'; refresh(); } return; }
       const rm = snap.data().m || 0, lm = P ? (P._m || 0) : 0, hasLocal = P && P.plan;
-      if (!hasLocal) { await pullApply(); return; }
+      if (!hasLocal) { await pullApply(snap, imgsP); return; }
       if (same) {
-        if (rm > getM() && lm <= getM()) { await pullApply(); return; }     // other device changed, we didn't
+        if (rm > getM() && lm <= getM()) { await pullApply(snap); return; }     // other device changed, we didn't
         if (lm > getM() && rm <= getM()) { await pushAll(true); return; }   // we changed, other didn't
         if (rm === lm) { status = 'Synced'; refresh(); return; }
       }
       // conflict, or first time this device meets this account
+      overlay(false);
       H.ask('<h3>Which data do you keep?</h3><p class="muted sm">This device and your cloud account both have data.</p><p class="sm">Cloud: saved ' + new Date(snap.data().saved || rm).toLocaleString() + '<br>This device: last change ' + (lm ? new Date(lm).toLocaleString() : 'unknown') + '</p><div class="tbtns"><button class="ghost2" id="sy_dev">Use this device</button><button class="close" id="sy_cl">Use cloud</button></div>',
         () => pushAll(true), () => pullApply());
     } catch (e) { status = 'Sync error: ' + (e.message || e.code); refresh(); }
@@ -158,7 +194,7 @@
   // iPhone/iPad home-screen apps can't use Google's pop-up window, so they go to Google and come back instead.
   const standalone = () => (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const googleSignIn = () => { const p = new fb.auth.GoogleAuthProvider(); return (isIOS() && standalone()) ? auth.signInWithRedirect(p) : auth.signInWithPopup(p); };
+  const googleSignIn = () => { const p = new fb.auth.GoogleAuthProvider(); if (isIOS() && standalone()) { localStorage.setItem(SKEY, String(Date.now())); return auth.signInWithRedirect(p); } return auth.signInWithPopup(p); };
   const errMsg = (e) => ({ 'auth/invalid-credential': 'Wrong email or password', 'auth/invalid-email': 'That email looks wrong', 'auth/weak-password': 'Password needs 6+ characters', 'auth/email-already-in-use': 'That email already has an account, use Sign in', 'auth/popup-closed-by-user': 'Sign-in cancelled', 'auth/unauthorized-domain': 'This site is not an authorized domain in Firebase', 'auth/operation-not-allowed': 'That sign-in method is not enabled in Firebase' }[e.code] || e.message || 'Failed');
 
   window.Sync = {
