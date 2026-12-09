@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.33.5', BUILD = 'gr-v83';
+  const APP_VERSION = '0.34.0', BUILD = 'gr-v84';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -381,8 +381,9 @@
     const editing = W._editing; delete W._editing;
     P.plan = W; W = null;
     if (!editing) P.session = null;
-    saveP(); S = P.session; toast(editing ? 'Plan saved' : 'You\'re all set');
+    saveP(); S = P.session; if (editing) toast('Plan saved');
     showTab('replay');
+    if (!editing && !P.set.tourDone) setTimeout(tour, 500);
   }
 
   // ---------- shell ----------
@@ -973,6 +974,7 @@
     cancelAnimationFrame(ovRaf); ovRaf = requestAnimationFrame(ovLoop);
     if (S.pending) (S.pending.check ? resultStep(S.pending) : checklistStep(S.pending));
     else if (!S.jmode) jmodeModal();
+    if (P.set.tourDone && !P.set.tradeTourDone) setTimeout(tradeTour, 600);
   }
   function mountChart() {
     destroyChart();
@@ -2793,23 +2795,58 @@
     };
   }
 
-  const TOUR = [
-    ['Replay', 'Pick an account at the top, then tap Choose day or Random to start a backtesting session.'],
-    ['Gold', 'Your gold is the coin in the top-right corner. You earn it for trades that follow your plan, more on a streak. Tap it to see every gain and spend.'],
-    ['Accounts', 'Practice is free. Funded prep copies a prop-firm challenge and its rules. A live account is paid for with gold ($10 per coin) and can be cashed out.'],
-    ['Trading', 'Buy and Sell open a trade sized by your risk. Play, step or speed up the candles, and draw on the chart with the pencil.'],
-    ['Journaling', 'After each trade, or at the end of the session, tick which plan steps were true. Every trade is scored against your plan.'],
-    ['Sessions', 'Sessions start at Asia 00:00, London 07:00 or New York 13:00 (UTC). Each one has at least a week of candles after it.'],
-    ['Journal & Data', 'Your trades, notes, reviews and stats, all in one place.'],
-    ['Plan', 'Your entry steps, things to avoid and risk rules. Edit it any time. Other markets can be added in Settings.']
+  // ---------- spotlight tour: dims the screen and highlights what each step talks about ----------
+  const SPOT_START = [
+    { tab: 'replay', sel: '#ac_box', t: 'Your practice account', d: 'Practice money, not real money. Tap the name to switch or add accounts.' },
+    { tab: 'replay', sel: '#s_coin', t: 'Your gold', d: 'You earn gold by practicing well. Tap it to see where it came from.' },
+    { tab: 'replay', sel: '.sessc', t: 'Start practicing', d: 'Pick a day, or tap Random. You trade it candle by candle, as if it were live.' },
   ];
-  function tour(i) {
-    i = Math.max(0, Math.min(TOUR.length - 1, i || 0));
-    modal('<div class="tourdots">' + TOUR.map((_, k) => '<i class="' + (k === i ? 'on' : '') + '"></i>').join('') + '</div><h3>' + TOUR[i][0] + '</h3><p class="tourp">' + TOUR[i][1] + '</p>' +
-      '<div class="two">' + (i ? '<button class="btn ghost" id="tr_b">Back</button>' : '<button class="btn ghost" id="tr_x">Close</button>') + '<button class="btn" id="tr_n">' + (i === TOUR.length - 1 ? 'Done' : 'Next') + '</button></div>');
-    const b = $('#tr_b'); if (b) b.onclick = () => tour(i - 1);
-    const x = $('#tr_x'); if (x) x.onclick = closeModal;
-    $('#tr_n').onclick = () => (i === TOUR.length - 1 ? closeModal() : tour(i + 1));
+  const SPOT_TRADE = [
+    { tab: 'replay', sel: '#chartwrap', t: 'The chart', d: 'Real past prices. Pinch to zoom, drag to look around.' },
+    { tab: 'replay', sel: '.island', t: 'Move time forward', d: 'Play runs the candles. The arrow moves one candle at a time.' },
+    { tab: 'replay', sel: '#tradebar', t: 'Trade', d: 'Buy if you think price goes up, Sell if you think it goes down.' },
+    { tab: 'replay', sel: '#rp_menu', t: 'Everything else', d: 'Balance, timeframes, drawing tools and more live in this menu.' },
+  ];
+  const SPOT_NAV = [
+    { tab: 'replay', sel: '[data-tab=stats]', t: 'Journal & Data', d: 'Your trades, notes and stats, all in one place.' },
+    { tab: 'replay', sel: '[data-tab=plan]', t: 'Your plan', d: 'Add your trading rules when you\'re ready. Your trades get checked against them.' },
+    { tab: 'settings', sel: '[data-sp-go=tour]', prep: () => { setPage = null; }, t: 'See this again', d: 'You can replay this tour here any time.' },
+  ];
+  const tourSteps = () => (S ? SPOT_TRADE : SPOT_START).concat(SPOT_NAV);
+  function tour() { pause(); spot(tourSteps(), 0, () => { P.set.tourDone = true; saveP(); showTab('replay'); }); }
+  function spotEnd() { ['spotov', 'spothole', 'spottip'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); }); }
+  function spot(steps, i, done) {
+    const st = steps[i];
+    if (!st) { spotEnd(); if (done) done(); return; }
+    closeModal();
+    if (st.prep) st.prep();
+    if (st.tab && (tab !== st.tab || st.prep)) showTab(st.tab);
+    setTimeout(() => {
+      const el = document.querySelector(st.sel);
+      if (!el || !el.getClientRects().length) { spot(steps, i + 1, done); return; }
+      try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      const r = el.getBoundingClientRect(), pad = 6, W0 = window.innerWidth, H0 = window.innerHeight;
+      let ov = $('#spotov'), hole = $('#spothole'), tip = $('#spottip');
+      if (!ov) { ov = document.createElement('div'); ov.id = 'spotov'; document.body.appendChild(ov); }
+      if (!hole) { hole = document.createElement('div'); hole.id = 'spothole'; document.body.appendChild(hole); }
+      if (!tip) { tip = document.createElement('div'); tip.id = 'spottip'; document.body.appendChild(tip); }
+      const x = Math.max(4, r.left - pad), y = Math.max(4, r.top - pad), w = Math.min(W0 - 8, r.width + pad * 2), h = Math.min(H0 - 8, r.height + pad * 2);
+      Object.assign(hole.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+      const last = i === steps.length - 1;
+      tip.innerHTML = '<b>' + st.t + '</b><p>' + st.d + '</p><div class="sprow"><span class="muted sm">' + (i + 1) + ' of ' + steps.length + '</span>' +
+        (last ? '' : '<button class="linkb" id="sp_skip">Skip</button>') + '<button class="btn" id="sp_next">' + (last ? 'Done' : 'Next') + '</button></div>';
+      const th = tip.offsetHeight, below = y + h + 12, above = y - 12 - th;
+      tip.style.top = (below + th < H0 - 8 ? below : Math.max(8, above)) + 'px';
+      $('#sp_next').onclick = () => spot(steps, i + 1, done);
+      const sk = $('#sp_skip'); if (sk) sk.onclick = () => { spotEnd(); if (done) done(); };
+    }, st.tab && tab !== st.tab ? 260 : 120);
+  }
+  // First time a session opens: a short tour of the trading screen (waits for any popup to close first).
+  function tradeTour() {
+    if (P.set.tradeTourDone || !S) return;
+    if (document.querySelector('#modal.on') || tab !== 'replay') { setTimeout(tradeTour, 700); return; }
+    P.set.tradeTourDone = true; saveP(); pause();
+    spot(SPOT_TRADE, 0);
   }
   // Settings is a menu: each row opens its own page with a Back button.
   let setPage = null;
@@ -2828,7 +2865,7 @@
       menu.innerHTML = SET_MENU.filter((m) => have[m[0]]).map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
       h2.after(menu);
       menu.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
-        const k = b.dataset.spGo; if (k === 'tour') { tour(0); return; }
+        const k = b.dataset.spGo; if (k === 'tour') { tour(); return; }
         setPage = k; if (k === 'keys') kbOpen = true; renderSettings(); $('#view').scrollTop = 0;
       }));
       return;
