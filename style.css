@@ -734,3 +734,25 @@ body.fschart #tradebar{padding-top:2px}
 .drow .dic svg rect[fill="currentColor"]{fill:currentColor}
 .ilg.open{max-height:none;z-index:7}
 .lgm{border:0;color:var(--mu);font:inherit;font-size:12px;padding:5px 9px;cursor:pointer}
+
+/* v0.41 top bar above the chart: menu, favourite timeframes, chart type, indicators, crosshair, note, full screen */
+#rptop{flex:none;display:flex;align-items:center;gap:2px;height:44px;padding:0 6px;border-bottom:1px solid var(--line);background:var(--bg);position:relative;z-index:7}
+#rptop .tb{flex:0 0 auto;width:36px;height:36px;border:0;border-radius:10px;background:none;color:var(--tx2);display:grid;place-items:center;cursor:pointer;font:inherit;padding:0}
+#rptop .tb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#rptop .tb.fx{font-weight:700;font-size:14px;font-style:italic}
+#rptop .tb.on{background:var(--raise);color:var(--tx)}
+@media (hover:hover){#rptop .tb:hover{background:var(--raise);color:var(--tx)}}
+#rptop .tsep{flex:0 0 1px;height:20px;background:var(--line);margin:0 4px}
+#rptop .tgrow{flex:1}
+#rptop .tfrow{flex:0 1 auto;min-width:0;padding:0;gap:2px}
+#rptop .tfpins{gap:2px}
+#rptop .tf{height:32px;min-width:34px;padding:0 8px;font-size:13px}
+#rptop .tfpanel{top:40px;left:auto;right:0}
+#dtb{top:8px;left:8px}
+.favis{top:52px;left:8px}
+.qnote{top:100px}
+.ilg{left:8px;right:76px;top:8px}
+.fprow{display:flex;align-items:center}
+.dfavpop .tps{flex:0 0 auto;width:36px;height:36px;color:var(--gold)}
+.dfavpop .tps svg{width:18px;height:18px}
+#rptop #rp_menu{position:static}
