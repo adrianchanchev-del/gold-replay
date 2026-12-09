@@ -390,3 +390,15 @@ a,.acc{color:var(--tx2)}
 .tourdots{display:flex;gap:6px;margin-bottom:14px}.tourdots i{width:6px;height:6px;border-radius:50%;background:var(--line)}.tourdots i.on{background:var(--tx);width:18px;border-radius:3px}
 .tourp{color:var(--tx2);line-height:1.5;margin:0 0 18px;min-height:66px}
 .morebtn.open .chev{transform:rotate(180deg)}
+
+/* v0.29: same calm style on every tab */
+#view .stats4:not(.acs) .kv em.sub{display:none}
+#view .stats4:not(.acs) .kv:first-child em.sub{display:block}
+.fbar{gap:8px;flex-wrap:nowrap;overflow-x:auto;margin:4px 0 12px}
+.fbar select{flex:1 1 0;min-width:0;width:auto;text-overflow:ellipsis;padding:8px 12px;border:0;border-radius:999px;background:var(--raise);color:var(--tx2);font-size:13px}
+.lvl{display:flex;flex-direction:column;gap:6px}
+.lvl .lvn{font-size:20px;font-weight:650}
+.lvl .bar{margin:2px 0}
+.dt th{color:var(--mu);font-weight:500}
+.dt td,.dt th{border-color:var(--line)}
+.page>.phead{margin-bottom:8px}
