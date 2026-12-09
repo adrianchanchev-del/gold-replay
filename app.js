@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.27.0', BUILD = 'gr-v59';
+  const APP_VERSION = '0.27.1', BUILD = 'gr-v60';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -99,6 +99,7 @@
           box.innerHTML = '<div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><div class="muted">Loading ' + esc(set.name) + '&hellip;</div></div>';
           E.setBuffers([set.buf]); E.SC = Math.pow(10, set.dec); E.DEC = set.dec; E.UNIT = 'units'; E.PK = (set.spread || 10 / E.SC) / 0.30; E.IVL = set.ivl || 1;
           DV = 'csv-' + set.id; DS = { id: set.id, name: set.name, spread: set.spread, ivl: set.ivl };
+          [E.LOT, E.LOTN] = lotFor(set.name, set.dec);
           return;
         }
       } catch (e) {}
@@ -294,6 +295,14 @@
   // ---------- session start ----------
   let DV = 'duka-1'; // data version: a saved session only resumes on the same data set
   let DS = null;     // the user's own data set in use, or null for built-in gold
+  // Standard lot size for an imported market, guessed from its name and price decimals (commission is per lot).
+  function lotFor(name, dec) {
+    const n = String(name || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (/XAU|GOLD/.test(n)) return [100, '100 oz'];
+    if (/XAG|SILVER/.test(n)) return [5000, '5,000 oz'];
+    if (/(EUR|USD|GBP|JPY|AUD|NZD|CAD|CHF|SEK|NOK|SGD|HKD|ZAR|MXN|PLN|TRY)(EUR|USD|GBP|JPY|AUD|NZD|CAD|CHF|SEK|NOK|SGD|HKD|ZAR|MXN|PLN|TRY)/.test(n) || dec >= 4) return [100000, '100,000 units'];
+    return [1, '1 unit'];
+  }
   const SESSIONS = [['Asia', 0], ['London', 7], ['New York', 13]]; // UTC start hours
   const sessName = (tmin) => { const h = Math.floor((tmin % 1440) / 60); return h < 7 ? 'Asia' : h < 13 ? 'London' : h < 21 ? 'New York' : 'Late'; };
   const fmtDay = (d) => new Date(d * 86400000).toUTCString().slice(0, 16);
@@ -642,14 +651,14 @@
         sel('newsWin', 'News window', [[2, '2 min either side'], [5, '5 min either side'], [10, '10 min either side'], [30, '30 min either side']]) + sel('newsApply', 'Blocks', [['both', 'Opening and manual closing'], ['open', 'Opening only']]) +
         chk('noWeekend', 'No weekend holding (auto-close Friday 21:30 UTC)') +
         '<div class="grid2">' + sel('minHold', 'Min hold time', [[0, 'None'], [1, '1 min'], [2, '2 min'], [5, '5 min'], [15, '15 min']], 'Profit from faster trades does not count') + num('maxRisk', 'Max risk per trade %', '0 = off') + '</div>' +
-        '<div class="grid2">' + sel('lev', 'Leverage', LEVS) + num('maxTrades', 'Max trades per day', '0 = off') + '</div>' + num('comm', 'Commission $ per lot (100 oz)', '0 = none') +
+        '<div class="grid2">' + sel('lev', 'Leverage', LEVS) + num('maxTrades', 'Max trades per day', '0 = off') + '</div>' + num('comm', 'Commission $ per lot (' + E.LOTN + ')', '0 = none') +
         '<h4>Payout rules</h4><div class="grid2">' + num('split', 'Profit split %') + num('pMinDays', 'Days before payout') + num('pMinTD', 'Min trading days') + num('pMinProfit', 'Min profit % of size') + '</div>' + num('pMax', 'Max payout % of size per request', '0 = no cap') + chk('pCons', 'Consistency rule must pass for payouts');
     } else {
       h += '<label class="lbl">Condition preset</label><div class="chips"><span class="chip add" data-lpre="real">Realistic</span><span class="chip add" data-lpre="light">Light</span><span class="chip add" data-lpre="clean">Clean fills</span></div>' +
         num('bal', 'Starting balance ($)') + sel('lev', 'Leverage', LEVS, 'Position size is capped by leverage. Lower leverage means smaller positions.') +
         '<h4>Market conditions</h4>' + chk('varSpread', 'Variable spread (wider at rollover, Asia, and around news)') + sel('spreadLvl', 'Base spread', [['tight', 'Tight $0.20'], ['normal', 'Normal $0.30'], ['wide', 'Wide $0.50']]) +
         chk('slip', 'Slippage on market orders and stops (worse during news)') + sel('slipLvl', 'Slippage size', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']]) +
-        num('comm', 'Commission $ per lot (100 oz)', '0 = none') + chk('swap', 'Overnight swap (charged at 22:00 UTC, triple on Wednesday)') +
+        num('comm', 'Commission $ per lot (' + E.LOTN + ')', '0 = none') + chk('swap', 'Overnight swap (charged at 22:00 UTC, triple on Wednesday)') +
         chk('margin', 'Margin call and stop-out') + num('stopOut', 'Stop-out margin level %') + chk('requote', 'Requotes (orders sometimes rejected, mostly around news)') + chk('disc', 'Random disconnects while playing (6 s without trading)');
     }
     h += '<p class="muted sm">Wallet: ' + coins() + ' coins. Funded prep costs 1 coin per $100 of size. A live account is funded by depositing coins at $10 each and can be cashed out.</p><div class="tbtns"><button class="ghost2" id="ac_cancel">Cancel</button><button class="buy" id="ac_create">Create (' + acctFormCost() + ' coins)</button></div>';

@@ -6,7 +6,7 @@
   // SC: integer price scale of the loaded data (100 = prices stored in cents, 2 decimals).
   // DEC: decimals shown. UNIT: what one position unit is called. PK: how this market's
   // prices compare to gold's (spreads, slippage and swaps are defined in gold dollars).
-  const E = { SPREAD, LEV, SC: 100, DEC: 2, UNIT: 'oz', PK: 1, IVL: 1 }; // IVL: minutes per candle
+  const E = { SPREAD, LEV, SC: 100, DEC: 2, UNIT: 'oz', PK: 1, IVL: 1, LOT: 100, LOTN: '100 oz' }; // LOT: units in one lot (commission is per lot) // IVL: minutes per candle
   E.rp = (p) => Math.round(p * E.SC) / E.SC;
   let A = null, N = 0;   // interleaved Int32: t(min), o, h, l, c (cents), vol
 
@@ -138,7 +138,7 @@
   // rollover swap + commission for a trade closed (or floating) at minute t
   E.fees = function (tr, t) {
     const c = tr.cond; if (!c) return 0;
-    let f = (c.comm || 0) * tr.units / 100;
+    let f = (c.comm || 0) * tr.units / (E.LOT || 100);
     if (c.swap) {
       let n = 0;
       for (let d = Math.floor(tr.t0 / 1440); d <= Math.floor(t / 1440); d++) {
