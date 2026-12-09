@@ -62,21 +62,15 @@ async function checkout(req, env) {
   const { plan } = await req.json().catch(() => ({}));
   const product = plan === 'yearly' ? env.POLAR_PRODUCT_YEARLY : env.POLAR_PRODUCT_MONTHLY;
   if (!product) throw new Error('Product ID not set in the worker');
-  const body = {
+  // Polar rejects test addresses on reserved domains (e.g. dev@retest.example.com): leave those out, the buyer types one at checkout.
+  const email = ((e) => !e || /[@.](example\.(com|net|org)|example|test|invalid|localhost)$/i.test(e) ? undefined : e)(user.email || '');
+  const d = await polar(env, '/v1/checkouts/', {
     products: [product],
     external_customer_id: user.uid,
-    customer_email: user.email || undefined,
+    customer_email: email,
     metadata: { uid: user.uid },
     success_url: APP_URL + '?premium=thanks'
-  };
-  let d;
-  try { d = await polar(env, '/v1/checkouts/', body); }
-  catch (e) {
-    // Polar rejects some emails (e.g. test addresses on reserved domains). Then let the buyer type their own.
-    if (!body.customer_email || !/ 422: .*customer_email/.test(e.message)) throw e;
-    delete body.customer_email;
-    d = await polar(env, '/v1/checkouts/', body);
-  }
+  });
   return json({ url: d.url });
 }
 
