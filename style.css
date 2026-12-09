@@ -402,3 +402,18 @@ a,.acc{color:var(--tx2)}
 .dt th{color:var(--mu);font-weight:500}
 .dt td,.dt th{border-color:var(--line)}
 .page>.phead{margin-bottom:8px}
+
+/* v0.29.1: Settings as a menu of pages */
+.setmenu>.card{display:none}
+.setpage>.card:not(.sp-cur){display:none}
+.setpage.sp-one>.card.sp-cur>b:first-child{display:none}
+.smenu{background:var(--card);border-radius:18px;overflow:hidden;margin:10px 0}
+.smrow{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--raise);padding:15px 16px;color:var(--tx);font-size:16px;text-align:left;cursor:pointer}
+.smrow:last-child{border-bottom:0}
+.smrow span{flex:1}.smrow em{font-style:normal;color:var(--mu);font-size:14px}
+.smrow .rchev{width:18px;height:18px;color:var(--mu2);flex:none}
+.smrow.dn{color:#ef5350}
+.smrow:active{background:var(--raise)}
+.setpage>h2{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.backbtn{display:inline-flex;align-items:center;gap:2px;background:none;border:0;padding:4px 0;color:var(--mu);font-size:15px;font-weight:500;cursor:pointer;margin-left:-6px}
+.backbtn svg{width:22px;height:22px}
