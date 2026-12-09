@@ -429,3 +429,13 @@ html.sa .page{padding-top:0}
   html,body{position:relative;top:auto;left:auto;right:auto;bottom:auto;height:100vh;min-height:calc(100% + env(safe-area-inset-top));overflow:hidden}
 }
 
+
+/* v0.29.8 loading screen after sign-in */
+#loadov{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+#loadov .lo-in{display:flex;flex-direction:column;align-items:center;gap:16px;max-width:280px}
+#loadov .lo-ico{width:56px;height:56px;border-radius:14px}
+#loadov .lo-spin{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--tx2);animation:lospin .8s linear infinite}
+#loadov p{margin:0;color:var(--mu);font-size:14px;line-height:1.4}
+#loadov .btn{margin-top:4px}
+@keyframes lospin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#loadov .lo-spin{animation-duration:2.4s}}
