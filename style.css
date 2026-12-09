@@ -532,3 +532,28 @@ html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .wnav .linkb{text-decoration:none;color:var(--mu)}
 .wprog .done{background:var(--raise);color:var(--tx2)}
 .wbody>h2:first-child{margin-top:18px}
+/* v0.33 Sign in / Create account */
+.wel .btn.big{width:100%;margin:0}
+.wel .btn.big+.btn.big{margin-top:2px}
+.sheet.auth{display:flex;flex-direction:column;gap:10px}
+.sheet.auth h3{margin:0 0 4px}
+.sheet.auth input{width:100%;margin:0}
+.sheet.auth .btn.big{width:100%;margin:0}
+.sheet.auth .au_st{margin:0;min-height:18px;color:var(--tx2)}
+.sheet.auth .au_legal{margin:2px 0 0;text-align:center}
+.sheet.auth .au_legal a{color:var(--tx2);text-decoration:underline}
+.sheet.auth .linkb{align-self:center}
+.sheet.auth .auhead{display:flex;align-items:center;justify-content:space-between}
+.sheet.auth .auhead .ib{background:var(--raise);width:34px;height:34px;min-width:34px}
+.sheet.auth .auhead .ib{flex:0 0 auto}
+.obdots{display:flex;gap:6px;justify-content:center;flex:1}
+.obdots i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.obdots i.done{background:var(--mu)}
+.obdots i.on{background:var(--tx);width:18px;border-radius:4px}
+.obopt{width:100%;text-align:left;background:var(--raise);border:0;border-radius:14px;padding:15px 16px;color:var(--tx);font:inherit;font-size:16px;cursor:pointer}
+.obopt.sel{background:var(--acc);color:var(--on-acc)}
+.obchips{margin:2px 0 4px}
+.obchips .chip{padding:10px 16px;font-size:15px}
+.au_age{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--tx2);margin:2px 0 0}
+.sheet.auth .au_age input{width:20px;height:20px;margin:0;flex:0 0 auto}
+.sheet.auth h3{font-size:20px;font-weight:600}

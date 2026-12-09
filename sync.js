@@ -127,7 +127,7 @@
       const snap = await docRef().get(), P = H.getP(), same = prev === user.uid;
       if (prev && !same) { if (snap.exists) await pullApply(snap, imgsP); else { leaving = true; H.wipe(); } localStorage.setItem(UKEY, user.uid); return; }  // device holds another account's data
       localStorage.setItem(UKEY, user.uid);
-      if (!snap.exists) { if (hasPlanLocal()) await pushAll(true); else { status = 'Signed in. This account has no saved plan yet.'; refresh(); } return; }
+      if (!snap.exists) { if (hasPlanLocal()) await pushAll(true); else { status = 'Signed in. This account has no saved plan yet.'; refresh(); if (H.fresh) H.fresh(); } return; }
       const rm = snap.data().m || 0, lm = P ? (P._m || 0) : 0, hasLocal = P && P.plan;
       if (!hasLocal) { await pullApply(snap, imgsP); return; }
       if (same) {
@@ -197,7 +197,16 @@
   const googleSignIn = () => { const p = new fb.auth.GoogleAuthProvider(); if (isIOS() && standalone()) { localStorage.setItem(SKEY, String(Date.now())); return auth.signInWithRedirect(p); } return auth.signInWithPopup(p); };
   const errMsg = (e) => ({ 'auth/invalid-credential': 'Wrong email or password', 'auth/invalid-email': 'That email looks wrong', 'auth/weak-password': 'Password needs 6+ characters', 'auth/email-already-in-use': 'That email already has an account, use Sign in', 'auth/popup-closed-by-user': 'Sign-in cancelled', 'auth/unauthorized-domain': 'This site is not an authorized domain in Firebase', 'auth/operation-not-allowed': 'That sign-in method is not enabled in Firebase' }[e.code] || e.message || 'Failed');
 
+  // Small API for the app's own Sign in / Create account screens.
+  const need = () => { if (!ready) throw new Error(/unavailable/.test(status) ? 'No connection. Check your internet and try again.' : 'Still loading, try again in a moment.'); };
+  const wrap = (fn) => async (...a) => { try { need(); await fn(...a); return null; } catch (e) { return errMsg(e); } };
   window.Sync = {
+    signIn: wrap((em, pw) => auth.signInWithEmailAndPassword(em, pw)),
+    signUp: wrap((em, pw) => auth.createUserWithEmailAndPassword(em, pw)),
+    google: wrap(() => googleSignIn()),
+    reset: wrap((em) => { if (!em) throw new Error('Type your email first'); return auth.sendPasswordResetEmail(em); }),
+    offline: () => /unavailable/.test(status),
+    signedIn: () => !!user,
     attach(h) { H = h; boot(); },
     changed,
     isPremium,
