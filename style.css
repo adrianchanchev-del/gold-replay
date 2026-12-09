@@ -419,7 +419,7 @@ a,.acc{color:var(--tx2)}
 .backbtn svg{width:22px;height:22px}
 
 /* v0.29.2: keep content out of the iOS status-bar blur (Home Screen app only) */
-html.sa #app{padding-top:calc(env(safe-area-inset-top) + 8px)}
+html.sa #app{padding-top:calc(env(safe-area-inset-top) + 20px)}
 html.sa .page{padding-top:0}
 
 /* v0.29.3: iOS Home Screen short-viewport bug (WebKit 301108/301994). A root taller than the
@@ -429,6 +429,3 @@ html.sa .page{padding-top:0}
   html,body{position:relative;top:auto;left:auto;right:auto;bottom:auto;height:100vh;min-height:calc(100% + env(safe-area-inset-top));overflow:hidden}
 }
 
-/* v0.29.4: solid top cap so iOS 26 skips its scroll-edge blur (Home Screen app only) */
-#topcap{position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + 8px);background:#141619;z-index:9;pointer-events:none}
-html:not(.sa) #topcap{display:none}
