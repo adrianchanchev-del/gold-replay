@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.42.1', BUILD = 'gr-v92b';
+  const APP_VERSION = '0.43.0', BUILD = 'gr-v93';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -494,27 +494,31 @@
     }
   }
 
-  // ---------- news calendar (official BLS + Federal Reserve dates, Jan to Apr 2026) ----------
-  // Covers CPI, jobs report, PPI, FOMC decisions and minutes. Not covered: GDP, PCE, ISM, weekly jobless claims.
-  const NEWS = (() => {
-    const out = [], U = (m, d, h, mi) => Math.floor(Date.UTC(2026, m - 1, d, h, mi) / 60000);
-    const add = (name, imp, m, d, h, mi) => out.push({ t: U(m, d, h, mi), name, imp });
-    // 08:30 ET = 13:30 UTC until 8 Mar 2026, 12:30 UTC after. 14:00 ET = 19:00 / 18:00 UTC.
-    [[1, 9, 13, 30], [2, 11, 13, 30], [3, 6, 13, 30], [4, 3, 12, 30]].forEach((x) => add('US jobs report (NFP)', 'high', x[0], x[1], x[2], x[3]));
-    [[1, 13, 13, 30], [2, 13, 13, 30], [3, 11, 12, 30]].forEach((x) => add('US CPI', 'high', x[0], x[1], x[2], x[3]));
-    [[1, 28, 19, 0], [3, 18, 18, 0]].forEach((x) => add('FOMC rate decision', 'high', x[0], x[1], x[2], x[3]));
-    [[1, 14, 13, 30], [1, 30, 13, 30], [2, 27, 13, 30], [3, 18, 12, 30]].forEach((x) => add('US PPI', 'med', x[0], x[1], x[2], x[3]));
-    [[2, 18, 19, 0], [4, 8, 18, 0]].forEach((x) => add('FOMC minutes', 'med', x[0], x[1], x[2], x[3]));
-    return out.sort((a, b) => a.t - b.t);
-  })();
-  const NEWS_LAST = NEWS[NEWS.length - 1].t;
-  function newsAt(t, win, level) {
-    for (let i = 0; i < NEWS.length; i++) {
-      const e = NEWS[i]; if (e.t > t + win) break;
-      if (Math.abs(e.t - t) <= win && (level === 'all' || e.imp === 'high')) return e;
-    }
-    return null;
+  // ---------- news calendar (news.js: official release schedules, July 2023 to December 2026) ----------
+  const NEWS = (window.RTNEWS && window.RTNEWS.list) || [];
+  const NEWS_IMP = { high: 3, med: 2, low: 1 };
+  // which currencies' news moves this market: read from the data set's name; gold and US markets = USD
+  function newsCursOf(name) {
+    const n = String(name || '').toUpperCase(), out = new Set();
+    ['USD', 'EUR', 'GBP'].forEach((c) => { if (n.includes(c)) out.add(c); });
+    if (/XAU|XAG|GOLD|SILVER|OIL|WTI|BRENT|NAS|NDX|NQ|US ?30|US ?100|US ?500|SPX|S&P|DOW|DJ|YM|\bES\b|BTC|ETH/.test(n)) out.add('USD');
+    if (/GER|DAX|DE ?40|EU ?50|STOXX|FRA ?40|CAC|EURO/.test(n)) out.add('EUR');
+    if (/UK ?100|FTSE|CABLE|POUND|STERLING/.test(n)) out.add('GBP');
+    if (!out.size) out.add('USD');
+    return out;
   }
+  let newsCK = null, newsCV = null;
+  const newsCurs = () => { const k = DS ? DS.id + '|' + DS.name : 'gold'; if (k !== newsCK) { newsCK = k; newsCV = newsCursOf(DS ? DS.name : 'XAUUSD'); } return newsCV; };
+  function newsIdx(x) { let lo = 0, hi = NEWS.length; while (lo < hi) { const m = (lo + hi) >> 1; if (NEWS[m].t < x) lo = m + 1; else hi = m; } return lo; }
+  // level: 'high' = high only, 'all' = high + medium, 'low' = everything
+  const newsMin = (level) => (level === 'high' ? 3 : level === 'low' ? 1 : 2);
+  function newsIn(a, b, level) {
+    const c = newsCurs(), mn = newsMin(level), out = [];
+    for (let i = newsIdx(a); i < NEWS.length && NEWS[i].t <= b; i++) { const e = NEWS[i]; if (NEWS_IMP[e.imp] >= mn && c.has(e.cur)) out.push(e); }
+    return out;
+  }
+  function newsAt(t, win, level) { const r = newsIn(t - win, t + win, level); return r.length ? r.reduce((x, y) => (NEWS_IMP[y.imp] > NEWS_IMP[x.imp] ? y : x)) : null; }
+  const newsCovered = (t) => !!window.RTNEWS && t >= RTNEWS.from && t < RTNEWS.to;
   const hhmm = (t) => { const m = ((t % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ' UTC'; };
 
   // ---------- accounts: funded prep + live ----------
@@ -812,7 +816,7 @@
       h += '<h4>Drawdown</h4><div class="grid2">' + num('dailyDD', 'Daily drawdown %', '0 = off. From the day\'s starting balance.') + num('maxDD', 'Max drawdown %', '0 = off') + '</div>' +
         sel('maxMode', 'Max drawdown type', [['static', 'Static (from start balance)'], ['trailing', 'Trailing (follows highest equity)'], ['lock', 'Trailing, stops trailing at start balance']]) +
         '<h4>Rules</h4>' + num('cons', 'Consistency rule: best day max % of total profit', '0 = off') + sel('consScope', 'Consistency applies', [['funded', 'Funded stage + payouts only'], ['all', 'Every phase too']]) +
-        sel('news', 'No-news rule', [['off', 'Off'], ['high', 'High-impact news (CPI, jobs, FOMC)'], ['all', 'High + medium (adds PPI, FOMC minutes)']], 'Calendar covers Jan to Apr 2026: CPI, jobs report, PPI, FOMC decisions and minutes. Not GDP, PCE, ISM or jobless claims.') +
+        sel('news', 'No-news rule', [['off', 'Off'], ['high', 'High-impact news (jobs, CPI, Fed, GDP, PCE, retail sales)'], ['all', 'High + medium (adds PPI, job openings, Fed minutes)']], 'Uses the official release calendar from July 2023 to December 2026.') +
         sel('newsWin', 'News window', [[2, '2 min either side'], [5, '5 min either side'], [10, '10 min either side'], [30, '30 min either side']]) + sel('newsApply', 'Blocks', [['both', 'Opening and manual closing'], ['open', 'Opening only']]) +
         chk('noWeekend', 'No weekend holding (auto-close Friday 21:30 UTC)') +
         '<div class="grid2">' + sel('minHold', 'Min hold time', [[0, 'None'], [1, '1 min'], [2, '2 min'], [5, '5 min'], [15, '15 min']], 'Profit from faster trades does not count') + num('maxRisk', 'Max risk per trade %', '0 = off') + '</div>' +
@@ -976,6 +980,7 @@
       '</div>' +
       '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + '</div>' +
       '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + '</div>' +
+      '<div class="dsec dnw"><h4>News<button id="nw_opt" class="nopt">Options</button></h4><div id="h_news" class="dnews"></div><div id="h_nset" class="nset" hidden></div></div>' +
       '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
       '<div id="rptop"><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
@@ -985,7 +990,7 @@
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
-    mountChart(); loadTF(savedView && savedView.key === S.vid ? savedView : null); drawTfBits(); drawTb(); drawFav(); bindDraw(); placeMovable('isl'); bindGrip($('.island .grip'), $('.island'), 'isl'); watchMovables();
+    mountChart(); loadTF(savedView && savedView.key === S.vid ? savedView : null); drawTfBits(); drawTb(); drawFav(); drawNewsSet(); drawNewsList(); bindDraw(); placeMovable('isl'); bindGrip($('.island .grip'), $('.island'), 'isl'); watchMovables();
     $('#tf_menu').onclick = (e) => { e.stopPropagation(); $('#tf_panel').classList.toggle('on'); };
     $('#h_stats').onclick = () => { P.set.rpMore = !P.set.rpMore; saveP(); $('#h_stats').classList.toggle('more', !!P.set.rpMore); };
     $('#c_next').onclick = () => { pause(); nextCandle(); };
@@ -1831,6 +1836,7 @@
   const showXh = () => mx != null && (ovOwns() || (HIST.length && mx > xl(HIST.length - 1) + 2));
   function ovExtras(ctx, ps) {
     const n = HIST.length; if (!n) return;
+    if (newsOnChart()) newsFlags(ctx, ps);
     ctx.font = '11px -apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // time labels to the right of the last real candle (the chart draws none there)
     const x0 = xl(n - 1), x1 = xl(n), bp = x0 != null && x1 != null ? x1 - x0 : 0;
@@ -1862,7 +1868,7 @@
       const lr = chart.timeScale().getVisibleLogicalRange(), n = HIST.length, c = n ? HIST[n - 1].close : 0, w = $('#chartwrap'), man = isManual();
       if (!man && !series.priceScale().options().autoScale) { man = true; viewTouched = true; }
       const ab = $('#c_auto'); if (ab) ab.classList.toggle('on', !man);
-      const sig = [lr ? lr.from.toFixed(3) + lr.to.toFixed(3) : '', series.priceToCoordinate(c), series.priceToCoordinate(c + 10), S.cur, n, w.clientWidth, w.clientHeight, dVer, dSel, S.tf, S.hideMk ? 1 : 0, showXh() ? Math.round(mx) + ',' + Math.round(my) : ''].join('|');
+      const sig = [lr ? lr.from.toFixed(3) + lr.to.toFixed(3) : '', series.priceToCoordinate(c), series.priceToCoordinate(c + 10), S.cur, n, w.clientWidth, w.clientHeight, dVer, dSel, S.tf, S.hideMk ? 1 : 0, showXh() ? Math.round(mx) + ',' + Math.round(my) : '', my != null && my > w.clientHeight - 70 ? 'n' + Math.round(mx) : ''].join('|');
       if (sig !== ovSig) { ovSig = sig; ovDraw(); }
     } catch (e) {}
     ovRaf = requestAnimationFrame(ovLoop);
@@ -2193,6 +2199,66 @@
     const r = $('#kb_reset'); if (r) r.onclick = () => { P.set.keys = {}; kbCapture = null; saveP(); renderSettings(); };
   }
 
+  // ---------- news in the session: menu list, chart dots, heads-up ----------
+  const newsLvl = () => (P.set && P.set.newsLvl) || 'all';
+  const newsOnChart = () => !(P.set && P.set.newsChart === false);
+  const NCOL = { high: '#ef5350', med: '#f0a03c', low: '#8a93a3' }, NIMPN = { high: 'High', med: 'Medium', low: 'Low' };
+  const NDOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const hm = (t) => { const m = ((t % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const inTxt = (m) => (m < 60 ? 'in ' + m + ' min' : 'in ' + Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''));
+  function drawNewsList() {
+    const box = $('#h_news'); if (!box || !S) return;
+    const t = E.t(S.cur), d0 = Math.floor(t / 1440) * 1440, lv = newsLvl(), ev = newsIn(d0, d0 + 1439, lv);
+    let h;
+    if (!newsCovered(t)) h = '<p class="nempty">No calendar for this date yet.</p>';
+    else if (!ev.length) { const nx = newsIn(t + 1, t + 14 * 1440, lv)[0]; h = '<p class="nempty">Nothing scheduled today.' + (nx ? '<br>Next: ' + esc(nx.name) + ', ' + NDOW[new Date(nx.t * 60000).getUTCDay()] + ' ' + hm(nx.t) : '') + '</p>'; }
+    else h = ev.map((e) => { const m = e.t - t, st = m > 0 ? inTxt(m) : m > -3 ? 'now' : 'released'; return '<div class="nrow' + (m <= -3 ? ' past' : m <= 30 ? ' soon' : '') + '"><i class="ndot ' + e.imp + '" title="' + NIMPN[e.imp] + ' impact"></i><span class="ntm">' + hm(e.t) + '</span><span class="nnm">' + esc(e.name) + '</span><em>' + st + '</em></div>'; }).join('');
+    if (box.innerHTML !== h) box.innerHTML = h;
+  }
+  function drawNewsSet() {
+    const b = $('#h_nset'), o = $('#nw_opt'); if (!b) return; const lv = newsLvl();
+    b.innerHTML = '<div class="dmag"><span>Show</span><div class="segs">' + [['high', 'High'], ['all', '+ Medium'], ['low', 'All']].map((x) => '<button data-nl="' + x[0] + '" class="' + (lv === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div></div>' +
+      '<label class="dtog"><span>News on chart</span><input type="checkbox" id="nw_ch"' + (newsOnChart() ? ' checked' : '') + '><i></i></label>' +
+      '<label class="dtog"><span>Pause before big news</span><input type="checkbox" id="nw_pz"' + (P.set.newsPause ? ' checked' : '') + '><i></i></label>';
+    b.querySelectorAll('[data-nl]').forEach((x) => (x.onclick = () => { P.set.newsLvl = x.dataset.nl; saveP(); drawNewsSet(); drawNewsList(); setDirty(); }));
+    $('#nw_ch').onchange = (e) => { P.set.newsChart = e.target.checked; saveP(); setDirty(); };
+    $('#nw_pz').onchange = (e) => { P.set.newsPause = e.target.checked; saveP(); };
+    if (o) o.onclick = () => { b.hidden = !b.hidden; o.classList.toggle('on', !b.hidden); };
+  }
+  // dots along the bottom of the chart: filled = released, hollow = coming up; hover shows the names
+  function newsFlags(ctx, ps) {
+    const lr = chart.timeScale().getVisibleLogicalRange(); if (!lr) return;
+    const ev = newsIn(Math.floor(l2t(lr.from) / 60), Math.ceil(l2t(lr.to) / 60), newsLvl()); if (!ev.length) return;
+    const now = E.t(S.cur), y = ps.ph - 10, groups = []; let lastX = -99, hov = null;
+    ev.forEach((e) => { const g = groups[groups.length - 1]; if (g && g.t === e.t) g.e.push(e); else groups.push({ t: e.t, e: [e] }); });
+    ctx.save(); ctx.font = '10px -apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    groups.forEach((g) => {
+      const x = xl(t2l(g.t * 60)); if (x == null || x < 5 || x > ps.pw - 5) return;
+      const top = g.e.reduce((p, c) => (NEWS_IMP[c.imp] > NEWS_IMP[p.imp] ? c : p)), col = NCOL[top.imp], fut = g.t > now;
+      if (fut && top.imp === 'high') { ctx.strokeStyle = 'rgba(239,83,80,.28)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, y - 20); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 6.3);
+      if (fut) { ctx.fillStyle = '#141619'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); }
+      if (x - lastX > 44) { ctx.fillStyle = '#9aa4b2'; ctx.fillText(top.short + (g.e.length > 1 ? ' +' + (g.e.length - 1) : ''), x, y - 13); lastX = x; }
+      if (mx != null && my != null && Math.abs(mx - x) < 10 && my > y - 24 && my < y + 12) hov = { x, g };
+    });
+    if (hov) {
+      const lines = hov.g.e.map((e) => e.name), head = hm(hov.g.t) + ' UTC', w = Math.max(ctx.measureText(head).width, ...lines.map((l) => ctx.measureText(l).width)) + 16, hh = 18 + lines.length * 14;
+      const bx = Math.max(2, Math.min(ps.pw - w - 2, hov.x - w / 2)), by = y - 22 - hh;
+      ctx.fillStyle = 'rgba(30,34,40,.96)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, w, hh, 8); else ctx.rect(bx, by, w, hh); ctx.fill();
+      ctx.textAlign = 'left'; ctx.fillStyle = '#9aa4b2'; ctx.fillText(head, bx + 8, by + 10);
+      ctx.fillStyle = '#e6edf3'; lines.forEach((l, i) => ctx.fillText(l, bx + 8, by + 24 + i * 14));
+    }
+    ctx.restore();
+  }
+  // a heads-up 5 minutes before high-impact news, and an optional pause 2 minutes before
+  function newsTick(tA) {
+    const tB = E.t(S.cur); if (tB <= tA || tB - tA > 2880) return;
+    for (const e of newsIn(tA + 1, tB + 5, 'high')) {
+      if (P.set.newsPause && e.t - 2 > tA && e.t - 2 <= tB) { pause(); toast(e.name + ' at ' + hm(e.t) + ' UTC. Paused.'); return; }
+      if (e.t - 5 > tA && e.t - 5 <= tB) { toast(e.name + ' in 5 min'); return; }
+    }
+  }
+
   // ---------- trade markers + session history ----------
   function refreshMarkers() {
     if (!mkApi || !S) return;
@@ -2389,7 +2455,7 @@
     updateInd();
   }
   function advance(n) {
-    let crossed = false, stepped = 0, trimmed = false;
+    let crossed = false, stepped = 0, trimmed = false; const tA = E.t(S.cur);
     for (let k = 0; k < n; k++) {
       if (S.cur >= E.n() - 1) { pause(); toast('End of loaded data'); break; }
       S.cur++; stepped++; applyEnv();
@@ -2404,7 +2470,7 @@
       }
       { const f = acctForce(); if (f) { sync(crossed, stepped, trimmed); finishTrade(E.close(S.cur), E.t(S.cur), f); return; } }
     }
-    sync(crossed, stepped, trimmed); refreshHud(); flushAlerts();
+    sync(crossed, stepped, trimmed); newsTick(tA); refreshHud(); flushAlerts();
   }
   function nextCandle() {
     const tf = S.tf, b = Math.floor(E.t(S.cur) / tf);
@@ -2450,6 +2516,7 @@
     put('h_rr', rt(rs), rs); put('h_drr', rt(rd), rd);
     acctChip(); { const hc = $('#h_coin'); if (hc) { hc.innerHTML = coinIco + Math.floor(coins()).toLocaleString('en-US'); hc.onclick = coinHistory; } }
     if (S.open) updateOpenPanel();
+    drawNewsList();
   }
 
   // ---------- trade bar / lines ----------
@@ -2952,7 +3019,7 @@
   async function forceRefresh() {
     try { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } catch (e) {}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
-    const files = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'sync.js', 'csvdata.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'data-index.json'];
+    const files = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'news.js', 'sync.js', 'csvdata.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'data-index.json'];
     await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
     location.replace(location.pathname + '?r=' + Date.now());
   }
