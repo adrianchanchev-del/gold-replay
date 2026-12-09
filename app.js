@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.40.0', BUILD = 'gr-v90';
+  const APP_VERSION = '0.41.0', BUILD = 'gr-v91';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -944,11 +944,15 @@
       '<div class="top">' +
       '<div class="info2"><p id="h_when" class="dwhen"></p><div class="dacct"><button id="h_acct" class="dacn"></button><span id="h_coin" class="stag coin"></span></div><p id="h_asub" class="dasub" hidden></p>' +
       '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b><em class="sub">Day <u id="h_dcnt"></u></em></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg Reward</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
-      '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div></div>' +
-      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_ct', CTICON.candles, 'Chart type <em>' + ctName() + '</em>') + drow('c_cross', '&#8982;', 'Crosshair') + '</div>' +
+      '</div>' +
+      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + '</div>' +
       '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + '</div>' +
       '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
-      '<div id="chartwrap"><div id="chart"></div><div class="rptl"><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><button id="c_note" class="ib" title="Quick note">' + UI.note + '</button><button id="c_fs" class="ib" title="Full screen">' + UI.expand + '</button></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
+      '<div id="rptop"><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
+      '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
+      '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button>' +
+      '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button></div>' +
+      '<div id="chartwrap"><div id="chart"></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
@@ -1057,7 +1061,7 @@
   function setCtype(t) {
     if (!S || t === ctype()) return; P.set.ctype = t; saveP();
     const view = captureView(); mountChart(); loadTF(view); drawLines(); refreshHud();
-    const r = $('#c_ct'); if (r) r.parentElement.querySelector('span').innerHTML = 'Chart type <em>' + ctName() + '</em>';
+    const r = $('#c_ct'); if (r) r.innerHTML = CTICON[ctype()];
     toast(ctName());
   }
   function openCtypes() {
@@ -1212,6 +1216,7 @@
     baseline: svg(Pa('M3 12H21', 'stroke-dasharray="2 2"') + Pa('M3 15L8 8L13 16L21 9')),
   };
   const UI = {
+    cross: svg(Pa('M12 3V9M12 15V21M3 12H9M15 12H21')),
     pencil: svg(Pa('M4 20L5 15L16 4L20 8L9 19Z') + Pa('M14 6L18 10')),
     cursor: svg(Pa('M6 3L18 12L12 13L9 19Z')),
     magnet: svg(Pa('M6 4V12a6 6 0 0 0 12 0V4M6 8H10M14 8H18')),
@@ -1683,13 +1688,14 @@
     const row = $('#rp_favs'); if (!row) return; closeFavPop();
     const fav = dfavs().filter((id) => TOOL[id]), r = row.getBoundingClientRect(), pop = document.createElement('div');
     pop.id = 'dfavpop'; pop.className = 'dfavpop';
-    pop.innerHTML = fav.map((id) => '<button class="tpn" data-fp="' + id + '"><span class="tpi">' + TOOL[id].icon + '</span>' + TOOL[id].name + '</button>').join('');
+    pop.innerHTML = fav.map((id) => '<div class="fprow"><button class="tpn" data-fp="' + id + '"><span class="tpi">' + TOOL[id].icon + '</span>' + TOOL[id].name + '</button><button class="tps on" data-fpx="' + id + '" title="Remove from favorites" aria-label="Remove ' + TOOL[id].name + ' from favorites">' + UI.starOn + '</button></div>').join('');
     document.body.appendChild(pop);
     const W = innerWidth, pw = pop.offsetWidth, ph = pop.offsetHeight, dr = $('#rpdrawer').getBoundingClientRect();
     let left = dr.right + 6, top = Math.max(8, Math.min(innerHeight - ph - 8, r.top - 6));
     if (left + pw > W - 6) { left = Math.max(6, W - pw - 6); top = Math.min(innerHeight - ph - 8, r.bottom + 4); }
     pop.style.left = left + 'px'; pop.style.top = top + 'px';
     pop.querySelectorAll('[data-fp]').forEach((b) => (b.onclick = () => pickTool(b.dataset.fp)));
+    pop.querySelectorAll('[data-fpx]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); toggleFav(b.dataset.fpx); if (dfavs().length) openFavPop(); }));
     pop.onmouseenter = () => clearTimeout(favPopT);
     pop.onmouseleave = closeFavSoon;
   }
