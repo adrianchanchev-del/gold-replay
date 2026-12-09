@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.31.0', BUILD = 'gr-v76';
+  const APP_VERSION = '0.32.0', BUILD = 'gr-v77';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -143,12 +143,45 @@
   // ---------- wizard ----------
   function startWizard(editing) {
     W = JSON.parse(JSON.stringify(P.plan || defaultPlan()));
-    W._editing = !!editing; wStep = 0; renderWizard();
+    W._editing = !!editing; wStep = editing ? 0 : -2; wSign = false; renderWizard();
+  }
+  // ---------- first start: calm welcome instead of the full plan form ----------
+  // -2: welcome (new to trading / already trade / sign in), -1: name + practice balance.
+  // New traders start straight away with an empty plan; traders who already trade go on to the plan steps (all skippable).
+  let wPath = null, wSign = false;
+  const BALS = [1000, 10000, 50000, 100000];
+  function renderWelcome() {
+    let body, nav = '';
+    if (wStep === -2) {
+      body = '<div class="wel"><img src="icon-192.png" class="welico" alt=""><h2>Welcome to Retest</h2><p class="muted">Practice trading on real past markets, without risking money.</p>' +
+        '<button class="pathc" data-path="new"><b>I\'m new to trading</b><span>Start right away. You can add a plan later.</span></button>' +
+        '<button class="pathc" data-path="pro"><b>I already trade</b><span>Add your trading plan, so every trade is checked against it.</span></button>' +
+        (window.Sync ? (wSign ? window.Sync.cardHtml(true) : '<button class="linkb" id="w_signt">Already have an account? Sign in</button>') : '') + '</div>';
+    } else {
+      body = '<h2>' + (wPath === 'new' ? 'Almost ready' : 'A few basics') + '</h2>' +
+        '<label>What should we call you? (optional)</label><input id="w_name" value="' + esc(W.name) + '" placeholder="Your name">' +
+        '<label>Practice balance</label><div class="chips">' + BALS.map((v) => '<span class="chip ' + (W.balance === v ? 'on' : '') + '" data-bal="' + v + '">$' + v.toLocaleString('en-US') + '</span>').join('') + '</div>' +
+        '<p class="muted sm">Gold (XAUUSD) is built in. You can add other markets later in Settings.</p>';
+      nav = '<div class="wnav"><button class="btn ghost" id="wBack">Back</button><button class="btn" id="wNext">' + (wPath === 'new' ? 'Start' : 'Next') + '</button></div>';
+    }
+    $('#app').innerHTML = '<div class="wiz"><div class="wbody">' + body + '</div>' + nav + '</div>';
+    document.querySelectorAll('[data-path]').forEach((b) => (b.onclick = () => { wPath = b.dataset.path; if (!BALS.includes(W.balance)) W.balance = 10000; wStep = -1; renderWizard(); }));
+    const st = $('#w_signt'); if (st) st.onclick = () => { wSign = true; renderWizard(); const e = $('#sy_em'); if (e) e.focus(); };
+    if (window.Sync && document.querySelector('#sy_in, #sy_out')) window.Sync.bind($);
+    document.querySelectorAll('[data-bal]').forEach((c) => (c.onclick = () => { W.balance = +c.dataset.bal; document.querySelectorAll('[data-bal]').forEach((x) => x.classList.toggle('on', x === c)); }));
+    const bk = $('#wBack'); if (bk) bk.onclick = () => { collect(); wStep = -2; renderWizard(); };
+    const nx = $('#wNext'); if (nx) nx.onclick = () => {
+      collect();
+      if (wPath === 'new') { W.steps = []; W.conf = []; W.avoid = []; W.level = 'beginner'; finishWizard(); return; }
+      wStep = 1; renderWizard(); window.scrollTo(0, 0);
+    };
   }
   const STEPS = ['Basics', 'Entry steps', 'Confluences', 'Rules', 'Review'];
 
   function renderWizard() {
-    const prog = '<div class="wprog">' + STEPS.map((s, i) => '<span class="' + (i === wStep ? 'on' : i < wStep ? 'done' : '') + '">' + (i + 1) + '</span>').join('') + '</div>';
+    if (wStep < 0) { renderWelcome(); return; }
+    const first = !W._editing, off = first ? 1 : 0;   // first start: basics were on the welcome screens
+    const prog = '<div class="wprog">' + STEPS.slice(off).map((s, j) => { const i = j + off; return '<span class="' + (i === wStep ? 'on' : i < wStep ? 'done' : '') + '">' + (j + 1) + '</span>'; }).join('') + '</div>';
     let body = '';
     if (wStep === 0) {
       body = (!W._editing && !P.plan && window.Sync ? window.Sync.cardHtml(true) : '') + '' + '<h2>What are you trading?</h2><p class="muted">Gold (XAUUSD) is built in. You can add other markets later in Settings.</p>' +
@@ -178,6 +211,7 @@
     }
     $('#app').innerHTML = '<div class="wiz">' + prog + '<div class="wbody">' + body + '</div><div class="wnav">' +
       (wStep > 0 ? '<button class="btn ghost" id="wBack">Back</button>' : (W._editing ? '<button class="btn ghost" id="wCancel">Cancel</button>' : '<span></span>')) +
+      (first && wStep < 4 ? '<button class="linkb" id="wSkip">Skip for now</button>' : '') +
       '<button class="btn" id="wNext">' + (wStep === 4 ? (W._editing ? 'Save plan' : 'Start training') : 'Next') + '</button></div></div>';
     bindWizard();
   }
@@ -208,9 +242,10 @@
 
   function planSummary(p) {
     let h = '<div><b>' + esc(p.name || 'Trader') + '</b> &middot; ' + esc(p.market) + ' &middot; ' + p.tfs.join(', ') + ' &middot; ' + fmt(p.balance, 0) + '</div>';
-    h += '<h4>Steps</h4><ol>' + p.steps.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>';
-    h += '<h4>Confluences</h4><ul>' + p.conf.map((c) => { const l = confLabel(c); return '<li><b>' + esc(l.name) + '</b>' + (c.required ? ' (must-have)' : '') + (l.v ? ': ' + esc(l.v) : '') + (c.why ? '<div class="muted sm">Why: ' + esc(c.why) + '</div>' : '') + '</li>'; }).join('') + '</ul>';
-    h += '<h4>Do not enter if</h4><ul>' + p.avoid.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul>';
+    if (!p.steps.filter(Boolean).length && !p.conf.length && !p.avoid.filter(Boolean).length) h += '<p class="muted sm" style="margin:10px 0 0">No entry steps or rules yet. Add them any time with Edit plan.</p>';
+    if (p.steps.filter(Boolean).length) h += '<h4>Steps</h4><ol>' + p.steps.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>';
+    if (p.conf.length) h += '<h4>Confluences</h4><ul>' + p.conf.map((c) => { const l = confLabel(c); return '<li><b>' + esc(l.name) + '</b>' + (c.required ? ' (must-have)' : '') + (l.v ? ': ' + esc(l.v) : '') + (c.why ? '<div class="muted sm">Why: ' + esc(c.why) + '</div>' : '') + '</li>'; }).join('') + '</ul>';
+    if (p.avoid.filter(Boolean).length) h += '<h4>Do not enter if</h4><ul>' + p.avoid.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul>';
     h += '<h4>Risk</h4><div>' + p.risk.pct + '% per trade &middot; min RR ' + p.risk.minRR + ' &middot; max ' + p.risk.maxTrades + ' trades/day &middot; ' + p.risk.dailyLoss + '% daily loss limit</div>';
     return h;
   }
@@ -233,7 +268,8 @@
     q('[data-creq]').forEach((el) => el.onchange = () => { W.conf[+el.dataset.creq].required = el.checked; });
     if (window.Sync && document.querySelector('#sy_in, #sy_out')) window.Sync.bind($);
     const rs = $('#w_restore'); if (rs) { rs.onclick = () => $('#w_rfile').click(); $('#w_rfile').onchange = (e) => e.target.files[0] && doImport(e.target.files[0]); }
-    const bk = $('#wBack'); if (bk) bk.onclick = () => { collect(); wStep--; renderWizard(); };
+    const bk = $('#wBack'); if (bk) bk.onclick = () => { collect(); wStep = (!W._editing && wStep === 1) ? -1 : wStep - 1; renderWizard(); };
+    const sk = $('#wSkip'); if (sk) sk.onclick = () => { collect(); W.conf = W.conf.filter((c) => c.id === 'custom' ? (c.name || '').trim() && (c.text || '').trim().length >= 15 : c.neither ? (c.text || '').trim().length >= 15 : !!c.variant); finishWizard(); };
     const cn = $('#wCancel'); if (cn) cn.onclick = () => { W = null; showTab('plan'); };
     $('#wNext').onclick = () => {
       collect();
@@ -251,9 +287,7 @@
   }
   function validateStep() {
     if (wStep === 0 && !W.tfs.length) return 'Pick at least one timeframe';
-    if (wStep === 1 && !W.steps.filter((s) => s.trim()).length) return 'Add at least one entry step';
     if (wStep === 2) {
-      if (!W.conf.length) return 'Add at least one confluence';
       for (const c of W.conf) {
         if (c.id === 'custom') { if (!(c.name || '').trim() || (c.text || '').trim().length < 15) return 'Custom confluence needs a name and a proper description'; }
         else if (c.neither) { if ((c.text || '').trim().length < 15) return 'Explain your "none of these" confluence in a full sentence'; }
@@ -274,7 +308,7 @@
     const editing = W._editing; delete W._editing;
     P.plan = W; W = null;
     if (!editing) P.session = null;
-    saveP(); S = P.session; toast(editing ? 'Plan saved' : 'Plan locked in');
+    saveP(); S = P.session; toast(editing ? 'Plan saved' : 'You\'re all set');
     showTab('replay');
   }
 
@@ -2308,10 +2342,10 @@
     checklistStep(t);
   }
   function checklistStep(t) {
-    const plan = P.plan;
-    modal('<h3>Trade closed</h3><p class="muted sm">Tick what was true when you entered. The result comes after.</p>' +
-      '<div class="chk"><h4>Your steps</h4>' + plan.steps.map((s, i) => '<label class="inl"><input type="checkbox" data-cs="' + i + '"> ' + esc(s) + '</label>').join('') +
-      '<h4>Confluences</h4>' + plan.conf.map((c, i) => { const l = confLabel(c); return '<label class="inl"><input type="checkbox" data-cc="' + i + '"> <span><b>' + esc(l.name) + '</b>' + (c.required ? ' *' : '') + '<br><span class="muted sm">' + esc(l.v) + '</span></span></label>'; }).join('') +
+    const plan = P.plan, bare = planBare(plan);
+    modal('<h3>Trade closed</h3>' + (bare ? '' : '<p class="muted sm">Tick what was true when you entered. The result comes after.</p>') +
+      '<div class="chk">' + (plan.steps.length ? '<h4>Your steps</h4>' : '') + plan.steps.map((s, i) => '<label class="inl"><input type="checkbox" data-cs="' + i + '"> ' + esc(s) + '</label>').join('') +
+      (plan.conf.length ? '<h4>Confluences</h4>' : '') + plan.conf.map((c, i) => { const l = confLabel(c); return '<label class="inl"><input type="checkbox" data-cc="' + i + '"> <span><b>' + esc(l.name) + '</b>' + (c.required ? ' *' : '') + '<br><span class="muted sm">' + esc(l.v) + '</span></span></label>'; }).join('') +
       (plan.avoid.length ? '<h4>Confirm none of these were true</h4>' + plan.avoid.map((s, i) => '<label class="inl"><input type="checkbox" data-ca="' + i + '"> ' + esc(s) + ' (not true)</label>').join('') : '') + '</div>' +
       '<label>Why did you take it? (optional)</label><textarea id="t_note" rows="2"></textarea>' +
       '<button class="btn big" id="ck_go">Reveal result</button>', 'tall nodismiss');
@@ -2320,14 +2354,17 @@
       t.note = $('#t_note').value.trim(); saveP(); refreshHud(); resultStep(t);
     };
   }
+  // A plan with no steps, confluences or no-go rules (new traders start like this): keep the review light.
+  const planBare = (p) => !p || (!p.steps.length && !p.conf.length && !p.avoid.length);
   function resultStep(t) {
+    const bare = planBare(P.plan);
     const rsn = ({ SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by you', BREACH: 'Closed by account rules', WEEKEND: 'Closed for the weekend', STOPOUT: 'Margin stop-out' }[t.reason]);
     modal('<h3>' + rsn + '</h3><div class="resbig ' + (t.pnl >= 0 ? 'up' : 'dn') + '">' + fmt(t.pnl) + ' <span class="muted">(' + t.r.toFixed(2) + 'R)</span></div>' +
-      '<h4>Be honest. Did you follow your plan on this trade?</h4><div class="seg" id="rv_seg"><button data-f="yes">Yes, fully</button><button data-f="partly">Partly</button><button data-f="no">No</button></div>' +
-      '<label>What did you do well? What would you change? (required)</label><textarea id="rv_note" rows="3" placeholder="Be specific. Was it the setup, the entry, the stop, your emotions?"></textarea>' +
+      '<h4>' + (bare ? 'Happy with how you traded it?' : 'Be honest. Did you follow your plan on this trade?') + '</h4><div class="seg" id="rv_seg"><button data-f="yes">Yes, fully</button><button data-f="partly">Partly</button><button data-f="no">No</button></div>' +
+      '<label>What did you do well? What would you change?' + (bare ? ' (optional)' : ' (required)') + '</label><textarea id="rv_note" rows="3" placeholder="' + (bare ? 'A few words help you learn faster.' : 'Be specific. Was it the setup, the entry, the stop, your emotions?') + '"></textarea>' +
       '<button class="btn big" id="rv_go" disabled>Submit review</button>', 'tall nodismiss');
     let said = null; const go = $('#rv_go');
-    const check = () => (go.disabled = !(said && $('#rv_note').value.trim().length >= 8));
+    const check = () => (go.disabled = !(said && (bare || $('#rv_note').value.trim().length >= 8)));
     document.querySelectorAll('#rv_seg button').forEach((b) => b.onclick = () => { said = b.dataset.f; document.querySelectorAll('#rv_seg button').forEach((x) => x.classList.toggle('sel', x === b)); check(); });
     $('#rv_note').oninput = check;
     go.onclick = () => submitReview(t, said, $('#rv_note').value.trim());
