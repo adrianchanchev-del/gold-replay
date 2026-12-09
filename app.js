@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.37.0', BUILD = 'gr-v87';
+  const APP_VERSION = '0.38.0', BUILD = 'gr-v88';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -945,11 +945,11 @@
       '<div class="info2"><p id="h_when" class="dwhen"></p><div class="dacct"><button id="h_acct" class="dacn"></button><span id="h_coin" class="stag coin"></span></div><p id="h_asub" class="dasub" hidden></p>' +
       '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b><em class="sub">Day <u id="h_dcnt"></u></em></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg Reward</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div></div>' +
-      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_cross', '&#8982;', 'Crosshair') + drow('c_fs', '', 'Full screen') + '</div>' +
-      '<div class="dsec"><h4>Session</h4><div class="spw"><span class="dlab">Speed</span><button id="c_speed"></button><div id="c_menu" class="spmenu"></div></div>' +
-      drow('c_sess', UI.skip, 'Next session') + drow('c_hist', UI.list, 'Trade history') + drow('c_note', UI.note, 'Quick note') + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
-      '<div id="chartwrap"><div id="chart"></div><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
-      '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button></div></div></div></div>';
+      '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + drow('c_ind', 'fx', 'Indicators', 'fx') + drow('c_cross', '&#8982;', 'Crosshair') + '</div>' +
+      '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + '</div>' +
+      '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
+      '<div id="chartwrap"><div id="chart"></div><div class="rptl"><button id="rp_menu" class="ib" title="Menu">' + UI.menu + '</button><button id="c_note" class="ib" title="Quick note">' + UI.note + '</button><button id="c_fs" class="ib" title="Full screen">' + UI.expand + '</button></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
+      '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
     mountChart(); loadTF(savedView && savedView.key === S.vid ? savedView : null); drawTfBits(); drawTb(); drawFav(); bindDraw(); placeMovable('isl'); bindGrip($('.island .grip'), $('.island'), 'isl'); watchMovables();
@@ -967,7 +967,7 @@
     $('#view').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tfmw')) { const p = $('#tf_panel'); if (p) p.classList.remove('on'); } });
     $('#c_ind').onclick = () => { pause(); openInd(); };
     setFs(!!(P.set && P.set.fschart));
-    $('#c_fs').onclick = () => setFs(!document.body.classList.contains('fschart'));
+    $('#c_fs').onclick = () => setFs(!document.body.classList.contains('fschart'), true);
     wireCross();
     const crossBtn = $('#c_cross');
     if (crossBtn) { crossBtn.classList.toggle('on', !!P.set.cross); crossBtn.onclick = () => { setCross(!P.set.cross); crossBtn.classList.toggle('on', !!P.set.cross); }; }
@@ -975,12 +975,25 @@
     $('#c_note').onclick = toggleNote;
     $('#c_end').onclick = endSession;
     // Left-side menu: everything except the chart, play / next candle and Buy / Sell lives here.
-    const rp = $('.rp'), dMenu = (on) => { rp.classList.toggle('dopen', on); if (on) pause(); else { rp.classList.remove('dtopen'); closeFavPop(); } };
+    const rp = $('.rp'), dMenu = (on) => { clearTimeout(hovT); rp.classList.remove('dhover'); rp.classList.toggle('dopen', on); if (on) pause(); else { rp.classList.remove('dtopen'); closeFavPop(); } };
     $('#rp_menu').onclick = () => dMenu(true);
+    // Computers: the menu opens while the mouse is over the menu button (or the left edge) and closes when it leaves.
+    // A click on the button or anywhere inside the menu keeps it open. Phones have no hover, so they keep tap to open.
+    let hovT = 0;
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      const dr = $('#rpdrawer'), inside = (el) => el && el.closest && el.closest('#rpdrawer,#dtpanel,#dfavpop,#rp_menu,#rpedge');
+      const hOpen = () => { clearTimeout(hovT); if (!rp.classList.contains('dopen')) rp.classList.add('dopen', 'dhover'); };
+      const hClose = (e) => { if (!rp.classList.contains('dhover') || inside(e.relatedTarget)) return; clearTimeout(hovT); hovT = setTimeout(() => { if (rp.classList.contains('dhover')) { rp.classList.remove('dopen', 'dhover', 'dtopen'); closeFavPop(); } }, 260); };
+      const edge = document.createElement('div'); edge.id = 'rpedge'; rp.appendChild(edge);
+      [$('#rp_menu'), edge, dr, $('#dtpanel')].forEach((el) => { el.addEventListener('mouseenter', hOpen); el.addEventListener('mouseleave', hClose); });
+      $('#rp_menu').addEventListener('mouseenter', hOpen);
+      const pin = () => { if (rp.classList.contains('dhover')) { rp.classList.remove('dhover'); pause(); } };
+      dr.addEventListener('pointerdown', pin, true); $('#dtpanel').addEventListener('pointerdown', pin, true);
+    }
     $('#rp_x').onclick = $('#rpscrim').onclick = () => dMenu(false);
     document.querySelector('[data-fw="rp_draw"]').onclick = () => { drawToolPanel(); rp.classList.add('dtopen'); };
     drawMenuFavs();
-    const KEEP = { c_cross: 1, c_fs: 1 }; // toggles stay in the menu; everything else closes it
+    const KEEP = { c_cross: 1 }; // toggles stay in the menu; everything else closes it
     document.querySelectorAll('#rpdrawer [data-fw]').forEach((r) => { if (r.dataset.fw === 'rp_draw') return; r.onclick = () => { const id = r.dataset.fw; if (!KEEP[id]) dMenu(false); $('#' + id).click(); }; });
     drawTradebar(); refreshHud(); drawLines();
     cancelAnimationFrame(ovRaf); ovRaf = requestAnimationFrame(ovLoop);
@@ -996,7 +1009,7 @@
       grid: { vertLines: { color: '#1a1d21' }, horzLines: { color: '#1a1d21' } },
       localization: { priceFormatter: (p) => p.toFixed(E.DEC) },
       timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6, borderColor: '#2a2e39', barSpacing: 9, minBarSpacing: 3 },
-      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.08, bottom: 0.14 } }, crosshair: { mode: (P.set && P.set.cross) ? 0 : 2 },
+      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.08, bottom: 0.14 } }, ...crossOpts(!!(P.set && P.set.cross)),
     });
     PZ.k = 1; PZ.off = 0; man = false;
     series = chart.addSeries(LW.CandlestickSeries, {
@@ -2035,7 +2048,7 @@
     ['speed', 'Cycle playback speed', () => { speedI = (speedI + 1) % SPEEDS.length; const b = $('#c_speed'); if (b) b.innerHTML = SPEEDS[speedI] + 'x &#9662;'; if (timer) { pause(); play(); } toast('Speed ' + SPEEDS[speedI] + 'x'); }],
     ['buy', 'Buy', () => clickEl('#b_buy')], ['sell', 'Sell', () => clickEl('#b_sell')], ['close', 'Close trade', () => clickEl('#b_close')], ['stops', 'Edit SL / TP', () => clickEl('#b_edit')],
     ['end', 'End session', () => clickEl('#c_end')], ['hist', 'Session trades', () => clickEl('#c_hist')], ['ind', 'Indicators', () => clickEl('#c_ind')], ['note', 'Quick note', () => clickEl('#c_note')],
-    ['reset', 'Reset chart view', () => { if (chart) resetView(); }], ['tools', 'Drawing tools list', () => clickEl('#dt_tools')], ['cursor', 'Cursor', () => { if (chart) pickTool('cur'); }],
+    ['reset', 'Reset chart view', () => { if (chart) resetView(); }], ['tools', 'Drawing tools list', () => { const rp = $('.rp'); if (!rp || !chart) return; rp.classList.add('dopen'); drawToolPanel(); rp.classList.add('dtopen'); }], ['cursor', 'Cursor', () => { if (chart) pickTool('cur'); }],
     ['magnet', 'Cycle magnet', () => { if (chart) cycleMagnet(); }], ['del', 'Delete selected drawing', () => { if (chart) delSel(); }], ['clrd', 'Remove all drawings', () => { if (chart && (S.draws || []).length && confirm('Remove all drawings?')) { S.draws = []; dSel = null; dGrab = false; saveP(); setDirty(); drawTb(); setOvMode(); } }],
     ['tfup', 'Next timeframe up', () => { const i = TFS.findIndex((t) => t[0] === S.tf); if (i < TFS.length - 1) setTF(TFS[i + 1][0]); }], ['tfdn', 'Next timeframe down', () => { const i = TFS.findIndex((t) => t[0] === S.tf); if (i > 0) setTF(TFS[i - 1][0]); }],
   ].concat(TFS.map((t) => ['tf' + t[0], 'Timeframe ' + t[1], () => setTF(t[0])]))
@@ -2687,7 +2700,7 @@
   function wireCross() {
     const el = $('#chart'); if (!el || crossWired === el) return; crossWired = el;
     const put = (e) => {
-      if (!P.set.cross || !e.touches || !e.touches[0]) return;
+      if (!P.set.cross || !e.touches || e.touches.length !== 1 || dTool !== 'cur') return;
       const r = el.getBoundingClientRect(), x = e.touches[0].clientX - r.left, y = e.touches[0].clientY - r.top;
       try {
         const pr = series.coordinateToPrice(y), tm = chart.timeScale().coordinateToTime(x);
@@ -2697,7 +2710,6 @@
     const clear = () => { try { chart.clearCrosshairPosition(); } catch (x2) {} };
     el.addEventListener('touchstart', put, { passive: true, capture: true });
     el.addEventListener('touchmove', put, { passive: true, capture: true });
-    el.addEventListener('touchend', clear, { passive: true, capture: true });
     el.addEventListener('touchcancel', clear, { passive: true, capture: true });
   }
   // Bottom edge. iOS Home Screen apps (WebKit bug 301994, iOS 26.1+) can hand the page a viewport
@@ -2758,13 +2770,21 @@
     o.querySelector('#eg_y').onclick = () => done('1');
     o.querySelector('#eg_n').onclick = () => done('0');
   }
-  function setCross(on) { P.set.cross = !!on; saveP(); try { chart.applyOptions({ crosshair: { mode: on ? 0 : 2 } }); } catch (e) {} }
+  // Crosshair. On touch screens the chart can't tell "move the crosshair" from "scroll the chart" with one finger,
+  // which made both jumpy. With the crosshair on, one finger moves the crosshair and two fingers still zoom;
+  // turn it off to drag the chart around again.
+  const touchDev = () => matchMedia('(pointer: coarse)').matches;
+  const crossOpts = (on) => ({ crosshair: { mode: on ? 0 : 2 }, handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: !(on && touchDev()), vertTouchDrag: !(on && touchDev()) } });
+  function setCross(on) { P.set.cross = !!on; saveP(); try { chart.applyOptions(crossOpts(on)); if (!on) chart.clearCrosshairPosition(); } catch (e) {} if (on && touchDev()) toast('Crosshair on: one finger moves it, turn it off to scroll'); }
   // Fullscreen chart: hides the top info/stats row and the bottom tab bar (keeps
   // the timeframe row and the trade dock, since both stay useful mid-session).
-  function setFs(on) {
+  // Full screen: hides the tab bar and the extras around the chart, and asks the browser for real full screen
+  // where it allows it (computers, Android). iPhone Safari does not allow it; the Home Screen app is already full screen.
+  function setFs(on, user) {
     document.body.classList.toggle('fschart', on);
     if (P.set) { P.set.fschart = on; saveP(); }
-    const b = $('#c_fs'); if (b) { b.innerHTML = on ? UI.collapse : UI.expand; b.classList.toggle('on', on); b.title = on ? 'Exit fullscreen' : 'Fullscreen'; }
+    if (user) { try { const d = document; if (on && !d.fullscreenElement && d.documentElement.requestFullscreen) d.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); else if (!on && d.fullscreenElement) d.exitFullscreen().catch(() => {}); } catch (e) {} }
+    const b = $('#c_fs'); if (b) { b.innerHTML = on ? UI.collapse : UI.expand; b.title = on ? 'Exit full screen' : 'Full screen'; }
     setTimeout(() => ['isl', 'fav', 'note'].forEach(placeMovable), 60);
   }
   async function forceRefresh() {
