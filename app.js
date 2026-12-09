@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.28.0', BUILD = 'gr-v62';
+  const APP_VERSION = '0.29.0', BUILD = 'gr-v63';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -631,7 +631,7 @@
     if (!a) { el.style.display = 'none'; return; }
     const eq = equity(), m = acctM(a, eq); el.style.display = '';
     const used = Math.max(m.dUsed || 0, m.mUsed || 0);
-    el.textContent = a.name.slice(0, 12) + ' \u00b7 ' + ACT_STAGE(a) + (m.dLevel != null || m.mLevel != null ? ' \u00b7 ' + Math.round(used * 100) + '% DD' : '');
+    el.textContent = a.name.slice(0, 14) + (a.type === 'funded' ? ' \u00b7 ' + ACT_STAGE(a) : '') + (m.dLevel != null || m.mLevel != null ? ' \u00b7 ' + Math.round(used * 100) + '% DD' : '');
     el.className = 'stag acc' + (a.status !== 'active' || used > 0.8 ? ' bad' : used > 0.5 ? ' warn' : '');
     el.onclick = () => { pause(); openAcctPanel(a, false); };
   }
@@ -2358,7 +2358,8 @@
   }
 
   // ---------- stats ----------
-  const STT = [['journal', 'Journal'], ['quick', 'Quick notes'], ['reviews', 'Reviews'], ['data', 'Data'], ['sessions', 'Sessions']];
+  const STT = [['data', 'Stats'], ['journal', 'Journal'], ['sessions', 'Sessions'], ['reviews', 'Reviews'], ['quick', 'Quick notes']];
+  let dataMore = false;
   function ensureTlog() {
     P.tlog = P.tlog || [];
     if (!P.tlogInit) { P.tlogInit = 1; (P.journal || []).forEach((j) => { if (!P.tlog.some((x) => x.t0 === j.t0 && x.t1 === j.t1)) P.tlog.push(Object.assign({}, j, { id: 'j' + j.t0 + '_' + j.t1, acct: null, mode: 'trade' })); }); P.tlog.sort((a, b) => a.t1 - b.t1); }
@@ -2379,10 +2380,15 @@
   function renderStats() {
     if (S && S.notes) { P.qnotes = P.qnotes || []; S.notes.forEach((n) => { if (!n.g) { n.g = 1; n.at = n.at || Date.now(); n.vid = S.vid; P.qnotes.push(n); } }); }
     const st = (P.set && P.set.stTab2) || 'data', J = P.journal || [];
-    let h = '<div class="page"><div class="itabs">' + STT.map((x) => '<button data-stt="' + x[0] + '" class="' + (st === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>';
+    const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    let h = '<div class="page"><div class="phead"><button class="acsel" id="stt_pick"><span class="acn">' + (STT.find((x) => x[0] === st) || STT[0])[1] + '</span>' + chev + '</button></div>';
     if (st === 'journal') h += statsJournal(J); else if (st === 'quick') h += statsQuick(); else if (st === 'reviews') h += statsReviews(J); else if (st === 'sessions') h += statsSessions(); else h += filterBar() + statsData(filteredTrades());
     $('#view').innerHTML = h + '</div>';
-    document.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { P.set.stTab2 = b.dataset.stt; saveP(); renderStats(); }));
+    $('#stt_pick').onclick = () => {
+      modal('<h3>Journal &amp; Data</h3><div class="aclist">' + STT.map((x) => '<button class="acrow' + (st === x[0] ? ' on' : '') + '" data-stt="' + x[0] + '"><span><b>' + x[1] + '</b></span></button>').join('') + '</div>');
+      document.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { P.set.stTab2 = b.dataset.stt; saveP(); closeModal(); renderStats(); }));
+    };
+    const dm = $('#dt_more'); if (dm) dm.onclick = () => { dataMore = !dataMore; renderStats(); };
     document.querySelectorAll('[data-ss]').forEach((el) => (el.onclick = () => { P.set.sessSel = el.dataset.ss; saveP(); renderStats(); }));
     const tm = $('#th_more'); if (tm) tm.onclick = () => { histAll = !histAll; renderStats(); };
     const sb = $('#ss_back'); if (sb) sb.onclick = () => { P.set.sessSel = null; saveP(); renderStats(); };
@@ -2429,13 +2435,13 @@
     if (!J.length) return '';
     const rows = J.slice().sort((a, b) => b.t1 - a.t1), shown = histAll ? rows : rows.slice(0, 25), NM = { SL: 'Stop', TP: 'Target', MANUAL: 'Manual', BREACH: 'Rules', WEEKEND: 'Weekend', STOPOUT: 'Stop-out' };
     const px = (v) => (v == null ? '--' : (+v).toFixed(E.DEC));
-    return '<div class="card"><b>Trade history</b> <span class="muted sm">(' + J.length + ' trades, newest first)</span><div style="overflow-x:auto"><table class="dt th2"><tr><th>Closed</th><th>Dir</th><th>Entry</th><th>Exit</th><th>End</th><th>R</th><th>P&amp;L</th></tr>' +
+    return '<div class="card"><b>Trade history</b><div style="overflow-x:auto"><table class="dt th2"><tr><th>Closed</th><th>Dir</th><th>Entry</th><th>Exit</th><th>End</th><th>R</th><th>P&amp;L</th></tr>' +
       shown.map((j) => '<tr><td>' + fdate(j.t1).slice(5, 16) + '</td><td>' + (j.dir > 0 ? 'Long' : 'Short') + '</td><td>' + px(j.entry) + '</td><td>' + px(j.exit) + '</td><td>' + esc(NM[j.reason] || j.reason || '--') + '</td><td class="' + (j.r > 0 ? 'up' : j.r < 0 ? 'dn' : '') + '">' + (j.r == null ? '--' : j.r.toFixed(2)) + '</td><td class="' + (j.pnl > 0 ? 'up' : j.pnl < 0 ? 'dn' : '') + '">' + fmt(j.pnl, 0) + '</td></tr>').join('') + '</table></div>' +
       (rows.length > 25 ? '<button class="btn ghost" id="th_more" style="margin-top:8px">' + (histAll ? 'Show latest 25' : 'Show all ' + rows.length) + '</button>' : '') + '</div>';
   }
   function statsData(J) {
     const n = J.length, lv = E.levelFor(P.xp), lo = E.xpForLevel(lv), hi = E.xpForLevel(lv + 1);
-    let h = '<div class="card lvl"><div class="lvn">Level ' + lv + '</div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div><div class="muted sm">' + P.xp + ' XP &middot; clean streak ' + P.streak + ' (best ' + P.bestStreak + ')</div></div>';
+    let h = '<div class="card lvl"><div class="lvn">Level ' + lv + '</div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div><div class="muted sm">' + P.xp + ' XP</div></div>';
     if (!n) return h + '<div class="card muted">No trades match these filters.</div>';
     const sum = (a, f) => a.reduce((x, y) => x + f(y), 0), W = J.filter((j) => j.pnl > 0), Lo = J.filter((j) => j.pnl < 0);
     const gw = sum(W, (j) => j.pnl), gl = Math.abs(sum(Lo, (j) => j.pnl)), net = sum(J, (j) => j.pnl), tr = sum(J, (j) => j.r);
@@ -2446,8 +2452,11 @@
     const hold = (a) => (a.length ? Math.round(sum(a, (j) => j.t1 - j.t0) / a.length) : null), hm = (m) => (m == null ? '--' : m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm');
     const rr = (l, v, cls) => '<div class="srow"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>';
     const sgn = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
-    h += '<div class="kpis"><div><b>' + n + '</b><span>trades</span></div><div><b>' + wr.toFixed(0) + '%</b><span>win rate</span></div><div><b class="' + sgn(exp) + '">' + exp.toFixed(2) + 'R</b><span>expectancy</span></div><div><b>' + (gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--')) + '</b><span>profit factor</span></div></div>';
-    if (n < 30) h += '<div class="muted sm" style="margin:4px 2px">Only ' + plural(n, 'trade') + ' so far. These numbers settle after about 30.</div>';
+    const sbox = (l, v, c) => '<div class="sbox"><i>' + l + '</i><b class="' + (c || '') + '">' + v + '</b></div>';
+    h += '<div class="sboxes">' + sbox('Profit', fmt(net), sgn(net)) + sbox('Win rate', wr.toFixed(0) + '%') + sbox('Average trade', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Trades', n) + '</div>' +
+      '<button class="morebtn' + (dataMore ? ' open' : '') + '" id="dt_more">' + (dataMore ? 'Show less' : 'Show more') + '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    if (!dataMore) return h + tradeHistory(J);
+    h += '<div class="sboxes" style="margin-bottom:10px">' + sbox('Profit factor', gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--')) + sbox('Total R', tr.toFixed(2) + 'R', sgn(tr)) + '</div>';
     h += '<div class="card"><b>Edge</b>' + rr('Net P&amp;L', fmt(net), sgn(net)) + rr('Total R', tr.toFixed(2) + 'R', sgn(tr)) + rr('Average win / loss', fmt(aw) + ' / ' + fmt(-al)) + rr('Average win / loss in R', awR.toFixed(2) + 'R / ' + alR.toFixed(2) + 'R') +
       rr('Payoff ratio (avg win / avg loss)', payoff ? payoff.toFixed(2) : '--') + rr('Win rate you need to break even', be ? be.toFixed(0) + '%' : '--', be ? (wr >= be ? 'up' : 'dn') : '') + rr('Best / worst trade', fmt(Math.max.apply(null, J.map((j) => j.pnl))) + ' / ' + fmt(Math.min.apply(null, J.map((j) => j.pnl)))) + '</div>';
     h += '<div class="card"><b>Risk and streaks</b>' + rr('Max drawdown (in R)', mdd.toFixed(2) + 'R', mdd > 6 ? 'dn' : '') + rr('Longest win streak / loss streak', bw + ' / ' + bl) + rr('Average hold: all / wins / losses', hm(hold(J)) + ' / ' + hm(hold(W)) + ' / ' + hm(hold(Lo))) + '</div>';
@@ -2668,23 +2677,22 @@
     const tfOpts = TFS.map((t) => '<option value="' + t[0] + '"' + ((P.set.tf || 15) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
     const spOpts = SPEEDS.map((v, i) => '<option value="' + i + '"' + (P.set.speed === i ? ' selected' : '') + '>' + v + 'x</option>').join('');
     $('#view').innerHTML = '<div class="page"><h2>Settings</h2>' +
-      '<div class="card"><b>How Retest works</b><div class="muted sm">A short tour of each screen.</div><button class="btn ghost" id="st_tour" style="margin-top:10px">Start the tour</button></div>' +
-      '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div class="muted sm">Build ' + BUILD + '</div><div id="v_disp" class="muted sm">' + dispLine() + '</div>' + (EDGE.gap ? '<button class="btn ghost sm" id="v_edge" style="margin-top:8px">Test the bottom strip</button>' : '') + '<div id="v_latest" class="muted sm" style="margin-top:6px">Latest on server: checking&hellip;</div>' +
+      '<div class="card"><b>How Retest works</b><button class="btn ghost" id="st_tour" style="margin-top:6px">Start the tour</button></div>' +
+      '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div id="v_disp" class="muted sm"' + (EDGE.gap ? '' : ' hidden') + '>' + dispLine() + '</div>' + (EDGE.gap ? '<button class="btn ghost sm" id="v_edge" style="margin-top:8px">Test the bottom strip</button>' : '') + '<div id="v_latest" class="muted sm" style="margin-top:6px">Checking for updates&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
-      '<div class="card"><b>Charts</b><div class="muted sm" style="margin-top:4px">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="color:#79c0ff;text-decoration:underline">TradingView</a> Lightweight Charts&trade;.</div></div>' +
       '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Gold (XAUUSD), 1-minute candles.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + ', ' + nd + ' trading days' + '</div></div>' +
       '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Import candles from a CSV file (MetaTrader, TradingView, Dukascopy). 1-minute data works best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button> <button class="btn ghost" id="ds_how">How to get data from MetaTrader</button><input type="file" id="ds_file" accept=".csv,.txt,.tsv,text/csv,text/plain" style="display:none"></div>' +
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
-      '<p class="muted sm">When off, trades open without that line. You can add it later.</p>' +
       '<button class="btn ghost" id="st_ind" style="margin-top:12px">Indicators&hellip;</button></div>' +
-      '<div class="card"><b>Plan pictures</b><p class="muted sm">Photos of your plan or setups, kept on this device.</p><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
+      '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
-      (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Display</b><p class="muted sm">Moves stuck panels back on screen.</p><button class="btn ghost" id="p_unstick">Reset floating panels</button></div>' +
+      (window.Sync ? window.Sync.cardHtml() : '') + (matchMedia('(hover: hover) and (pointer: fine)').matches ? kbCardHtml() : '') + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
+      '<div class="card"><b>About</b><div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
-    latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Latest on server: could not check (offline?)' : lb === BUILD ? '<span class="up">Up to date</span> (' + lb + ')' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
-    $('#v_check').onclick = () => { $('#v_latest').textContent = 'Latest on server: checking\u2026'; latestBuild().then((lb) => { $('#v_latest').innerHTML = !lb ? 'Could not check' : lb === BUILD ? '<span class="up">Up to date</span> (' + lb + ')' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; }); };
+    latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
+    $('#v_check').onclick = () => { $('#v_latest').textContent = 'Checking\u2026'; latestBuild().then((lb) => { $('#v_latest').innerHTML = !lb ? 'Could not check' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; }); };
     $('#v_force').onclick = forceRefresh;
     bindDataSets();
     $('#st_tf').onchange = () => { P.set.tf = +$('#st_tf').value; saveP(); toast('Saved'); };
