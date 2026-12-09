@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.29.11', BUILD = 'gr-v74';
+  const APP_VERSION = '0.30.0', BUILD = 'gr-v75';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -801,7 +801,7 @@
   function drawTfBits() {
     if (!S) return;
     const favs = tfFavs();
-    const m = $('#tf_menu'); if (m) m.innerHTML = tfLabel(S.tf) + ' &#9662;';
+    const m = $('#tf_menu'); if (m) { const pinned = favs.includes(S.tf); m.innerHTML = pinned ? '&#9662;' : tfLabel(S.tf) + ' &#9662;'; m.classList.toggle('only', pinned); m.title = 'All timeframes'; }
     const pins = $('#tf_pins');
     if (pins) pins.innerHTML = TFS.filter((t) => favs.includes(t[0])).map((t) => '<button class="tf ' + (S.tf === t[0] ? 'on' : '') + '" data-tfs="' + t[0] + '">' + t[1] + '</button>').join('');
     // on narrow phones the pinned timeframes scroll sideways: keep the active one in view
@@ -821,16 +821,17 @@
     dTool = 'cur'; dSel = null; dDraft = null; dDrag = null; dGrab = false; ovSig = '';
     $('#view').innerHTML = '<div class="rp">' +
       '<div class="top">' +
-      '<div class="info2"><div class="i2a"><span id="h_sess" class="stag"></span><span id="h_time"></span><span id="h_acct" class="stag acc" style="display:none"></span><span id="h_coin" class="stag coin"></span><span class="trc">Trades <b id="h_cnt"></b></span></div>' +
-      '<div class="stats4' + (hasDD() ? ' s5' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv"><i>Avg R</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
+      '<div class="info2"><div class="i2a"><span id="h_sess" class="stag"></span><span id="h_time"></span><span id="h_acct" class="stag acc" style="display:none"></span><span id="h_coin" class="stag coin"></span></div>' +
+      '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg R</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div>' +
       '<button class="tf ind" id="c_hist" title="Trade history">' + UI.list + '</button><button class="tf ind" id="c_note" title="Quick note">' + UI.note + '</button><button class="tf ind" id="c_ind">fx</button><button class="tf ind" id="c_fs" title="Fullscreen"></button></div></div>' +
       '<div id="chartwrap"><div id="chart"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="toolpanel" class="toolpanel"></div><div id="ctxm" class="ctxm"></div>' +
-      '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next">+candle</button><button id="c_sess">Next sesh</button><div class="spw"><button id="c_speed">1x &#9662;</button><div id="c_menu" class="spmenu"></div></div><button id="c_cross" title="Crosshair">&#8982;</button><button id="c_end" class="endb">End</button></div></div></div></div>';
+      '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed">1x &#9662;</button><div id="c_menu" class="spmenu"></div></div><button id="c_cross" title="Crosshair">&#8982;</button><button id="c_end" class="endb">End</button></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
     mountChart(); loadTF(savedView && savedView.key === S.vid ? savedView : null); drawTfBits(); drawTb(); drawFav(); bindDraw(); placeMovable('isl'); bindGrip($('.island .grip'), $('.island'), 'isl'); watchMovables();
     $('#tf_menu').onclick = (e) => { e.stopPropagation(); $('#tf_panel').classList.toggle('on'); };
+    $('#h_stats').onclick = () => { P.set.rpMore = !P.set.rpMore; saveP(); $('#h_stats').classList.toggle('more', !!P.set.rpMore); };
     $('#c_next').onclick = () => { pause(); nextCandle(); };
     $('#c_sess').onclick = () => { pause(); nextSession(); };
     $('#c_play').onclick = () => (timer ? pause() : play());
@@ -1017,6 +1018,9 @@
     pause: svg(Pa('M8 5V19M16 5V19', 'stroke-width="3"')),
     reset: svg(Pa('M4 12a8 8 0 1 0 3-6.2M4 4V8H8')),
     expand: svg(Pa('M4 9V4H9') + Pa('M15 4H20V9') + Pa('M4 15V20H9') + Pa('M20 15V20H15')),
+    step: svg(Pa('M6 5L15 12L6 19Z', 'fill="currentColor"') + Pa('M18 5V19', 'stroke-width="2.4"')),
+    skip: svg(Pa('M3 5L11 12L3 19Z', 'fill="currentColor"') + Pa('M11 5L19 12L11 19Z', 'fill="currentColor"') + Pa('M21 5V19', 'stroke-width="2.2"')),
+    close: svg(Pa('M6 6L18 18M18 6L6 18')),
     collapse: svg(Pa('M9 4V9H4') + Pa('M15 4V9H20') + Pa('M9 20V15H4') + Pa('M15 20V15H20')),
   };
   const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618];
@@ -1418,13 +1422,22 @@
   function drawTb() {
     const el = $('#dtb'); if (!el) return;
     const mg = (P.set && P.set.magnet) || 0, d = dSel != null && S.draws ? S.draws[dSel] : null;
-    el.innerHTML = '<button id="dt_tools" class="ib' + (dTool !== 'cur' ? ' on' : '') + '" title="Drawing tools">' + (dTool !== 'cur' && TOOL[dTool] ? TOOL[dTool].icon : UI.pencil) + '</button>' +
+    // Calm by default: one pencil button. Opening it shows the drawing bar and favourite tools.
+    const open = !!(P.set && P.set.dOpen) || dTool !== 'cur' || dSel != null;
+    const fv = $('#favis'); if (fv) fv.classList.toggle('hid', !open);
+    if (!open) {
+      el.innerHTML = '<button id="dt_open" class="ib" title="Drawing tools">' + UI.pencil + '</button>';
+      $('#dt_open').onclick = () => { P.set.dOpen = true; saveP(); drawTb(); requestAnimationFrame(fitMargins); };
+      setOvMode(); return;
+    }
+    el.innerHTML = '<button id="dt_x" class="ib" title="Hide drawing tools">' + UI.close + '</button><button id="dt_tools" class="ib' + (dTool !== 'cur' ? ' on' : '') + '" title="Drawing tools">' + (dTool !== 'cur' && TOOL[dTool] ? TOOL[dTool].icon : UI.pencil) + '</button>' +
       '<button id="dt_cur" class="ib' + (dTool === 'cur' ? ' on' : '') + '" title="Cursor (Esc)">' + UI.cursor + '</button>' +
       '<button id="dt_mag" class="ib' + (mg ? ' on' : '') + '" title="' + magLabel() + '">' + UI.magnet + (mg ? '<span class="mgb">' + (mg === 1 ? 'W' : 'S') + '</span>' : '') + '</button>' +
       '<button id="dt_del" class="ib dis" title="Delete selected drawing">' + UI.trash + '</button>' +
       (d ? '<span class="dsw">' + DSW.map((cl) => '<i data-dc="' + cl + '" style="background:' + cl + '"' + (d.color === cl ? ' class="on"' : '') + '></i>').join('') + '<button class="ib wd" id="dt_w" title="Line width">' + (d.w || 1.5) + '</button></span>' : '');
     $('#dt_tools').onclick = (e) => { e.stopPropagation(); const p = $('#toolpanel'); drawToolPanel(); p.classList.toggle('on'); };
     $('#dt_cur').onclick = () => { pickTool('cur'); };
+    $('#dt_x').onclick = () => { P.set.dOpen = false; saveP(); dSel = null; dGrab = false; pickTool('cur'); requestAnimationFrame(fitMargins); };
     $('#dt_mag').onclick = cycleMagnet;
     $('#dt_del').onclick = delSel;
     document.querySelectorAll('[data-dc]').forEach((b) => (b.onclick = () => { if (d) { d.color = b.dataset.dc; saveP(); setDirty(); drawTb(); } }));
@@ -1444,6 +1457,7 @@
   function drawFav() {
     const el = $('#favis'); if (!el) return; const fav = dfavs().filter((id) => TOOL[id]);
     el.style.display = fav.length ? '' : 'none';
+    el.classList.toggle('hid', !((P.set && P.set.dOpen) || dTool !== 'cur' || dSel != null));
     el.innerHTML = '<div class="grip" data-grip="fav" title="Drag to move">' + UI.grip + '</div>' + fav.map((id) => '<button class="ib' + (dTool === id ? ' on' : '') + '" data-dt="' + id + '" title="' + TOOL[id].name + '">' + TOOL[id].icon + '</button>').join('');
     el.querySelectorAll('[data-dt]').forEach((b) => (b.onclick = () => pickTool(dTool === b.dataset.dt ? 'cur' : b.dataset.dt)));
     placeMovable('fav'); bindGrip(el.querySelector('.grip'), el, 'fav'); requestAnimationFrame(fitMargins);
@@ -2120,7 +2134,7 @@
     const hn = $('#hnd'), t = S && S.open;
     if (!t) { if (hn) hn.innerHTML = ''; refit(); return; }
     const mk = (price, color, title) => series.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title });
-    lineObjs.entry = mk(t.entry, '#e6c14b', 'ENTRY');
+    lineObjs.entry = mk(t.entry, '#9aa0a6', 'Entry');
     if (t.sl != null) lineObjs.sl = mk(t.sl, '#ef5350', 'SL');
     if (t.tp) lineObjs.tp = mk(t.tp, '#26a69a', 'TP');
     if (hn && !hn.firstChild) buildHandles(hn);
@@ -2219,7 +2233,7 @@
   function updateOpenPanel() {
     const t = S.open, el = $('#o_pnl'); if (!t || !el) return;
     const f = E.floating(t, E.close(S.cur)), r = t.riskUsd ? f / t.riskUsd : 0;
-    $('#o_dir').textContent = (t.dir > 0 ? 'LONG ' : 'SHORT ') + t.units + ' ' + E.UNIT + '';
+    $('#o_dir').textContent = (t.dir > 0 ? 'Long ' : 'Short ') + t.units + ' ' + E.UNIT + '';
     $('#o_info').textContent = '@ ' + t.entry.toFixed(E.DEC);
     el.textContent = fmt(f) + '  (' + r.toFixed(2) + 'R)'; el.className = 'big ' + (f >= 0 ? 'up' : 'dn');
   }

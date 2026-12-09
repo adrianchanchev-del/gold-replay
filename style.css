@@ -439,3 +439,37 @@ html.sa .page{padding-top:0}
 #loadov .btn{margin-top:4px}
 @keyframes lospin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#loadov .lo-spin{animation-duration:2.4s}}
+
+/* v0.30 calm trading screen: fewer boxes and words, soft colors, extras tucked away */
+.i2a{gap:6px;font-size:14px;font-weight:500;color:var(--mu)}
+.i2a #h_sess{background:none;padding:0;font-size:14px;color:var(--tx2);font-weight:600}
+.i2a #h_time{color:var(--mu)}
+.i2a #h_coin{margin-left:auto}
+.stats4.rps{display:flex;gap:4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.stats4.rps .kv{flex:1 1 0;min-width:0}
+.stats4.rps .kv.xs{display:none}
+.stats4.rps.more .kv.xs{display:flex}
+#view .stats4.rps.more .kv em.sub{display:block}
+.stats4.rps .kv b.up,.stats4.rps .kv u.up{color:var(--up)}.stats4.rps .kv b.dn,.stats4.rps .kv u.dn{color:var(--dn)}
+.tfmw{order:2}
+.tfm.only{width:32px;padding:0;background:transparent;color:var(--mu)}
+.tf.ind{color:var(--mu);background:transparent}
+.favis.hid{display:none!important}
+.ib{background:rgba(26,29,33,.9);color:var(--tx2)}
+.island{background:rgba(26,29,33,.94);border:0;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+.island .fxbar button{background:transparent;color:var(--tx2)}
+.island .fxbar button svg{width:16px;height:16px}
+.island .fxbar button.pl{background:var(--acc);color:var(--on-acc);border-radius:999px;flex:0 0 40px}
+.island .fxbar button.pl.on{background:var(--raise);color:var(--tx)}
+.island .fxbar .endb{background:transparent;color:var(--dn);font-weight:500}
+.dk button{color:var(--tx);font-weight:600}
+.dk .sell{background:rgba(239,83,80,.16);color:#f6837f}
+.dk .buy{background:rgba(38,166,154,.18);color:#4fcabb}
+.dk.open .oi #o_dir{font-weight:600}
+.dk.open .big.up{color:var(--up)}.dk.open .big.dn{color:var(--dn)}
+.hd{font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.hd.sl{background:#3b2325;color:#ff8f8b}
+.hd.tp{background:#1b3532;color:#55d2c3}
+.hd.drag{outline:1px solid var(--tx2)}
+.tfrow .tf.ind{order:3}
+.hd{left:52px}
