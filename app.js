@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.38.0', BUILD = 'gr-v88';
+  const APP_VERSION = '0.39.0', BUILD = 'gr-v89';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -134,7 +134,8 @@
     P = loadP() || newProfile();
     if (!P.set) P.set = { tf: 15, speed: 0 };
     speedI = Math.min(SPEEDS.length - 1, P.set.speed || 0);
-    if (!P.ind) P.ind = [{ type: 'ema', p: 20, on: true, color: PALETTE[0] }, { type: 'vol', p: 0, on: true, color: IND.vol[2] }];
+    if (!P.ind) P.ind = [{ type: 'ema', inp: { len: 20 } }, { type: 'vol' }];
+    P.ind = P.ind.map((e) => window.RTIND.norm(e)).filter(Boolean);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     if (window.Sync) window.Sync.attach({
       getP: () => P, getImgs: loadImgs,
@@ -909,7 +910,6 @@
   let HIST = [], IS = [];
   let mx = null, my = null, dTool = 'cur', dSel = null, dDraft = null, dDrag = null, dGrab = false, ovSig = '', ovRaf = 0, dVer = 0, dtbOpen = false, mkApi = null, man = false, touchy = false, gs = null, docBound = false;
   const PZ = { k: 1, off: 0 };
-  const IND = { ema: ['EMA', 20, '#e6c14b'], sma: ['SMA', 50, '#4f8cff'], bb: ['Bollinger Bands', 20, '#9b8cff'], vwap: ['VWAP', 0, '#ff9f43'], rsi: ['RSI', 14, '#c792ea'], vol: ['Volume', 0, '#5c6b7f'] };
   const PALETTE = ['#e6c14b', '#4f8cff', '#ff9f43', '#c792ea', '#5ad1c4', '#ff6f91'];
   function destroyChart() { cancelAnimationFrame(ovRaf); ovRaf = 0; mkApi = null; if (chart && S) { const v = captureView(); if (v) savedView = v; } if (chart) { try { chart.remove(); } catch (e) {} chart = null; series = null; lines = []; IS = []; } }
 
@@ -2180,54 +2180,102 @@
   }
 
   // ---- indicators ----
-  function clearInd() { IS.forEach((x) => x.s.forEach((s) => { try { chart.removeSeries(s); } catch (e) {} })); IS = []; }
+  function clearInd() { IS.forEach((x) => x.s.forEach((s) => { try { chart.removeSeries(s.ser); } catch (e) {} })); IS = []; }
+  const hexA = (h, a) => { const n = parseInt(h.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; };
   function buildInd() {
     clearInd(); volSeries = null; if (!chart) return;
-    const LW = window.LightweightCharts, base = { priceLineVisible: false, lastValueVisible: false, lineWidth: 1, crosshairMarkerVisible: false };
-    (P.ind || []).forEach((d) => {
-      if (!d.on) return;
-      let s;
-      if (d.type === 'ema' || d.type === 'sma' || d.type === 'vwap') s = [chart.addSeries(LW.LineSeries, Object.assign({ color: d.color }, base))];
-      else if (d.type === 'bb') s = [chart.addSeries(LW.LineSeries, Object.assign({ color: d.color }, base)), chart.addSeries(LW.LineSeries, Object.assign({ color: d.color, lineStyle: 2 }, base)), chart.addSeries(LW.LineSeries, Object.assign({ color: d.color }, base))];
-      else if (d.type === 'rsi') {
-        const r = chart.addSeries(LW.LineSeries, Object.assign({ color: d.color }, base, { lastValueVisible: true }), 1);
-        [30, 70].forEach((v) => r.createPriceLine({ price: v, color: '#3a4152', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
-        s = [r];
-      } else if (d.type === 'vol') {
-        const v = chart.addSeries(LW.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', priceLineVisible: false, lastValueVisible: false });
-        v.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } }); s = [v]; volSeries = v;
-      }
-      if (s) IS.push({ d, s });
+    const LW = window.LightweightCharts, RT = window.RTIND; let pane = 0;
+    (P.ind || []).forEach((e) => {
+      const d = RT.DEF[e.type]; if (!d || !e.on) return;
+      const pi = d.pane === 'own' ? ++pane : 0, out = [];
+      d.outs.forEach((o) => {
+        if (e.hide[o.k]) return;
+        const col = e.col[o.k] || o.color, ps = d.pane === 'vol' ? { priceScaleId: 'vol' } : {};
+        let ser;
+        if (o.kind === 'hist') ser = chart.addSeries(LW.HistogramSeries, Object.assign({ color: col, priceLineVisible: false, lastValueVisible: d.pane === 'own', priceFormat: d.pane === 'vol' ? { type: 'volume' } : undefined }, ps), pi);
+        else ser = chart.addSeries(LW.LineSeries, Object.assign({ color: o.alpha ? hexA(col, o.alpha) : col, lineWidth: e.w, lineStyle: o.dash ? 2 : 0, lineVisible: !o.dots, pointMarkersVisible: !!o.dots, pointMarkersRadius: 1.6, priceLineVisible: false, lastValueVisible: d.pane === 'own', crosshairMarkerVisible: false }, ps), pi);
+        out.push({ k: o.k, ser, o, col });
+      });
+      if (!out.length) return;
+      if (d.levels && d.pane === 'own') d.levels.forEach((v) => out[0].ser.createPriceLine({ price: v, color: '#3a4152', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+      if (d.pane === 'vol') { out[0].ser.priceScale().applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } }); volSeries = out[0].ser; }
+      IS.push({ d: e, def: d, s: out });
     });
-    try { const ps = chart.panes(); if (ps[1]) ps[1].setStretchFactor(0.4); } catch (e) {}
+    try { chart.panes().forEach((p, i) => { if (i) p.setStretchFactor(0.35); }); } catch (e) {}
     updateInd(); fitMargins();
   }
   function updateInd() {
     if (!IS.length || !HIST.length) return;
-    IS.forEach(({ d, s }) => {
-      if (d.type === 'ema') s[0].setData(E.ema(HIST, d.p));
-      else if (d.type === 'sma') s[0].setData(E.sma(HIST, d.p));
-      else if (d.type === 'vwap') s[0].setData(E.vwap(HIST));
-      else if (d.type === 'rsi') s[0].setData(E.rsi(HIST, d.p));
-      else if (d.type === 'bb') { const b = E.bb(HIST, d.p, 2); s[0].setData(b.up); s[1].setData(b.mid); s[2].setData(b.lo); }
-      else if (d.type === 'vol') s[0].setData(HIST.map((c) => ({ time: c.time, value: c.volume || 0, color: c.close >= c.open ? 'rgba(38,166,154,.45)' : 'rgba(239,83,80,.45)' })));
+    IS.forEach(({ d: e, def, s }) => {
+      let r; try { r = def.calc(HIST, e.inp); } catch (x) { return; }
+      s.forEach(({ k, ser, o, col }) => {
+        let data = r[k] || [];
+        if (o.kind === 'hist') data = data.map((p) => ({ time: p.time, value: p.value, color: hexA(((p.up != null ? p.up : p.value >= 0) ? col : (e.col[o.k + '_neg'] || o.neg || col)), o.alpha || 0.85) }));
+        ser.setData(data);
+      });
     });
   }
+  // ---- indicator picker: search, favourites, categories, and settings for each indicator on the chart ----
+  const ICOLS = ['#e6c14b', '#ff9f43', '#ef5350', '#ff6f91', '#c792ea', '#9b8cff', '#4f8cff', '#5ad1c4', '#26a69a', '#8d929a', '#e6e8eb'];
+  const ifavs = () => (P.set && Array.isArray(P.set.ifav) ? P.set.ifav : []);
   function openInd() {
-    P.ind = P.ind || [];
-    const draw = () => {
-      modal('<h3>Indicators</h3>' + (P.ind.length ? P.ind.map((d, i) => '<div class="indrow"><label class="inl"><input type="checkbox" data-ion="' + i + '" ' + (d.on ? 'checked' : '') + '> <span style="color:' + d.color + '">&#9679;</span> ' + IND[d.type][0] + '</label>' +
-        (IND[d.type][1] ? '<input class="pin" type="number" inputmode="numeric" min="2" max="500" data-ip="' + i + '" value="' + d.p + '">' : '<span></span>') + '<button class="x" data-idel="' + i + '">&times;</button></div>').join('') : '<p class="muted">None added.</p>') +
-        '<h4>Add</h4><div class="chips">' + Object.keys(IND).map((k) => '<span class="chip add" data-iadd="' + k + '">+ ' + IND[k][0] + '</span>').join('') + '</div>' +
-        '<button class="btn big" id="i_done">Done</button>', 'tall');
-      document.querySelectorAll('[data-ion]').forEach((el) => (el.onchange = () => { P.ind[+el.dataset.ion].on = el.checked; apply(); }));
-      document.querySelectorAll('[data-ip]').forEach((el) => (el.onchange = () => { P.ind[+el.dataset.ip].p = Math.max(2, Math.min(500, Math.floor(+el.value) || 2)); apply(); }));
-      document.querySelectorAll('[data-idel]').forEach((el) => (el.onclick = () => { P.ind.splice(+el.dataset.idel, 1); apply(); draw(); }));
-      document.querySelectorAll('[data-iadd]').forEach((el) => (el.onclick = () => { const k = el.dataset.iadd; P.ind.push({ type: k, p: IND[k][1], on: true, color: k === 'vol' || k === 'rsi' || k === 'vwap' || k === 'bb' ? IND[k][2] : PALETTE[P.ind.length % PALETTE.length] }); apply(); draw(); }));
-      $('#i_done').onclick = closeModal;
-    };
+    P.ind = P.ind || []; const RT = window.RTIND;
+    let q = '', view = -1;
     const apply = () => { saveP(); buildInd(); };
+    const addInd = (id) => { const e = RT.norm({ type: id }); if (id !== 'vol' && RT.DEF[id].pane === 'main' && RT.DEF[id].outs.length === 1) { const used = P.ind.map((x) => x.col[RT.DEF[x.type].outs[0].k]); const c = ICOLS.find((x) => !used.includes(x)); if (c) e.col[RT.DEF[id].outs[0].k] = c; } P.ind.push(e); apply(); toast(RT.DEF[id].short + ' added'); };
+    const star = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5L14.6 9L20.5 9.7L16 13.8L17.3 19.8L12 16.8L6.7 19.8L8 13.8L3.5 9.7L9.4 9Z"' + (on ? ' fill="currentColor"' : '') + '/></svg>';
+    const eye = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + (on ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" opacity=".4"/><path d="M4 4l16 16"/>') + '</svg>';
+    const gear = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>';
+    const addRow = (d) => '<div class="irow"><button class="iadd" data-iadd="' + d.id + '"><b>' + esc(d.name) + '</b><i>' + (d.pane === 'main' ? 'On the chart' : d.pane === 'vol' ? 'Under the candles' : 'Own panel below') + '</i></button><button class="istar' + (ifavs().includes(d.id) ? ' on' : '') + '" data-istar="' + d.id + '" aria-label="Favorite">' + star(ifavs().includes(d.id)) + '</button></div>';
+    function list() {
+      const t = q.trim().toLowerCase(), hits = RT.DEFS.filter((d) => !t || (d.name + ' ' + d.short + ' ' + d.cat).toLowerCase().includes(t));
+      let h = '';
+      if (!t && P.ind.length) h += '<h4>On your chart</h4>' + P.ind.map((e, i) => { const d = RT.DEF[e.type]; return '<div class="irow on"><span class="idot" style="background:' + e.col[d.outs[0].k] + '"></span><button class="iname" data-iset="' + i + '">' + esc(RT.label(e)) + '</button><button class="iib" data-ion="' + i + '" title="' + (e.on ? 'Hide' : 'Show') + '">' + eye(e.on) + '</button><button class="iib" data-iset="' + i + '" title="Settings">' + gear + '</button><button class="iib" data-idel="' + i + '" title="Remove">' + UI.close + '</button></div>'; }).join('');
+      if (!t && ifavs().length) h += '<h4>Favorites</h4>' + ifavs().filter((id) => RT.DEF[id]).map((id) => addRow(RT.DEF[id])).join('');
+      if (t) h += hits.length ? '<h4>Results</h4>' + hits.map(addRow).join('') : '<p class="muted sm">No indicator called "' + esc(q) + '".</p>';
+      else RT.CATS.forEach((c) => { h += '<h4>' + c + '</h4>' + RT.DEFS.filter((d) => d.cat === c).map(addRow).join(''); });
+      return h;
+    }
+    function settings(i) {
+      const e = P.ind[i], d = RT.DEF[e.type];
+      let h = '<div class="ihead"><button class="backbtn" id="i_back">' + UI.back + 'Indicators</button><button class="ib" id="i_x" title="Close">' + UI.close + '</button></div><h3>' + esc(d.name) + '</h3>';
+      if (d.inputs.length) h += '<h4>Inputs</h4><div class="iform">' + d.inputs.map((x) => '<label><span>' + esc(x.label) + '</span>' + (x.opts ? '<select data-ik="' + x.k + '">' + x.opts.map((o) => '<option' + (e.inp[x.k] === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>' : '<input type="number" inputmode="decimal" data-ik="' + x.k + '" min="' + x.min + '" max="' + x.max + '" step="' + x.step + '" value="' + e.inp[x.k] + '">') + '</label>').join('') + '</div>';
+      h += '<h4>Style</h4>' + d.outs.map((o) => '<div class="istyle"><label class="inl"><input type="checkbox" data-ivis="' + o.k + '"' + (e.hide[o.k] ? '' : ' checked') + '> ' + esc(o.label) + '</label><div class="isw">' + ICOLS.map((c) => '<i data-icol="' + o.k + '" data-c="' + c + '" style="background:' + c + '"' + (e.col[o.k] === c ? ' class="on"' : '') + '></i>').join('') + '</div></div>').join('');
+      if (d.outs.some((o) => o.kind === 'line')) h += '<div class="iwid"><span>Line width</span><div class="segs">' + [1, 1.5, 2, 3].map((w) => '<button data-iw="' + w + '" class="' + (e.w === w ? 'on' : '') + '">' + w + '</button>').join('') + '</div></div>';
+      h += '<div class="ibtns"><button class="btn ghost" id="i_reset">Reset to defaults</button><button class="btn ghost dnb" id="i_rm">Remove</button></div>';
+      return h;
+    }
+    function draw(keepFocus) {
+      const sh = document.querySelector('#modal .sheet'), sc = sh && $('#modal').classList.contains('on') ? sh.scrollTop : 0;
+      if (view >= 0 && P.ind[view]) { modal(settings(view), 'tall ind'); bindSet(view); return; }
+      view = -1;
+      if (keepFocus && $('#i_list')) { $('#i_list').innerHTML = list(); bindList(); return; }
+      modal('<div class="ihead"><h3>Indicators</h3><button class="ib" id="i_x" title="Close">' + UI.close + '</button></div><input id="i_q" type="search" placeholder="Search indicators" autocomplete="off" value="' + esc(q) + '"><div id="i_list">' + list() + '</div>', 'tall ind');
+      const s2 = document.querySelector('#modal .sheet'); if (s2) s2.scrollTop = sc;
+      $('#i_q').oninput = (ev) => { q = ev.target.value; draw(true); };
+      $('#i_x').onclick = closeModal; $('#modal').onclick = (ev) => { if (ev.target.id === 'modal') closeModal(); };
+      bindList();
+    }
+    function bindList() {
+      const all = (sel, f) => document.querySelectorAll('#modal ' + sel).forEach((el) => (el.onclick = (ev) => { ev.stopPropagation(); f(el); }));
+      all('[data-iadd]', (el) => { addInd(el.dataset.iadd); draw(); });
+      all('[data-istar]', (el) => { const id = el.dataset.istar; let f = ifavs().slice(); f = f.includes(id) ? f.filter((x) => x !== id) : f.concat(id); P.set.ifav = f; saveP(); draw(true); });
+      all('[data-ion]', (el) => { const e = P.ind[+el.dataset.ion]; e.on = !e.on; apply(); draw(true); });
+      all('[data-idel]', (el) => { P.ind.splice(+el.dataset.idel, 1); apply(); draw(true); });
+      all('[data-iset]', (el) => { view = +el.dataset.iset; draw(); });
+    }
+    function bindSet(i) {
+      const e = P.ind[i], d = RT.DEF[e.type];
+      $('#i_back').onclick = () => { view = -1; draw(); }; $('#i_x').onclick = closeModal; $('#modal').onclick = (ev) => { if (ev.target.id === 'modal') closeModal(); };
+      document.querySelectorAll('#modal [data-ik]').forEach((el) => (el.onchange = () => { const x = d.inputs.find((y) => y.k === el.dataset.ik); if (x.opts) e.inp[x.k] = el.value; else { let v = +el.value; if (!isFinite(v)) v = x.def; v = Math.max(x.min, Math.min(x.max, v)); if (x.step >= 1) v = Math.round(v); e.inp[x.k] = v; el.value = v; } apply(); }));
+      document.querySelectorAll('#modal [data-ivis]').forEach((el) => (el.onchange = () => { e.hide[el.dataset.ivis] = !el.checked; apply(); }));
+      document.querySelectorAll('#modal [data-icol]').forEach((el) => (el.onclick = () => { e.col[el.dataset.icol] = el.dataset.c; apply(); draw(); }));
+      document.querySelectorAll('#modal [data-iw]').forEach((el) => (el.onclick = () => { e.w = +el.dataset.iw; apply(); draw(); }));
+      $('#i_reset').onclick = () => { P.ind[i] = RT.norm({ type: e.type }); apply(); draw(); };
+      $('#i_rm').onclick = () => { P.ind.splice(i, 1); view = -1; apply(); draw(); };
+    }
     draw();
+    if (!('ontouchstart' in window)) setTimeout(() => { const f = $('#i_q'); if (f) f.focus(); }, 60);
   }
 
   function dayRoll() {
@@ -2790,7 +2838,7 @@
   async function forceRefresh() {
     try { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } catch (e) {}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
-    const files = ['./', 'index.html', 'app.js', 'engine.js', 'sync.js', 'csvdata.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'data-index.json'];
+    const files = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'sync.js', 'csvdata.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'data-index.json'];
     await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
     location.replace(location.pathname + '?r=' + Date.now());
   }

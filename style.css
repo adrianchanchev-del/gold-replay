@@ -674,3 +674,41 @@ html.sa #dtpanel{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .island .spmenu button.on{background:var(--line);color:var(--tx)}
 body.fschart .favis{top:52px}
 body.fschart #tradebar{padding-top:2px}
+
+/* v0.39 indicators: search, favourites, settings per indicator */
+.sheet.ind{display:flex;flex-direction:column;gap:6px}
+.sheet.ind .ihead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sheet.ind .ihead h3{margin:0;font-size:20px;font-weight:600}
+.sheet.ind .ihead .ib{background:var(--raise);width:34px;height:34px;min-width:34px}
+.sheet.ind>h3{margin:2px 0 0;font-size:18px;font-weight:600}
+.sheet.ind #i_q{width:100%;margin:6px 0 2px;border-radius:12px}
+.sheet.ind h4{margin:12px 0 2px;font-size:12px;font-weight:500;color:var(--mu)}
+.irow{display:flex;align-items:center;gap:4px;border-radius:12px}
+.irow.on{background:var(--raise);padding:2px 4px 2px 12px;margin-bottom:4px}
+.iadd{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:none;border:0;border-radius:10px;padding:9px 8px;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.iadd b{font-weight:500;font-size:15px}
+.iadd i{font-style:normal;font-size:12px;color:var(--mu)}
+.iadd:active{background:var(--raise)}
+@media (hover:hover){.iadd:hover{background:var(--raise)}}
+.istar,.iib{flex:0 0 auto;width:38px;height:38px;background:none;border:0;border-radius:10px;color:var(--mu);display:grid;place-items:center;cursor:pointer}
+.istar svg,.iib svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.istar.on{color:var(--gold)}
+@media (hover:hover){.iib:hover,.istar:hover{background:var(--line);color:var(--tx)}}
+.idot{flex:0 0 auto;width:10px;height:10px;border-radius:50%}
+.iname{flex:1;min-width:0;background:none;border:0;color:var(--tx);font:inherit;font-size:15px;text-align:left;padding:10px 6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iform{display:flex;flex-direction:column;gap:6px}
+.iform label{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--raise);border-radius:12px;padding:6px 6px 6px 14px;font-size:14px;color:var(--tx)}
+.iform input,.iform select{width:110px;margin:0;text-align:right}
+.istyle{background:var(--raise);border-radius:12px;padding:10px 12px;margin-bottom:6px;display:flex;flex-direction:column;gap:8px}
+.istyle .inl{font-size:14px;color:var(--tx)}
+.isw{display:flex;flex-wrap:wrap;gap:8px}
+.isw i{width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent}
+.isw i.on{border-color:var(--tx);box-shadow:0 0 0 2px var(--raise) inset}
+.iwid{display:flex;align-items:center;justify-content:space-between;background:var(--raise);border-radius:12px;padding:6px 6px 6px 14px;font-size:14px;color:var(--tx)}
+.iwid .segs{display:flex;gap:2px;background:var(--bg);border-radius:999px;padding:3px}
+.iwid .segs button{border:0;background:none;color:var(--mu);font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;cursor:pointer}
+.iwid .segs button.on{background:var(--line);color:var(--tx)}
+.ibtns{display:flex;gap:8px;margin-top:10px}
+.ibtns .btn{flex:1}
+.ibtns .dnb{color:var(--dn)}
+.sheet.ind{height:88%}
