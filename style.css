@@ -791,3 +791,6 @@ body.fschart #tradebar{padding-top:2px}
 .pbadge{display:inline-block;font-style:normal;font-size:12px;font-weight:600;color:var(--on-acc)!important;background:var(--gold);border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:1px}
 .card.prem{border:1px solid rgba(220,180,92,.3)}
 .card.prem > b:first-child{color:var(--gold)}
+.found{margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(220,180,92,.08)}
+.found b{color:var(--gold);font-weight:600}
+.found p{margin:6px 0 0}
