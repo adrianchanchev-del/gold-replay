@@ -10,7 +10,7 @@
   // Address of the Retest Premium worker on Cloudflare (premium-worker/worker.js). Empty = Premium buttons stay hidden.
   const PREMIUM_URL = 'https://retest-premium.adrian-chanchev.workers.dev';
   // While Premium runs in Polar test mode, only these accounts see it. Empty the list to show it to everyone.
-  const PREMIUM_TESTERS = ['adrian.chanchev@gmail.com', 'dev@retest.example.com'];
+  const PREMIUM_TESTERS = ['dev@retest.example.com']; // Adrian removed 2026-12-10 so he sees what users see
   // Premium is on sale to this person: everyone once PREMIUM_TESTERS is empty, otherwise only the testers.
   const onSale = () => !!PREMIUM_URL && (!PREMIUM_TESTERS.length || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
   let ent = null, entOff = null;
