@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.44.1', BUILD = 'gr-v95';
+  const APP_VERSION = '0.45.1', BUILD = 'gr-v96';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -117,17 +117,16 @@
           return;
         }
       } catch (e) {}
-      CsvData.setActive(''); // missing or unreadable: fall back to gold
+      CsvData.setActive(''); // missing or unreadable: fall back to the practice market
     }
-    box.innerHTML = '<div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><div class="muted sm">v'+APP_VERSION+'</div><div id="prog" class="muted">Loading gold data&hellip;</div><div class="bar"><i id="pbar"></i></div></div>';
-    const idx = await (await fetch('data-index.json')).json();
-    let done = 0;
-    const bufs = await Promise.all(idx.chunks.map(async (c) => {
-      const r = await fetch(c.f); const b = await r.arrayBuffer();
-      done++; $('#pbar').style.width = (done / idx.chunks.length * 100) + '%';
-      return b;
-    }));
-    E.setBuffers(bufs);
+    // Built-in practice market: made-up prices generated on this device (practice.js). Real markets come from the
+    // user's own MetaTrader / CSV import, because free real data may not be shared inside an app.
+    box.innerHTML = '<div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><div class="muted sm">v'+APP_VERSION+'</div><div id="prog" class="muted">Loading practice market&hellip;</div></div>';
+    await new Promise((r) => setTimeout(r, 20));
+    const PR = window.Practice;
+    E.setBuffers([PR.build()]); E.SC = PR.SC; E.DEC = PR.DEC; E.UNIT = 'units'; E.PK = 1; E.IVL = 1;
+    DV = PR.DV; DS = { id: PR.ID, name: PR.NAME, spread: PR.SPREAD, ivl: 1, practice: true };
+    E.LOT = 100; E.LOTN = '100 units';
   }
 
   // ---------- boot ----------
@@ -264,9 +263,9 @@
     const prog = '<div class="wprog">' + STEPS.slice(off).map((s, j) => { const i = j + off; return '<span class="' + (i === wStep ? 'on' : i < wStep ? 'done' : '') + '">' + (j + 1) + '</span>'; }).join('') + '</div>';
     let body = '';
     if (wStep === 0) {
-      body = (!W._editing && !P.plan && window.Sync ? window.Sync.cardHtml(true) : '') + '' + '<h2>What are you trading?</h2><p class="muted">Gold (XAUUSD) is built in. You can add other markets later in Settings.</p>' +
+      body = (!W._editing && !P.plan && window.Sync ? window.Sync.cardHtml(true) : '') + '' + '<h2>What are you trading?</h2><p class="muted">A practice market is built in. Add real markets (gold, forex, indices) from MetaTrader in Settings.</p>' +
         '<label>Your name or trader tag</label><input id="w_name" value="' + esc(W.name) + '" placeholder="e.g. Andi">' +
-        '<label>Market</label><input value="XAUUSD (gold)" disabled>' +
+        '<label>Market you trade</label><input id="w_mkt" value="' + esc(W.market || '') + '" placeholder="e.g. XAUUSD, NAS100, EURUSD" maxlength="30">' +
         '<label>Timeframes you use (tap to toggle)</label><div class="chips">' +
         TFS.map((t) => '<span class="chip ' + (W.tfs.includes(t[1]) ? 'on' : '') + '" data-tf="' + t[1] + '">' + t[1] + '</span>').join('') + '</div>' +
         '<label>Starting balance (simulated, 20x leverage)</label><input id="w_bal" type="number" inputmode="decimal" value="' + W.balance + '">';
@@ -362,6 +361,7 @@
   function collect() {
     const g = (id) => document.getElementById(id);
     if (g('w_name')) W.name = g('w_name').value.trim();
+    if (g('w_mkt')) W.market = g('w_mkt').value.trim() || W.market;
     if (g('w_bal')) W.balance = Math.max(100, +g('w_bal').value || 1000);
     if (g('r_pct')) { W.risk.pct = +g('r_pct').value; W.risk.minRR = +g('r_rr').value; W.risk.maxTrades = Math.max(1, Math.floor(+g('r_max').value || 1)); W.risk.dailyLoss = +g('r_dl').value; }
   }
@@ -408,8 +408,8 @@
   }
 
   // ---------- session start ----------
-  let DV = 'duka-1'; // data version: a saved session only resumes on the same data set
-  let DS = null;     // the user's own data set in use, or null for built-in gold
+  let DV = 'practice-1'; // data version: a saved session only resumes on the same data set
+  let DS = null;     // data set in use: the user's own import, or the practice market (DS.practice)
   // Standard lot size for an imported market, guessed from its name and price decimals (commission is per lot).
   function lotFor(name, dec) {
     const n = String(name || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -445,8 +445,6 @@
     ensureEcon();
     let days = dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0));
     if (!days.length) { $('#view').innerHTML = '<div class="page"><h2>No data</h2></div>'; return; }
-    const capped = !DS && !pro() && days[days.length - 1] - days[0] > FREE_DAYS;
-    if (capped) { const lastD = days[days.length - 1]; days = days.filter((d) => d > lastD - FREE_DAYS); }
     if (selDay == null || !days.includes(selDay)) selDay = days[days.length - 1];
     if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active') || L[0]; P.curAcct = pick.id; saveP(); }
     const a0 = curAcct();
@@ -462,12 +460,11 @@
       document.querySelectorAll('[data-sess]').forEach((el) => (el.onclick = () => { if (el.classList.contains('dis')) { toast('No data for that session'); return; } selSess = +el.dataset.sess; drawSess(); }));
     };
     const pickDay = () => {
-      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Gold') + ', ' + d0 + ' to ' + d1 + '</div>' + (capped ? '<button class="linkbtn sm" id="s_more">' + LOCK + 'Free plan: last 3 months. Unlock the full history</button>' : '') +
+      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Practice market') + ', ' + d0 + ' to ' + d1 + '</div>' + (DS && DS.practice ? '<div class="muted sm">Made-up prices for practice. Add a real market from MetaTrader in Settings.</div>' : '') +
         '<label>Day</label><select id="s_day">' + days.slice().reverse().map((d) => '<option value="' + d + '"' + (d === selDay ? ' selected' : '') + '>' + fmtDay(d) + '</option>').join('') + '</select>' +
         '<label>Session (UTC)</label><div class="chips" id="s_sess"></div>' +
         '<button class="btn big" id="s_go">Begin session</button><button class="btn ghost big" id="s_x">Cancel</button>');
       drawSess();
-      const sm = $('#s_more'); if (sm) sm.onclick = () => needPro('Full gold history');
       $('#s_day').onchange = () => { selDay = +$('#s_day').value; drawSess(); };
       $('#s_go').onclick = begin; $('#s_x').onclick = closeModal;
     };
@@ -509,7 +506,7 @@
     return out;
   }
   let newsCK = null, newsCV = null;
-  const newsCurs = () => { const k = DS ? DS.id + '|' + DS.name : 'gold'; if (k !== newsCK) { newsCK = k; newsCV = newsCursOf(DS ? DS.name : 'XAUUSD'); } return newsCV; };
+  const newsCurs = () => { if (DS && DS.practice) return new Set(); const k = DS ? DS.id + '|' + DS.name : 'gold'; if (k !== newsCK) { newsCK = k; newsCV = newsCursOf(DS ? DS.name : 'XAUUSD'); } return newsCV; };
   function newsIdx(x) { let lo = 0, hi = NEWS.length; while (lo < hi) { const m = (lo + hi) >> 1; if (NEWS[m].t < x) lo = m + 1; else hi = m; } return lo; }
   // level: 'high' = high only, 'all' = high + medium, 'low' = everything
   const newsMin = (level) => (level === 'high' ? 3 : level === 'low' ? 1 : 2);
@@ -678,7 +675,7 @@
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
   const pro = () => !window.Sync || !Sync.pro || Sync.pro();
-  const PERKS = [['Full gold history', 'Every day of our data, not just the last 3 months'], ['Deep stats', 'Breakdowns by session, weekday, plan and more, plus CSV export'], ['Unlimited indicators', 'Free plan: 3 at a time'], ['Advanced and Expert levels', 'Coming soon']];
+  const PERKS = [['Deep stats', 'Breakdowns by session, weekday, plan and more, plus CSV export'], ['Unlimited indicators', 'Free plan: 3 at a time'], ['Advanced and Expert levels', 'Coming soon']];
   // Small icons: a lock on things Premium unlocks, a crown for Premium itself.
   const LOCK = '<svg class="lockic" viewBox="0 0 24 24" aria-label="Premium"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
   const CROWN = '<svg class="crownic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg>';
@@ -687,7 +684,7 @@
   // Going live: swap in the live polar.sh checkout link.
   const TIP_URL = 'https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_0Va08NT3ahdDiDJpYbTiebVpjTMOkEx3tmMq82YrEwv/redirect';
   const tipOn = () => !!TIP_URL && !!(window.Sync && Sync.onSale && Sync.onSale());
-  const FREE_IND = 3, FREE_DAYS = 92;
+  const FREE_IND = 3;
   const perksHtml = () => '<div class="perks">' + PERKS.map((p) => '<div class="perk"><b>' + CROWN + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>';
   function needPro(what) {
     modal('<h3>' + esc(what) + '</h3><p class="muted sm">This is part of Retest Premium.</p>' + perksHtml() +
@@ -3017,7 +3014,7 @@
   async function forceRefresh() {
     try { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } catch (e) {}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
-    const files = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'news.js', 'sync.js', 'csvdata.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'data-index.json'];
+    const files = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'news.js', 'sync.js', 'csvdata.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json', 'sw.js', 'practice.js'];
     await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
     location.replace(location.pathname + '?r=' + Date.now());
   }
@@ -3037,13 +3034,13 @@
     if (!$('#ds_list')) return;
     const row = (id, name, info) => '<div class="tr" style="display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid #2a2e39"><div style="flex:1;min-width:0"><b>' + esc(name) + '</b>' + (id === cur ? ' <span class="up">in use</span>' : '') + '<div class="muted sm">' + info + '</div></div>' +
       (id === cur ? '' : '<button class="btn ghost" data-dsuse="' + esc(id) + '">Use</button>') + (id ? '<button class="btn ghost" data-dsdel="' + esc(id) + '" title="Delete">&times;</button>' : '') + '</div>';
-    box.innerHTML = row('', 'Gold (built-in)', 'XAUUSD, 1-minute') + sets.map((x) => row(x.id, x.name, ivlLabel(x.ivl) + ', ' + x.n.toLocaleString() + ' candles, ' + ddate(x.first) + ' to ' + ddate(x.last))).join('');
-    box.querySelectorAll('[data-dsuse]').forEach((b) => (b.onclick = () => { const id = b.dataset.dsuse, x = sets.find((y) => y.id === id); switchData(id, x ? x.name : 'gold'); }));
+    box.innerHTML = row('', 'Practice market (built-in)', 'Made-up prices, 1-minute') + sets.map((x) => row(x.id, x.name, ivlLabel(x.ivl) + ', ' + x.n.toLocaleString() + ' candles, ' + ddate(x.first) + ' to ' + ddate(x.last))).join('');
+    box.querySelectorAll('[data-dsuse]').forEach((b) => (b.onclick = () => { const id = b.dataset.dsuse, x = sets.find((y) => y.id === id); switchData(id, x ? x.name : 'Practice market'); }));
     box.querySelectorAll('[data-dsdel]').forEach((b) => (b.onclick = () => {
       const id = b.dataset.dsdel, x = sets.find((y) => y.id === id); if (!x) return;
       modal('<h3>Delete ' + esc(x.name) + '?</h3><p class="muted sm">This removes the imported candles from this device. Journal entries stay.</p><div class="tbtns"><button class="ghost2" id="dd_no">Cancel</button><button class="close" id="dd_yes">Delete</button></div>');
       $('#dd_no').onclick = closeModal;
-      $('#dd_yes').onclick = async () => { closeModal(); await CsvData.remove(id).catch(() => {}); if (id === cur) switchData('', 'gold'); else { toast('Deleted'); bindDataSets(); } };
+      $('#dd_yes').onclick = async () => { closeModal(); await CsvData.remove(id).catch(() => {}); if (id === cur) switchData('', 'Practice market'); else { toast('Deleted'); bindDataSets(); } };
     }));
     $('#ds_imp').onclick = () => $('#ds_file').click();
     $('#ds_how').onclick = mtGuide;
@@ -3099,7 +3096,7 @@
     { tab: 'replay', sel: '.sessc', t: 'Start practicing', d: 'Pick a day, or tap Random. You trade it candle by candle, as if it were live.' },
   ];
   const SPOT_TRADE = [
-    { tab: 'replay', sel: '#chartwrap', t: 'The chart', d: 'Real past prices. Pinch to zoom, drag to look around.' },
+    { tab: 'replay', sel: '#chartwrap', t: 'The chart', d: 'Prices replay candle by candle. Pinch to zoom, drag to look around.' },
     { tab: 'replay', sel: '.island', t: 'Move time forward', d: 'Play runs the candles. The arrow moves one candle at a time.' },
     { tab: 'replay', sel: '#tradebar', t: 'Trade', d: 'Buy if you think price goes up, Sell if you think it goes down.' },
     { tab: 'replay', sel: '#rp_menu', t: 'Everything else', d: 'Balance, timeframes, drawing tools and more live in this menu.' },
@@ -3183,8 +3180,8 @@
       '<div class="card"><b>How Retest works</b><button class="btn ghost" id="st_tour" style="margin-top:6px">Start the tour</button></div>' +
       '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div id="v_disp" class="muted sm"' + (EDGE.gap ? '' : ' hidden') + '>' + dispLine() + '</div>' + (EDGE.gap ? '<button class="btn ghost sm" id="v_edge" style="margin-top:8px">Test the bottom strip</button>' : '') + '<div id="v_latest" class="muted sm" style="margin-top:6px">Checking for updates&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
-      '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Gold (XAUUSD), 1-minute candles.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + ', ' + nd + ' trading days' + '</div></div>' +
-      '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Import candles from a CSV file (MetaTrader, TradingView, Dukascopy). 1-minute data works best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button> <button class="btn ghost" id="ds_how">How to get data from MetaTrader</button><input type="file" id="ds_file" accept=".csv,.txt,.tsv,text/csv,text/plain" style="display:none"></div>' +
+      '<div class="card"><b>Data</b><div class="muted sm" style="margin-top:4px">' + (DS && DS.practice ? '<b>Practice market</b>: made-up 1-minute prices that behave like a real market. For real prices, import a market from MetaTrader below.' : DS ? 'Your data: <b>' + esc(DS.name) + '</b>, ' + ivlLabel(DS.ivl) + ' candles, prices to ' + E.DEC + ' decimals, spread ' + DS.spread + ', times treated as UTC.' : 'Gold (XAUUSD), 1-minute candles.') + '<br>' + fdate(ft) + ' to ' + fdate(lt) + ', ' + nd + ' trading days' + '</div></div>' +
+      '<div class="card" id="ds_card"><b>Your own price data</b><div class="muted sm" style="margin-top:4px">Real prices for any market: export candles from your broker\'s free MetaTrader (or any CSV) and import them here. 1-minute data works best. The file stays on this device.</div><div id="ds_list" class="sm" style="margin:8px 0">Loading&hellip;</div><button class="btn" id="ds_imp">Import CSV file</button> <button class="btn ghost" id="ds_how">How to get data from MetaTrader</button><input type="file" id="ds_file" accept=".csv,.txt,.tsv,text/csv,text/plain" style="display:none"></div>' +
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
