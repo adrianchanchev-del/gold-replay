@@ -89,14 +89,16 @@
     if (!r.ok || !d.url) throw new Error(d.error || ('Error ' + r.status));
     location.href = d.url;
   }
+  // Founding members: honest note on where the money goes, and the locked price for the first 100.
+  const FOUND = '<div class="found"><b>Founding members</b><p class="sm">Our goal is real market data. Premium income pays for the data licence, so every early member helps bring it to the app.</p><p class="sm">The first 100 members keep \u20ac2.99 a month for as long as they stay subscribed, even if the price goes up later.</p></div>';
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
     // While Premium is not on sale yet, everyone gets the Premium features free (early access).
-    if (!onSale()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Free now</span>' + (H && H.perks ? H.perks() : '') + '<p class="sm">Early users get all Premium features free while we launch.</p><p class="muted sm">Nothing to pay and nothing to cancel. We will tell you in the app before paid Premium starts.</p></div>';
+    if (!onSale()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Free now</span>' + (H && H.perks ? H.perks() : '') + '<p class="sm">Early users get all Premium features free while we launch.</p><p class="muted sm">Nothing to pay and nothing to cancel. We will tell you in the app before paid Premium starts.</p>' + FOUND + '</div>';
     const perks = H && H.perks ? H.perks() : '';
     if (!user) return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
     if (isPremium()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Active</span>' + perks + '<p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
-    return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">\u20ac2.99 / month</button><button class="btn ghost" id="pr_y">\u20ac24.99 / year <span class="muted">(save 30%)</span></button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p></div>';
+    return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">\u20ac2.99 / month</button><button class="btn ghost" id="pr_y">\u20ac24.99 / year <span class="muted">(save 30%)</span></button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' + FOUND + '</div>';
   }
   function bindPremium($) {
     const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };

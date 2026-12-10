@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.45.2', BUILD = 'gr-v96b';
+  const APP_VERSION = '0.45.3', BUILD = 'gr-v96c';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -675,7 +675,7 @@
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
   const pro = () => !window.Sync || !Sync.pro || Sync.pro();
-  const PERKS = [['Deep stats', 'Breakdowns by session, weekday, plan and more, plus CSV export'], ['Unlimited indicators', 'Free plan: 3 at a time'], ['Advanced and Expert levels', 'Coming soon']];
+  const PERKS = [['Deep stats', 'See which sessions, weekdays and setups make or lose you money. Export every trade to CSV.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.'], ['Advanced and Expert levels', 'Harder challenges for serious traders. Coming soon.']];
   // Small icons: a lock on things Premium unlocks, a crown for Premium itself.
   const LOCK = '<svg class="lockic" viewBox="0 0 24 24" aria-label="Premium"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
   const CROWN = '<svg class="crownic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg>';
