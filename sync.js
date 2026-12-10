@@ -93,9 +93,9 @@
     if (!PREMIUM_URL) return '';
     if (!onSale()) return '';
     const perks = H && H.perks ? H.perks() : '';
-    if (!user) return '<div class="card"><b>Retest Premium</b>' + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
-    if (isPremium()) return '<div class="card"><b>Retest Premium</b> <span class="up sm">Active</span>' + perks + '<p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
-    return '<div class="card"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">\u20ac2.99 / month</button><button class="btn ghost" id="pr_y">\u20ac24.99 / year <span class="muted">(save 30%)</span></button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p></div>';
+    if (!user) return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
+    if (isPremium()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Active</span>' + perks + '<p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
+    return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">\u20ac2.99 / month</button><button class="btn ghost" id="pr_y">\u20ac24.99 / year <span class="muted">(save 30%)</span></button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p></div>';
   }
   function bindPremium($) {
     const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };

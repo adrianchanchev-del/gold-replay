@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.43.1', BUILD = 'gr-v93b';
+  const APP_VERSION = '0.44.0', BUILD = 'gr-v94';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -142,7 +142,7 @@
       if (th) { setTimeout(() => toast(th), 1200); history.replaceState(null, '', location.pathname); } }
     if (window.Sync) window.Sync.attach({
       getP: () => P, getImgs: loadImgs, perks: () => perksHtml(),
-      refresh: () => { proGold(); if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
+      refresh: () => { if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
       applyRemote: (p, imgs, m) => { frozen = true; p._m = m; localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(IKEY, JSON.stringify(imgs || [])); localStorage.setItem('retest.sync.m', String(m)); location.reload(); },
       wipe: () => { frozen = true; localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
       fresh: () => freshStart(),
@@ -461,7 +461,7 @@
       document.querySelectorAll('[data-sess]').forEach((el) => (el.onclick = () => { if (el.classList.contains('dis')) { toast('No data for that session'); return; } selSess = +el.dataset.sess; drawSess(); }));
     };
     const pickDay = () => {
-      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Gold') + ', ' + d0 + ' to ' + d1 + '</div>' + (capped ? '<button class="linkbtn sm" id="s_more">Free plan: last 3 months. Unlock the full history</button>' : '') +
+      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Gold') + ', ' + d0 + ' to ' + d1 + '</div>' + (capped ? '<button class="linkbtn sm" id="s_more">' + LOCK + 'Free plan: last 3 months. Unlock the full history</button>' : '') +
         '<label>Day</label><select id="s_day">' + days.slice().reverse().map((d) => '<option value="' + d + '"' + (d === selDay ? ' selected' : '') + '>' + fmtDay(d) + '</option>').join('') + '</select>' +
         '<label>Session (UTC)</label><div class="chips" id="s_sess"></div>' +
         '<button class="btn big" id="s_go">Begin session</button><button class="btn ghost big" id="s_x">Cancel</button>');
@@ -677,25 +677,22 @@
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
   const pro = () => !window.Sync || !Sync.pro || Sync.pro();
-  const PERKS = [['Full gold history', 'Every day of data, not just the last 3 months'], ['Your own data', 'Import any market from MetaTrader or a CSV file'], ['Deep stats', 'Breakdowns by session, weekday, plan and more, plus CSV export'], ['Unlimited indicators', 'Free plan: 3 at a time'], ['+300 gold every month', 'Open more funded accounts']];
+  const PERKS = [['Full gold history', 'Every day of our data, not just the last 3 months'], ['Deep stats', 'Breakdowns by session, weekday, plan and more, plus CSV export'], ['Unlimited indicators', 'Free plan: 3 at a time'], ['Advanced and Expert levels', 'Coming soon']];
+  // Small icons: a lock on things Premium unlocks, a crown for Premium itself.
+  const LOCK = '<svg class="lockic" viewBox="0 0 24 24" aria-label="Premium"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
+  const CROWN = '<svg class="crownic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg>';
+  const lockIf = () => (pro() ? '' : LOCK);
   // Pay-what-you-want tip (a Polar checkout link). Shown only to people Premium is on sale to, so the sandbox link stays with testers.
   // Going live: swap in the live polar.sh checkout link.
   const TIP_URL = 'https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_0Va08NT3ahdDiDJpYbTiebVpjTMOkEx3tmMq82YrEwv/redirect';
   const tipOn = () => !!TIP_URL && !!(window.Sync && Sync.onSale && Sync.onSale());
-  const PRO_MONTHLY_GOLD = 300, FREE_IND = 3, FREE_DAYS = 92;
-  const perksHtml = () => '<div class="perks">' + PERKS.map((p) => '<div class="perk"><b>' + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>';
+  const FREE_IND = 3, FREE_DAYS = 92;
+  const perksHtml = () => '<div class="perks">' + PERKS.map((p) => '<div class="perk"><b>' + CROWN + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>';
   function needPro(what) {
     modal('<h3>' + esc(what) + '</h3><p class="muted sm">This is part of Retest Premium.</p>' + perksHtml() +
       '<button class="btn big" id="np_go">See Premium</button><button class="btn ghost big" id="np_x">Not now</button>');
     $('#np_x').onclick = closeModal;
     $('#np_go').onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
-  }
-  // Premium members get gold once per calendar month (UTC).
-  function proGold() {
-    if (!P || !window.Sync || !Sync.isPremium || !Sync.isPremium()) return;
-    const mk = new Date().toISOString().slice(0, 7);
-    if (P.proGold === mk) return;
-    P.proGold = mk; coinTx(PRO_MONTHLY_GOLD, 'Premium monthly gold'); saveP(); toast('+' + PRO_MONTHLY_GOLD + ' gold: thanks for supporting Retest');
   }
   // Every change to the gold balance goes through here so it shows up in the gold history.
   function coinTx(d, why) {
@@ -2390,7 +2387,7 @@
     const star = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5L14.6 9L20.5 9.7L16 13.8L17.3 19.8L12 16.8L6.7 19.8L8 13.8L3.5 9.7L9.4 9Z"' + (on ? ' fill="currentColor"' : '') + '/></svg>';
     const eye = (on) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + (on ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" opacity=".4"/><path d="M4 4l16 16"/>') + '</svg>';
     const gear = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>';
-    const addRow = (d) => '<div class="irow"><button class="iadd" data-iadd="' + d.id + '"><b>' + esc(d.name) + '</b><i>' + (d.pane === 'main' ? 'On the chart' : d.pane === 'vol' ? 'Under the candles' : 'Own panel below') + '</i></button><button class="istar' + (ifavs().includes(d.id) ? ' on' : '') + '" data-istar="' + d.id + '" aria-label="Favorite">' + star(ifavs().includes(d.id)) + '</button></div>';
+    const addRow = (d) => '<div class="irow"><button class="iadd" data-iadd="' + d.id + '"><b>' + (!pro() && P.ind.length >= FREE_IND ? LOCK : '') + esc(d.name) + '</b><i>' + (d.pane === 'main' ? 'On the chart' : d.pane === 'vol' ? 'Under the candles' : 'Own panel below') + '</i></button><button class="istar' + (ifavs().includes(d.id) ? ' on' : '') + '" data-istar="' + d.id + '" aria-label="Favorite">' + star(ifavs().includes(d.id)) + '</button></div>';
     function list() {
       const t = q.trim().toLowerCase(), hits = RT.DEFS.filter((d) => !t || (d.name + ' ' + d.short + ' ' + d.cat).toLowerCase().includes(t));
       let h = '';
@@ -2894,14 +2891,14 @@
       return '<div class="card"><b>' + title + '</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Avg Reward</th><th>Net</th></tr>' + keys.map((k) => { const a = m[k], r = sum(a, (j) => j.r) / a.length, p = sum(a, (j) => j.pnl); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + Math.round(a.filter((j) => j.pnl > 0).length / a.length * 100) + '%</td><td class="' + sgn(r) + '">' + r.toFixed(2) + '</td><td class="' + sgn(p) + '">' + fmt(p, 0) + '</td></tr>'; }).join('') + '</table></div>';
     };
     const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], NM = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by hand', BREACH: 'Account rules', WEEKEND: 'Weekend close', STOPOUT: 'Margin stop-out' };
-    if (!pro()) { h += '<div class="card"><b>Breakdowns</b><p class="muted sm">See your results by session, weekday, direction, plan and result size, and export your trades.</p><button class="btn ghost" id="pro_stats">Unlock with Premium</button></div>'; return h + tradeHistory(J); }
+    if (!pro()) { h += '<div class="card"><b>' + LOCK + 'Breakdowns</b><p class="muted sm">See your results by session, weekday, direction, plan and result size, and export your trades.</p><button class="btn ghost" id="pro_stats">Unlock with Premium</button></div>'; return h + tradeHistory(J); }
     h += grp('By direction', (j) => (j.dir > 0 ? 'Long' : 'Short'), ['Long', 'Short']) + grp('By session (entry time)', (j) => sessName(j.t0), ['Asia', 'London', 'New York', 'Late']) +
       grp('By weekday', (j) => DOW[new Date(j.t0 * 60000).getUTCDay()], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sun', 'Sat']) + grp('By how it ended', (j) => NM[j.reason] || j.reason) +
       grp('By plan adherence', (j) => (!j.max ? 'Not scored' : j.level === 2 ? 'On plan' : 'Off plan'), ['On plan', 'Off plan', 'Not scored']) + grp('By result size', (j) => (j.r <= -1.05 ? 'Worse than -1R' : j.r < 0 ? '0 to -1R' : j.r < 1 ? '0 to 1R' : j.r < 2 ? '1R to 2R' : '2R or more'), ['Worse than -1R', '0 to -1R', '0 to 1R', '1R to 2R', '2R or more']);
     const sc = J.filter((j) => j.max); const scd = J.filter((j) => j.max), ad = scd.filter((j) => j.level === 2).length;
     const leaks = [['Skipped checklist items', J.filter((j) => j.flags && j.flags.incomplete).length], ['Risked more than plan', J.filter((j) => j.flags && j.flags.risk).length], ['Took below-minimum RR', J.filter((j) => j.flags && j.flags.rr).length], ['Broke daily limits', J.filter((j) => j.flags && j.flags.limits).length], ['Widened a stop', J.filter((j) => j.flags && j.flags.widened).length], ['Closed manually', J.filter((j) => j.flags && j.flags.manual).length], ['Overclaimed in review', J.filter((j) => j.verdict === 'overclaimed').length]].sort((a, b) => b[1] - a[1]);
     h += '<div class="card"><b>Discipline</b>' + rr('Fully on plan (scored trades: ' + scd.length + ')', scd.length ? Math.round(ad / scd.length * 100) + '%' : '--') + rr('Average process score', sc.length ? Math.round(sum(sc, (j) => j.score / j.max * 100) / sc.length) + '%' : '--') + '<h4>Where you leak</h4>' + leaks.map((l) => rr(l[0], l[1], l[1] ? 'dn' : 'up')).join('') + '</div>';
-    h += '<button class="btn ghost" id="dt_csv" style="margin:4px 0 12px">Export these trades (CSV)</button>';
+    h += '<button class="btn ghost" id="dt_csv" style="margin:4px 0 12px">' + lockIf() + 'Export these trades (CSV)</button>';
     const ses = P.sessLog || []; if (ses.length) { const sw = ses.filter((x) => x.st.net > 0).length; h += '<div class="card"><b>Sessions</b>' + rr('Sessions played', ses.length) + rr('Profitable sessions', Math.round(sw / ses.length * 100) + '%') + rr('Best / worst session', fmt(Math.max.apply(null, ses.map((x) => x.st.net))) + ' / ' + fmt(Math.min.apply(null, ses.map((x) => x.st.net)))) + '</div>'; }
     return h + tradeHistory(J);
   }
@@ -3047,7 +3044,7 @@
       $('#dd_no').onclick = closeModal;
       $('#dd_yes').onclick = async () => { closeModal(); await CsvData.remove(id).catch(() => {}); if (id === cur) switchData('', 'gold'); else { toast('Deleted'); bindDataSets(); } };
     }));
-    $('#ds_imp').onclick = () => { if (!pro()) { needPro('Your own price data'); return; } $('#ds_file').click(); };
+    $('#ds_imp').onclick = () => $('#ds_file').click();
     $('#ds_how').onclick = mtGuide;
     $('#ds_file').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importCsv(f); };
   }
@@ -3161,9 +3158,11 @@
     if (!setPage) {
       pg.classList.add('setmenu'); pg.classList.remove('setpage');
       const menu = document.createElement('div'); menu.className = 'smenu';
-      menu.innerHTML = SET_MENU.filter((m) => have[m[0]]).map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
+      const prem = have.premium ? '<button class="smprem" data-sp-go="premium">' + CROWN + '<span>Retest Premium</span>' + (window.Sync && Sync.isPremium && Sync.isPremium() ? '<em class="pbadge">Active</em>' : '<em>Upgrade</em>') + chev + '</button>' : '';
+      menu.innerHTML = SET_MENU.filter((m) => have[m[0]] && m[0] !== 'premium').map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
       h2.after(menu);
-      menu.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
+      if (prem) menu.insertAdjacentHTML('beforebegin', prem);
+      pg.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
         const k = b.dataset.spGo; if (k === 'tour') { tour(); return; }
         setPage = k; if (k === 'keys') kbOpen = true; renderSettings(); $('#view').scrollTop = 0;
       }));
