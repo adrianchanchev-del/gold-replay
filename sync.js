@@ -91,7 +91,8 @@
   }
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
-    if (!onSale()) return '';
+    // While Premium is not on sale yet, everyone gets the Premium features free (early access).
+    if (!onSale()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Free now</span>' + (H && H.perks ? H.perks() : '') + '<p class="sm">Early users get all Premium features free while we launch.</p><p class="muted sm">Nothing to pay and nothing to cancel. We will tell you in the app before paid Premium starts.</p></div>';
     const perks = H && H.perks ? H.perks() : '';
     if (!user) return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
     if (isPremium()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Active</span>' + perks + '<p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
@@ -269,7 +270,7 @@
     onSale,
     cardHtml(welcome) {
       if (user) return (welcome ? '' : premiumHtml() + switchHtml(false)) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><div class="acbtns"><button class="btn ghost" id="sy_now">Upload this device</button><button class="btn ghost" id="sy_pull">Load from cloud</button><button class="btn" id="sy_out">Sign out</button></div><div class="acdanger"><button class="btn ghost" id="sy_del">Delete account</button></div>' + LEGAL + '</div>';
-      return '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready || /unavailable/.test(status) ? '' : ' Loading\u2026') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
+      return (welcome ? '' : premiumHtml()) + '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready || /unavailable/.test(status) ? '' : ' Loading\u2026') + '</p><p class="sm" id="sy_st">' + status + '</p>' +
         '<input id="sy_em" type="email" placeholder="Email" autocomplete="email" style="width:100%;margin:4px 0"><input id="sy_pw" type="password" placeholder="Password" autocomplete="current-password" style="width:100%;margin:4px 0">' +
         '<button class="btn" id="sy_in">Sign in</button> <button class="btn ghost" id="sy_up">Create account</button> <button class="btn ghost" id="sy_g">Google</button> <button class="btn ghost" id="sy_rs">Forgot password</button>' + LEGAL + '</div>';
     },
