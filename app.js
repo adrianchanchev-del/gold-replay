@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.45.4', BUILD = 'gr-v96d';
+  const APP_VERSION = '0.46.0', BUILD = 'gr-v97';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -399,8 +399,10 @@
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
     if (t !== 'replay') destroyChart();
     $('#app').innerHTML = '<div id="view"></div><div class="dock">' + (t === 'replay' && S ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
-      [['replay', 'Replay'], ['stats', 'Journal & Data'], ['plan', 'Plan'], ['settings', 'Settings']].map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav></div>';
+      [['replay', 'Replay'], ['stats', 'Journal & Data'], ['plan', 'Plan'], ['settings', 'Settings']].map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
+      (t === 'replay' && S ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
     document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (b.dataset.tab !== tab) showTab(b.dataset.tab); });
+    { const fbb = $('#fb_btn'); if (fbb) fbb.onclick = () => feedbackSheet(); }
     if (t === 'replay') (S ? renderReplay() : renderStart());
     else if (t === 'stats') renderStats();
     else if (t === 'settings') renderSettings();
@@ -974,7 +976,7 @@
       '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b><em class="sub">Day <u id="h_dcnt"></u></em></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg Reward</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
       '</div>' +
       '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + '</div>' +
-      '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + '</div>' +
+      '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + drow('c_fb', UI.chat, 'Send feedback') + '</div>' +
       '<div class="dsec dnw"><h4>News<button id="nw_opt" class="nopt">Options</button></h4><div id="h_news" class="dnews"></div><div id="h_nset" class="nset" hidden></div></div>' +
       '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
       '<div id="rptop"><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
@@ -1006,6 +1008,7 @@
     const crossBtn = $('#c_cross');
     if (crossBtn) { crossBtn.classList.toggle('on', !!P.set.cross); crossBtn.onclick = () => { setCross(!P.set.cross); crossBtn.classList.toggle('on', !!P.set.cross); }; }
     $('#c_hist').onclick = () => { pause(); openHistory(); };
+    $('#c_fb').onclick = () => { pause(); feedbackSheet(); };
     $('#c_note').onclick = toggleNote;
     $('#c_end').onclick = endSession;
     // Left-side menu: everything except the chart, play / next candle and Buy / Sell lives here.
@@ -1245,6 +1248,7 @@
     baseline: svg(Pa('M3 12H21', 'stroke-dasharray="2 2"') + Pa('M3 15L8 8L13 16L21 9')),
   };
   const UI = {
+    chat: svg(Pa('M4 5H20V16H10L6 20V16H4Z') + Pa('M8 9.5H16M8 12.5H13')),
     cross: svg(Pa('M12 3V9M12 15V21M3 12H9M15 12H21')),
     pencil: svg(Pa('M4 20L5 15L16 4L20 8L9 19Z') + Pa('M14 6L18 10')),
     cursor: svg(Pa('M6 3L18 12L12 13L9 19Z')),
@@ -3107,6 +3111,42 @@
     { tab: 'settings', sel: '[data-sp-go=tour]', prep: () => { setPage = null; }, t: 'See this again', d: 'You can replay this tour here any time.' },
   ];
   const tourSteps = () => (S ? SPOT_TRADE : SPOT_START).concat(SPOT_NAV);
+  // ---------- feedback ----------
+  // A short form. It goes to the Premium worker, which files it as a task in ClickUp for Adrian and Claude to review.
+  function devName() {
+    const ua = navigator.userAgent, m = (re) => (ua.match(re) || [])[1];
+    let os = /iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? 'iPad' : /Android/.test(ua) ? 'Android ' + (m(/Android ([\d.]+)/) || '') : /CrOS/.test(ua) ? 'Chromebook' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Other';
+    const ios = m(/OS (\d+[_\d]*) like Mac/); if (ios) os += ' iOS ' + ios.replace(/_/g, '.');
+    const br = /CriOS|Chrome\//.test(ua) && !/Edg\//.test(ua) ? 'Chrome' : /Edg\//.test(ua) ? 'Edge' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'browser';
+    const app = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'home-screen app' : br;
+    return os.trim() + ', ' + app;
+  }
+  function feedbackSheet() {
+    const draft = (P.set.fbDraft || {}), signed = !!(window.Sync && Sync.signedIn && Sync.signedIn());
+    let type = draft.type || '';
+    modal('<h3>Send feedback</h3><p class="muted sm">Found a bug or have an idea? Tell us here.</p>' +
+      '<div class="chips" id="fb_type">' + [['bug', 'Bug'], ['idea', 'Idea'], ['other', 'Other']].map((x) => '<button class="chip' + (type === x[0] ? ' on' : '') + '" data-fbt="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<textarea id="fb_text" rows="5" maxlength="3000" placeholder="What happened, or what would make Retest better?">' + esc(draft.text || '') + '</textarea>' +
+      '<input id="fb_web" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true">' +
+      (signed ? '<label class="fbreply"><input type="checkbox" id="fb_reply"> You can email me about this</label>' : '') +
+      '<p class="muted sm fbinfo">Your app version and device are added automatically.</p>' +
+      '<div class="two"><button class="btn ghost" id="fb_x">Cancel</button><button class="btn" id="fb_go">Send</button></div>');
+    const ta = $('#fb_text'), keep = () => { P.set.fbDraft = { type, text: ta.value }; saveP(); };
+    document.querySelectorAll('[data-fbt]').forEach((b) => (b.onclick = () => { type = type === b.dataset.fbt ? '' : b.dataset.fbt; document.querySelectorAll('[data-fbt]').forEach((x) => x.classList.toggle('on', x.dataset.fbt === type)); }));
+    $('#fb_x').onclick = () => { keep(); closeModal(); };
+    setTimeout(() => ta.focus(), 60);
+    $('#fb_go').onclick = async () => {
+      const text = ta.value.trim();
+      if (text.length < 3) { toast('Write a few words first'); ta.focus(); return; }
+      if (!window.Sync || !Sync.sendFeedback) { keep(); toast('Feedback needs an internet connection'); return; }
+      const go = $('#fb_go'); go.disabled = true; go.textContent = 'Sending\u2026';
+      try {
+        await Sync.sendFeedback({ type, text, reply: !!($('#fb_reply') || {}).checked, website: $('#fb_web').value, version: APP_VERSION + ' (' + BUILD + ')', device: devName(), screen: innerWidth + 'x' + innerHeight, where: tab });
+        delete P.set.fbDraft; P.set.fbSent = true; saveP(); closeModal(); toast('Thanks! Your feedback was sent.');
+        const fbb = $('#fb_btn'); if (fbb) fbb.classList.add('mini');
+      } catch (e) { keep(); go.disabled = false; go.textContent = 'Send'; toast(/fetch|network|load/i.test(e.message) ? 'No connection. Your text is saved, try again later.' : e.message); }
+    };
+  }
   function tour() { pause(); spot(tourSteps(), 0, () => { P.set.tourDone = true; saveP(); showTab('replay'); }); }
   function spotEnd() { ['spotov', 'spothole', 'spottip'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); }); }
   function spot(steps, i, done) {
@@ -3144,7 +3184,7 @@
   }
   // Settings is a menu: each row opens its own page with a Back button.
   let setPage = null;
-  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['about', 'About'], ['danger', 'Reset everything']];
+  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
   const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium' };
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
@@ -3157,11 +3197,11 @@
       pg.classList.add('setmenu'); pg.classList.remove('setpage');
       const menu = document.createElement('div'); menu.className = 'smenu';
       const prem = have.premium ? '<button class="smprem" data-sp-go="premium">' + CROWN + '<span>Retest Premium</span>' + (window.Sync && Sync.onSale && !Sync.onSale() ? '<em>Free now</em>' : window.Sync && Sync.isPremium && Sync.isPremium() ? '<em class="pbadge">Active</em>' : '<em>Upgrade</em>') + chev + '</button>' : '';
-      menu.innerHTML = SET_MENU.filter((m) => have[m[0]] && m[0] !== 'premium').map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
+      menu.innerHTML = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback') && m[0] !== 'premium').map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
       h2.after(menu);
       if (prem) menu.insertAdjacentHTML('beforebegin', prem);
       pg.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
-        const k = b.dataset.spGo; if (k === 'tour') { tour(); return; }
+        const k = b.dataset.spGo; if (k === 'tour') { tour(); return; } if (k === 'feedback') { feedbackSheet(); return; }
         setPage = k; if (k === 'keys') kbOpen = true; renderSettings(); $('#view').scrollTop = 0;
       }));
       return;

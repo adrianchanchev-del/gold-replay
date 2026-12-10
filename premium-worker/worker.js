@@ -4,6 +4,7 @@
  *   POST /checkout  -> makes a Polar checkout for the signed-in Retest user and returns its link
  *   POST /portal    -> returns a link where a Premium user can manage or cancel their subscription
  *   POST /webhook   -> Polar calls this after a payment; it checks the signature and marks the user Premium in Firestore
+ *   POST /feedback  -> the in-app feedback form; it becomes a task in ClickUp ("7. User feedback" list)
  *
  * Settings it needs (Cloudflare: Worker > Settings > Variables and Secrets):
  *   POLAR_ACCESS_TOKEN     secret  Polar organization access token (scopes: checkouts:write, customer_sessions:write)
@@ -12,6 +13,8 @@
  *   POLAR_PRODUCT_MONTHLY  text    Product ID of "Retest Premium" (monthly)
  *   POLAR_PRODUCT_YEARLY   text    Product ID of "Retest Premium Yearly"
  *   POLAR_MODE             text    "sandbox" while testing, "live" for real payments
+ *   CLICKUP_TOKEN          secret  ClickUp personal API token (Settings > Apps), used only to add feedback tasks
+ *   CLICKUP_LIST           text    ID of the ClickUp list that receives feedback
  */
 const APP_ORIGIN = 'https://adrianchanchev-del.github.io';
 const APP_URL = APP_ORIGIN + '/gold-replay/';
@@ -31,6 +34,7 @@ export default {
       if (path === '/webhook') return await webhook(req, env);
       if (path === '/checkout') return await checkout(req, env);
       if (path === '/portal') return await portal(req, env);
+      if (path === '/feedback') return await feedback(req, env);
       return json({ error: 'not found' }, 404);
     } catch (e) {
       console.log('error', e && e.stack || e);
@@ -147,4 +151,30 @@ async function setEntitlement(env, uid, f) {
   const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT + '/databases/(default)/documents/entitlements/' + encodeURIComponent(uid);
   const r = await fetch(url, { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + (await googleToken(env)), 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
   if (!r.ok) throw new Error('Firestore ' + r.status + ': ' + (await r.text()).slice(0, 300));
+}
+
+// ---- in-app feedback -> ClickUp task ----
+const fbSeen = new Map(); // ip -> recent send times (per worker instance; a light brake on spam)
+const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
+async function feedback(req, env) {
+  if (!env.CLICKUP_TOKEN || !env.CLICKUP_LIST) return json({ error: 'Feedback is not set up yet' }, 503);
+  const ip = req.headers.get('CF-Connecting-IP') || '?', now = Date.now();
+  const recent = (fbSeen.get(ip) || []).filter((t) => now - t < 3600e3);
+  if (recent.length >= 8) return json({ error: 'Too many messages, try again later' }, 429);
+  const b = await req.json().catch(() => ({}));
+  if (b.website) return json({ ok: true }); // hidden field only bots fill in
+  const text = clip(b.text, 3000);
+  if (text.length < 3) return json({ error: 'Write a few words first' }, 400);
+  const type = ['bug', 'idea', 'other'].includes(b.type) ? b.type : 'other';
+  let who = null;
+  if (req.headers.get('Authorization')) { try { who = await firebaseUser(req); } catch (e) {} }
+  recent.push(now); fbSeen.set(ip, recent);
+  const label = { bug: 'Bug', idea: 'Idea', other: 'Feedback' }[type];
+  const first = text.split('\n')[0];
+  const name = label + ': ' + (first.length > 70 ? first.slice(0, 67).trim() + '...' : first);
+  const lines = [text, '', '---', 'Type: ' + label, 'App version: ' + clip(b.version, 30), 'Device: ' + clip(b.device, 120), 'Screen: ' + clip(b.screen, 60), 'Where in the app: ' + clip(b.where, 40),
+    'User: ' + (who ? who.uid : 'not signed in'), 'Reply allowed: ' + (who && who.email && b.reply ? 'yes, ' + who.email : 'no'), 'Sent: ' + new Date(now).toISOString().replace('T', ' ').slice(0, 16) + ' UTC'];
+  const r = await fetch('https://api.clickup.com/api/v2/list/' + env.CLICKUP_LIST + '/task', { method: 'POST', headers: { 'Authorization': env.CLICKUP_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: lines.join('\n') }) });
+  if (!r.ok) { console.log('clickup', r.status, await r.text()); return json({ error: 'Could not send right now, try again later' }, 502); }
+  return json({ ok: true });
 }
