@@ -794,3 +794,14 @@ body.fschart #tradebar{padding-top:2px}
 .found{margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(220,180,92,.08)}
 .found b{color:var(--gold);font-weight:600}
 .found p{margin:6px 0 0}
+/* Feedback button: floats above the tab bar, bottom right. Shrinks to an icon once the user has sent feedback. */
+.dock{position:relative}
+.fbfab{border:0;position:absolute;right:14px;bottom:100%;margin-bottom:12px;display:flex;align-items:center;gap:7px;padding:9px 15px 9px 12px;border-radius:999px;background:#3e7bf5;color:#fff;font-size:14px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:5}
+.fbfab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.fbfab.mini{padding:10px;background:rgba(62,123,245,.9)}
+.fbfab.mini span{display:none}
+.fbfab:active{transform:scale(.96)}
+.fbreply{display:flex;align-items:center;gap:8px;margin:10px 0 2px;font-size:14px;color:var(--tx2)}
+.fbreply input{width:18px;height:18px;margin:0;flex:none}
+.fbinfo{margin:8px 0 12px}
+#fb_type{margin:10px 0}

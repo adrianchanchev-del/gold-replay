@@ -191,6 +191,16 @@
     return '<div class="card"><b>Switch account</b><p class="muted sm">Jump between your accounts without signing in again.</p><div class="swlist">' + others.map(row).join('') + '</div>' +
       (accts().length < MAXA ? '<button class="btn ghost" id="sw_add">+ Add another account</button>' : '<p class="muted sm">Up to ' + MAXA + ' accounts per device.</p>') + '</div>';
   }
+  // In-app feedback goes to the Premium worker, which turns it into a ClickUp task. Signed-in users send their
+  // login token so the worker can note who wrote it (and their email, only if they allow a reply).
+  async function sendFeedback(d) {
+    const headers = { 'Content-Type': 'application/json' };
+    try { if (user) headers.Authorization = 'Bearer ' + (await user.getIdToken()); } catch (e) {}
+    const r = await fetch(PREMIUM_URL + '/feedback', { method: 'POST', headers, body: JSON.stringify(d) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || 'Could not send right now');
+    return true;
+  }
   function bindSwitch(root) {
     const q = (sel) => (root || document).querySelectorAll(sel);
     q('[data-sw]').forEach((b) => (b.onclick = () => switchTo(b.dataset.sw)));
@@ -268,6 +278,7 @@
     attach(h) { H = h; boot(); },
     changed,
     isPremium,
+    sendFeedback,
     pro: () => !onSale() || isPremium(),
     onSale,
     cardHtml(welcome) {
