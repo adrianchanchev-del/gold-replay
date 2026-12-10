@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.45.0', BUILD = 'gr-v95';
+  const APP_VERSION = '0.45.1', BUILD = 'gr-v96';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -22,6 +22,7 @@
   let S = null;           // live session (alias of P.session)
   let chart, series, lines = [], timer = null, speedI = 0, tab = 'replay';
   let W = null, wStep = 0; // wizard
+  const STEPS = ['Basics', 'Entry steps', 'Confluences', 'Rules', 'Review']; // plan editor pages (numbered dots at the top)
 
   function loadP() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
   function saveP() { try { if (frozen) return; trackDraws(); if (P && !noStamp) P._m = Date.now(); localStorage.setItem(KEY, JSON.stringify(P)); if (window.Sync) window.Sync.changed(false); } catch (e) {} }
