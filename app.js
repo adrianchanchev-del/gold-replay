@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.48.0', BUILD = 'gr-v99';
+  const APP_VERSION = '0.49.0', BUILD = 'gr-v100';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -410,7 +410,7 @@
   }
 
   // ---------- session start ----------
-  let DV = 'practice-1'; // data version: a saved session only resumes on the same data set
+  let DV = 'practice-2'; // data version: a saved session only resumes on the same data set
   let DS = null;     // data set in use: the user's own import, or the practice market (DS.practice)
   // Standard lot size for an imported market, guessed from its name and price decimals (commission is per lot).
   function lotFor(name, dec) {
