@@ -848,3 +848,16 @@ body.fschart #tradebar{padding-top:2px}
 .dsbtns{display:flex;gap:10px;margin-top:10px}
 .dsbtns .btn{flex:1}
 .dsrow{margin:0}
+/* v0.48 any-color picker */
+.dplus{background:var(--field)!important;color:var(--tx2);font-size:20px;line-height:1;display:grid;place-items:center;box-shadow:inset 0 0 0 1px var(--line)!important}
+.dplus.on{box-shadow:0 0 0 2px var(--raise),0 0 0 4px var(--tx)!important}
+.depop .cpbox:not(:empty){padding:6px 4px 2px}
+.cpk{display:flex;flex-direction:column;gap:12px;width:100%}
+.cpsv{position:relative;height:150px;border-radius:10px;touch-action:none;cursor:crosshair;background-image:linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,rgba(255,255,255,0))!important;background-blend-mode:normal}
+.cphue{position:relative;height:18px;border-radius:9px;touch-action:none;cursor:pointer;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.cpdot,.cpknob{position:absolute;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.6);transform:translate(-50%,-50%);pointer-events:none}
+.cpknob{top:50%}
+.cprow{display:flex;align-items:center;gap:10px}
+.cpcur{width:34px;height:34px;border-radius:10px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
+.cphex{flex:1;font-family:ui-monospace,Menlo,monospace;text-transform:lowercase;padding:8px 12px}
+.dset .cpbox:not(:empty){background:var(--raise);border-radius:14px;padding:12px}

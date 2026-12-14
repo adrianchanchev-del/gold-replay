@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.47.0', BUILD = 'gr-v98';
+  const APP_VERSION = '0.48.0', BUILD = 'gr-v99';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1689,6 +1689,28 @@
   // ---- editing a selected drawing: a small floating toolbar near it (TradingView style) ----
   const DPAL = ['#ffffff', '#b2b5be', '#787b86', '#4a4e59', '#ef5350', '#ff9800', '#e6c14b', '#8bc34a', '#26a69a', '#00bcd4', '#4f8cff', '#2962ff', '#7e57c2', '#c792ea', '#e91e63', '#a1887f'];
   const DWID = [1, 1.5, 2, 3, 4];
+  // Any color: swatches + your recent custom colors + a "+" that opens a spectrum picker (hue bar + shade square + hex).
+  const dRecent = () => ((P.set && P.set.dcols) || []).filter((c) => !DPAL.includes(c)).slice(0, 8);
+  function addRecent(c) { if (DPAL.includes(c)) return; P.set.dcols = [c].concat(dRecent().filter((x) => x !== c)).slice(0, 8); }
+  const palHtml = (cur, at) => { cur = (cur || DCOL).toLowerCase(); const sw = (c) => '<button data-' + at + '="' + c + '" style="--c:' + c + '"' + (cur === c ? ' class="on"' : '') + ' aria-label="Color ' + c + '"></button>';
+    const rc = dRecent(); return '<div class="dpal">' + DPAL.map(sw).join('') + rc.map(sw).join('') + '<button class="dplus' + (!DPAL.includes(cur) && !rc.includes(cur) ? ' on' : '') + '" data-' + at + '="+" title="Any color" aria-label="Any color">+</button></div>'; };
+  const hex2hsv = (h) => { const n = parseInt(h.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    let hu = 0; if (d) hu = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(hu * 60 + 360) % 360, mx ? d / mx : 0, mx]; };
+  const hsv2hex = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return Math.round((v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255); }; return '#' + [f(5), f(3), f(1)].map((x) => x.toString(16).padStart(2, '0')).join(''); };
+  // Builds the picker inside box; onPick(hex) runs live while dragging.
+  function colorPicker(box, start, onPick) {
+    let [h, sa, v] = hex2hsv(/^#[0-9a-f]{6}$/i.test(start || '') ? start : DCOL);
+    box.innerHTML = '<div class="cpk"><div class="cpsv"><i class="cpdot"></i></div><div class="cphue"><i class="cpknob"></i></div><div class="cprow"><span class="cpcur"></span><input class="cphex" maxlength="7" spellcheck="false" autocomplete="off"></div></div>';
+    const sv = box.querySelector('.cpsv'), dot = box.querySelector('.cpdot'), hue = box.querySelector('.cphue'), kn = box.querySelector('.cpknob'), cur = box.querySelector('.cpcur'), hx = box.querySelector('.cphex');
+    const show = (fromHex) => { const c = hsv2hex(h, sa, v); sv.style.background = 'hsl(' + h + ',100%,50%)'; dot.style.left = sa * 100 + '%'; dot.style.top = (1 - v) * 100 + '%'; dot.style.background = c;
+      kn.style.left = h / 360 * 100 + '%'; kn.style.background = 'hsl(' + h + ',100%,50%)'; cur.style.background = c; if (!fromHex) hx.value = c; return c; };
+    const drag = (el, fn) => { const mv = (e) => { const r = el.getBoundingClientRect(); fn(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))); onPick(show()); };
+      el.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch (x) {} mv(e); el.onpointermove = mv; };
+      el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; }; };
+    drag(sv, (x, y) => { sa = x; v = 1 - y; }); drag(hue, (x) => { h = Math.min(359.9, x * 360); });
+    hx.oninput = () => { let t = hx.value.trim(); if (t[0] !== '#') t = '#' + t; if (/^#[0-9a-f]{6}$/i.test(t)) { [h, sa, v] = hex2hsv(t.toLowerCase()); show(true); onPick(t.toLowerCase()); } };
+    show();
+  }
   const DSTY = ['Solid', 'Dashed', 'Dotted'];
   const dashFor = (ls, w) => ls === 1 ? [5 + w * 1.5, 3 + w] : ls === 2 ? [0.1, 2.5 + w * 1.6] : [];
   const lineSvg = (w, ls) => { const da = dashFor(ls || 0, w); return '<svg class="lnp" viewBox="0 0 40 12" aria-hidden="true"><path d="M3 6H37" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="' + (ls === 2 ? 'round' : 'butt') + '"' + (da.length ? ' stroke-dasharray="' + da.join(' ') + '"' : '') + '/></svg>'; };
@@ -1733,20 +1755,25 @@
     left = Math.max(6, Math.min(wrap.clientWidth - ew - 6, left));
     el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.right = el.style.bottom = 'auto'; el.style.transform = 'none';
   }
-  function closeDePop() { const p = $('#depop'); if (p) p.remove(); if (dePop) { dePop = ''; const a = document.querySelector('#dedit .act'); if (a) a.classList.remove('act'); } }
+  function closeDePop() { const p = $('#depop'); if (p) { if (p.dataset.custom) { addRecent(p.dataset.custom); saveP(); } p.remove(); } if (dePop) { dePop = ''; const a = document.querySelector('#dedit .act'); if (a) a.classList.remove('act'); } }
   function openDePop(k, d) {
     if (dePop === k) { closeDePop(); return; }
     closeDePop(); const wrap = $('#chartwrap'), bar = $('#dedit'), bt = bar && bar.querySelector('[data-de="' + k + '"]'); if (!bt) return;
     dePop = k; bt.classList.add('act');
     const p = document.createElement('div'); p.id = 'depop'; p.className = 'depop';
-    if (k === 'col') p.innerHTML = '<div class="dpal">' + DPAL.map((c) => '<button data-pc="' + c + '" style="--c:' + c + '"' + ((d.color || DCOL).toLowerCase() === c ? ' class="on"' : '') + ' aria-label="Color ' + c + '"></button>').join('') + '</div>';
+    if (k === 'col') p.innerHTML = palHtml(d.color, 'pc') + '<div class="cpbox"></div>';
     else if (k === 'w') p.innerHTML = DWID.map((x) => '<button class="dpr' + (sameW(d.w, x) ? ' on' : '') + '" data-pw="' + x + '">' + lineSvg(x, 0) + '<span>' + x + 'px</span></button>').join('');
     else p.innerHTML = DSTY.map((n, i) => '<button class="dpr' + ((d.ls || 0) === i ? ' on' : '') + '" data-ps="' + i + '">' + lineSvg(2, i) + '<span>' + n + '</span></button>').join('');
     wrap.appendChild(p);
     const br = bar.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), bb = bt.getBoundingClientRect();
     let top = br.bottom - wr.top + 6; if (top + p.offsetHeight > wrap.clientHeight - 6) top = Math.max(6, br.top - wr.top - p.offsetHeight - 6);
     p.style.top = top + 'px'; p.style.left = Math.max(6, Math.min(wrap.clientWidth - p.offsetWidth - 6, bb.left - wr.left - 6)) + 'px';
-    p.querySelectorAll('[data-pc]').forEach((x) => (x.onclick = () => { d.color = x.dataset.pc; closeDePop(); commitEdit(); }));
+    const place = () => { let t = top; if (t + p.offsetHeight > wrap.clientHeight - 6) t = Math.max(6, br.top - wr.top - p.offsetHeight - 6); p.style.top = t + 'px'; };
+    p.querySelectorAll('[data-pc]').forEach((x) => (x.onclick = () => {
+      if (x.dataset.pc !== '+') { d.color = x.dataset.pc; closeDePop(); commitEdit(); return; }
+      const bx = p.querySelector('.cpbox'); if (bx.innerHTML) { bx.innerHTML = ''; place(); return; }
+      x.classList.add('on'); colorPicker(bx, d.color, (c) => { d.color = c; p.dataset.custom = c; setDirty(); p.querySelectorAll('.dpal .on').forEach((o) => o.classList.toggle('on', o.classList.contains('dplus'))); const cb = document.querySelector('#dedit .dcb i'); if (cb) cb.style.background = c; }); place();
+    }));
     p.querySelectorAll('[data-pw]').forEach((x) => (x.onclick = () => { d.w = +x.dataset.pw; closeDePop(); commitEdit(); }));
     p.querySelectorAll('[data-ps]').forEach((x) => (x.onclick = () => { d.ls = +x.dataset.ps; closeDePop(); commitEdit(); }));
   }
@@ -1761,7 +1788,8 @@
   function openDrawSet(d) {
     const tl = TOOL[d.type], pos = isPos(d), many = d.pts.length > 6 || /^(brush|highlighter)$/.test(d.type);
     const nm = (i) => pos ? ['Entry', 'Target', 'Stop'][i] : d.pts.length === 1 ? 'Price' : d.pts.length === 2 ? ['Start', 'End'][i] : 'Point ' + (i + 1);
-    const look = () => '<div class="dsl">Color</div><div class="dpal">' + DPAL.map((c) => '<button data-sc="' + c + '" style="--c:' + c + '"' + ((d.color || DCOL).toLowerCase() === c ? ' class="on"' : '') + ' aria-label="Color ' + c + '"></button>').join('') + '</div>' +
+    let custom = '', cpOpen = false;
+    const look = () => '<div class="dsl">Color</div>' + palHtml(d.color, 'sc') + '<div class="cpbox"></div>' +
       '<div class="dsl">Line</div><div class="dsseg">' + DWID.map((x) => '<button data-sw="' + x + '"' + (sameW(d.w, x) ? ' class="on"' : '') + ' title="' + x + 'px">' + lineSvg(x, 0) + '</button>').join('') + '</div>' +
       '<div class="dsseg">' + DSTY.map((n, i) => '<button data-ss="' + i + '"' + ((d.ls || 0) === i ? ' class="on"' : '') + '>' + lineSvg(2, i) + '<span>' + n + '</span></button>').join('') + '</div>';
     modal('<div class="dshh"><b>' + esc(tl ? tl.name : 'Drawing') + '</b><button class="ib" id="ds_x" aria-label="Close">' + UI.close + '</button></div>' +
@@ -1770,10 +1798,13 @@
       (many ? '' : '<div class="dsl">' + (d.pts.length > 1 ? 'Prices' : 'Price') + '</div>' + d.pts.map((q, i) => '<label class="dsrow"><span>' + nm(i) + '</span><input type="number" step="any" inputmode="decimal" data-sp="' + i + '" value="' + (+q.p).toFixed(E.DEC) + '"></label>').join('')) +
       '<label class="dtog dslock"><span>Lock in place</span><input type="checkbox" id="ds_l"' + (d.lock ? ' checked' : '') + '><i></i></label>' +
       '<div class="dsbtns"><button class="btn ghost" id="ds_del">Delete</button><button class="btn" id="ds_ok">Done</button></div>', 'dset');
-    const done = () => { closeModal(); saveP(); setDirty(); drawTb(); };
+    const done = () => { if (custom) addRecent(custom); closeModal(); saveP(); setDirty(); drawTb(); };
     const bindLook = () => {
       const lk = $('#ds_look'); if (!lk) return;
-      lk.querySelectorAll('[data-sc]').forEach((x) => (x.onclick = () => { d.color = x.dataset.sc; setDirty(); lk.innerHTML = look(); bindLook(); }));
+      lk.querySelectorAll('[data-sc]').forEach((x) => (x.onclick = () => {
+        if (x.dataset.sc === '+') { cpOpen = !cpOpen; lk.innerHTML = look(); bindLook(); return; }
+        d.color = x.dataset.sc; cpOpen = false; setDirty(); lk.innerHTML = look(); bindLook(); }));
+      if (cpOpen) { lk.querySelector('.dplus').classList.add('on'); colorPicker(lk.querySelector('.cpbox'), d.color, (c) => { d.color = c; custom = c; setDirty(); lk.querySelectorAll('.dpal .on').forEach((o) => o.classList.toggle('on', o.classList.contains('dplus'))); }); }
       lk.querySelectorAll('[data-sw]').forEach((x) => (x.onclick = () => { d.w = +x.dataset.sw; setDirty(); lk.innerHTML = look(); bindLook(); }));
       lk.querySelectorAll('[data-ss]').forEach((x) => (x.onclick = () => { d.ls = +x.dataset.ss; setDirty(); lk.innerHTML = look(); bindLook(); }));
     };
