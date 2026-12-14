@@ -861,3 +861,6 @@ body.fschart #tradebar{padding-top:2px}
 .cpcur{width:34px;height:34px;border-radius:10px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}
 .cphex{flex:1;font-family:ui-monospace,Menlo,monospace;text-transform:lowercase;padding:8px 12px}
 .dset .cpbox:not(:empty){background:var(--raise);border-radius:14px;padding:12px}
+/* v0.49.1: on iPhone the scrolling #view is its own layer, so the open side menu was trapped under the Buy/Sell dock.
+   While the menu (or drawing tools panel) is open, lift the whole view above the dock so End session is reachable. */
+#view:has(.rp.dopen),#view:has(.rp.dtopen),#view:has(.rp.dhover){position:relative;z-index:12;isolation:isolate}
