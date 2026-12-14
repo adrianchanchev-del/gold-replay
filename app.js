@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.46.0', BUILD = 'gr-v97';
+  const APP_VERSION = '0.47.0', BUILD = 'gr-v98';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1145,7 +1145,6 @@
 
   // ---------- drawing tools (overlay canvas on top of the chart) ----------
   const DCOL = '#e6c14b';
-  const DSW = ['#e6c14b', '#4f8cff', '#ef5350', '#26a69a', '#c792ea', '#ffffff'];
   const svg = (inner) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + inner + '</svg>';
   const Pa = (d, x) => '<path d="' + d + '"' + (x ? ' ' + x : '') + '/>';
   const Dt = (x, y) => '<circle cx="' + x + '" cy="' + y + '" r="1.8" fill="currentColor" stroke="none"/>';
@@ -1269,6 +1268,11 @@
     back: svg(Pa('M15 5L8 12L15 19')),
     menu: svg(Pa('M4 7H20M4 12H20M4 17H20')),
     collapse: svg(Pa('M9 4V9H4') + Pa('M15 4V9H20') + Pa('M9 20V15H4') + Pa('M15 20V15H20')),
+    lock: svg(Pa('M6 11H18V20H6Z') + Pa('M8.5 11V8a3.5 3.5 0 0 1 7 0V11')),
+    unlock: svg(Pa('M6 11H18V20H6Z') + Pa('M8.5 11V8a3.5 3.5 0 0 1 6.6-1.6')),
+    clone: svg(Pa('M9 9H19V19H9Z') + Pa('M15 5H5V15')),
+    sliders: svg(Pa('M4 7H13M17 7H20M4 17H7M11 17H20') + Pa('M13 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0') + Pa('M7 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0')),
+    text: svg(Pa('M5 7V5H19V7M12 5V19M9 19H15')),
   };
   const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618];
   const FCOL = ['#787b86', '#f23645', '#ff9800', '#4caf50', '#089981', '#00bcd4', '#787b86', '#2962ff', '#9c27b0'];
@@ -1345,7 +1349,7 @@
     e.fillPoly = (Q, a) => { e.path(Q, true); c.globalAlpha = a || 0.12; c.fill(); c.globalAlpha = 1; };
     e.poly = (Q, close) => { e.path(Q, close); c.stroke(); };
     e.tag = (txt, x, y, bg, fg, al) => tag(c, txt, x, y, bg || col, fg, al);
-    e.dash = (a) => c.setLineDash(a || []);
+    e.base = []; e.dash = (a) => c.setLineDash(a || e.base);
     e.mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     return e;
   }
@@ -1656,7 +1660,6 @@
     const ov = $('#ov'); if (!ov) return;
     ov.classList.toggle('act', dTool !== 'cur' || dGrab);
     document.querySelectorAll('[data-dt]').forEach((b) => b.classList.toggle('on', b.dataset.dt === dTool));
-    const dl = $('#dt_del'); if (dl) dl.classList.toggle('dis', dSel == null);
   }
   function pickTool(id) {
     dTool = id; dDraft = null; if (id !== 'cur') { dSel = null; dGrab = false; }
@@ -1668,24 +1671,119 @@
   function drawTb() {
     const el = $('#dtb'); if (!el) return;
     const mg = (P.set && P.set.magnet) || 0, d = dSel != null && S.draws ? S.draws[dSel] : null;
-    // The drawing bar only shows while a tool is in use or a drawing is selected. Tools live in Menu > Drawing tools.
-    const open = dTool !== 'cur' || dSel != null;
+    // The drawing bar only shows while a tool is in use. A selected drawing gets its own floating toolbar (drawEdit).
+    const open = dTool !== 'cur';
     const cw = $('#chartwrap'); if (cw) cw.classList.toggle('drawing', open);
     if (!open) {
       el.innerHTML = '';
-      setOvMode(); return;
+      setOvMode(); drawEdit(); return;
     }
     el.innerHTML = '<button id="dt_x" class="ib" title="Done (Esc)">' + UI.close + '</button>' + (dTool !== 'cur' && TOOL[dTool] ? '<button id="dt_cur" class="ib on" title="' + TOOL[dTool].name + ' (tap to stop)">' + TOOL[dTool].icon + '</button>' : '') +
       '<button id="dt_mag" class="ib' + (mg ? ' on' : '') + '" title="' + magLabel() + '">' + UI.magnet + (mg ? '<span class="mgb">' + (mg === 1 ? 'W' : 'S') + '</span>' : '') + '</button>' +
-      '<button id="dt_del" class="ib dis" title="Delete selected drawing">' + UI.trash + '</button>' +
-      (d ? '<span class="dsw">' + DSW.map((cl) => '<i data-dc="' + cl + '" style="background:' + cl + '"' + (d.color === cl ? ' class="on"' : '') + '></i>').join('') + '<button class="ib wd" id="dt_w" title="Line width">' + (d.w || 1.5) + '</button></span>' : '');
+      '';
     const dc = $('#dt_cur'); if (dc) dc.onclick = () => { pickTool('cur'); };
     $('#dt_x').onclick = () => { dSel = null; dGrab = false; pickTool('cur'); requestAnimationFrame(fitMargins); };
     $('#dt_mag').onclick = cycleMagnet;
-    $('#dt_del').onclick = delSel;
-    document.querySelectorAll('[data-dc]').forEach((b) => (b.onclick = () => { if (d) { d.color = b.dataset.dc; saveP(); setDirty(); drawTb(); } }));
-    const w = $('#dt_w'); if (w) w.onclick = () => { d.w = d.w === 1.5 || !d.w ? 3 : d.w === 3 ? 1 : 1.5; saveP(); setDirty(); drawTb(); };
-    setOvMode();
+    setOvMode(); drawEdit();
+  }
+  // ---- editing a selected drawing: a small floating toolbar near it (TradingView style) ----
+  const DPAL = ['#ffffff', '#b2b5be', '#787b86', '#4a4e59', '#ef5350', '#ff9800', '#e6c14b', '#8bc34a', '#26a69a', '#00bcd4', '#4f8cff', '#2962ff', '#7e57c2', '#c792ea', '#e91e63', '#a1887f'];
+  const DWID = [1, 1.5, 2, 3, 4];
+  const DSTY = ['Solid', 'Dashed', 'Dotted'];
+  const dashFor = (ls, w) => ls === 1 ? [5 + w * 1.5, 3 + w] : ls === 2 ? [0.1, 2.5 + w * 1.6] : [];
+  const lineSvg = (w, ls) => { const da = dashFor(ls || 0, w); return '<svg class="lnp" viewBox="0 0 40 12" aria-hidden="true"><path d="M3 6H37" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="' + (ls === 2 ? 'round' : 'butt') + '"' + (da.length ? ' stroke-dasharray="' + da.join(' ') + '"' : '') + '/></svg>'; };
+  const sameW = (a, b) => Math.abs((a || 1.5) - b) < 0.01;
+  const selDraw = () => (dTool === 'cur' && dSel != null && S && S.draws ? S.draws[dSel] || null : null);
+  let deFor = null, dePop = '';
+  function drawEdit() {
+    const wrap = $('#chartwrap'); let el = $('#dedit'); const d = wrap ? selDraw() : null;
+    if (!d) { if (el) el.remove(); closeDePop(); deFor = null; return; }
+    if (!el) { el = document.createElement('div'); el.id = 'dedit'; el.className = 'dedit'; wrap.appendChild(el); }
+    const pos = isPos(d), col = d.color || DCOL, w = d.w || 1.5, ls = d.ls || 0;
+    const b = (k, t, ic, cls) => '<button class="ib' + (cls ? ' ' + cls : '') + (dePop === k ? ' act' : '') + '" data-de="' + k + '" title="' + t + '" aria-label="' + t + '">' + ic + '</button>';
+    el.innerHTML = '<div class="grip" data-grip="edit" title="Drag to move">' + UI.grip + '</div>' +
+      (pos ? '' : b('col', 'Color', '<span class="dcb">' + UI.pencil + '<i style="background:' + col + '"></i></span>') + b('w', 'Line width', lineSvg(Math.min(w, 4), 0)) + b('ls', 'Line style', lineSvg(2, ls === 0 ? 1 : ls))) +
+      (TEXTY[d.type] ? b('txt', 'Edit text', UI.text) : '') +
+      b('set', 'Settings', UI.sliders) + '<span class="sep"></span>' +
+      b('lock', d.lock ? 'Unlock' : 'Lock', d.lock ? UI.lock : UI.unlock, d.lock ? 'on' : '') + b('clone', 'Clone', UI.clone) + b('del', 'Delete', UI.trash, 'dn');
+    el.querySelectorAll('[data-de]').forEach((x) => (x.onclick = (e) => { e.stopPropagation(); editAct(x.dataset.de, d); }));
+    bindGrip(el.querySelector('.grip'), el, 'edit');
+    if (deFor !== d) { deFor = d; closeDePop(); placeEdit(d); }
+  }
+  function commitEdit() { saveP(); setDirty(); drawEdit(); }
+  function editAct(k, d) {
+    if (k === 'col' || k === 'w' || k === 'ls') { openDePop(k, d); return; }
+    closeDePop();
+    if (k === 'txt') { const t = askText(d.text); if (t) { d.text = t; commitEdit(); } }
+    else if (k === 'set') openDrawSet(d);
+    else if (k === 'lock') { d.lock = !d.lock; if (d.lock) dGrab = false; setOvMode(); commitEdit(); toast(d.lock ? 'Locked in place' : 'Unlocked'); }
+    else if (k === 'clone') cloneSel();
+    else if (k === 'del') delSel();
+  }
+  function placeEdit(d) {
+    const el = $('#dedit'), wrap = $('#chartwrap'); if (!el || !wrap) return;
+    if (P.set.pos && P.set.pos.edit) { placeMovable('edit'); return; }
+    const ps = plotSize(), Q = d.pts.map(proj).filter(Boolean), ew = el.offsetWidth, eh = el.offsetHeight;
+    let left = (ps.pw - ew) / 2, top = 8;
+    if (Q.length) {
+      const xs = Q.map((q) => q.x), ys = Q.map((q) => q.y), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      left = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 - ew / 2;
+      top = y0 - eh - 18; if (top < 8) top = y1 + 18; if (top + eh > ps.ph - 8) top = 8;
+    }
+    left = Math.max(6, Math.min(wrap.clientWidth - ew - 6, left));
+    el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.right = el.style.bottom = 'auto'; el.style.transform = 'none';
+  }
+  function closeDePop() { const p = $('#depop'); if (p) p.remove(); if (dePop) { dePop = ''; const a = document.querySelector('#dedit .act'); if (a) a.classList.remove('act'); } }
+  function openDePop(k, d) {
+    if (dePop === k) { closeDePop(); return; }
+    closeDePop(); const wrap = $('#chartwrap'), bar = $('#dedit'), bt = bar && bar.querySelector('[data-de="' + k + '"]'); if (!bt) return;
+    dePop = k; bt.classList.add('act');
+    const p = document.createElement('div'); p.id = 'depop'; p.className = 'depop';
+    if (k === 'col') p.innerHTML = '<div class="dpal">' + DPAL.map((c) => '<button data-pc="' + c + '" style="--c:' + c + '"' + ((d.color || DCOL).toLowerCase() === c ? ' class="on"' : '') + ' aria-label="Color ' + c + '"></button>').join('') + '</div>';
+    else if (k === 'w') p.innerHTML = DWID.map((x) => '<button class="dpr' + (sameW(d.w, x) ? ' on' : '') + '" data-pw="' + x + '">' + lineSvg(x, 0) + '<span>' + x + 'px</span></button>').join('');
+    else p.innerHTML = DSTY.map((n, i) => '<button class="dpr' + ((d.ls || 0) === i ? ' on' : '') + '" data-ps="' + i + '">' + lineSvg(2, i) + '<span>' + n + '</span></button>').join('');
+    wrap.appendChild(p);
+    const br = bar.getBoundingClientRect(), wr = wrap.getBoundingClientRect(), bb = bt.getBoundingClientRect();
+    let top = br.bottom - wr.top + 6; if (top + p.offsetHeight > wrap.clientHeight - 6) top = Math.max(6, br.top - wr.top - p.offsetHeight - 6);
+    p.style.top = top + 'px'; p.style.left = Math.max(6, Math.min(wrap.clientWidth - p.offsetWidth - 6, bb.left - wr.left - 6)) + 'px';
+    p.querySelectorAll('[data-pc]').forEach((x) => (x.onclick = () => { d.color = x.dataset.pc; closeDePop(); commitEdit(); }));
+    p.querySelectorAll('[data-pw]').forEach((x) => (x.onclick = () => { d.w = +x.dataset.pw; closeDePop(); commitEdit(); }));
+    p.querySelectorAll('[data-ps]').forEach((x) => (x.onclick = () => { d.ls = +x.dataset.ps; closeDePop(); commitEdit(); }));
+  }
+  document.addEventListener('pointerdown', (e) => { if (dePop && !e.target.closest('#depop,#dedit')) closeDePop(); }, true);
+  function cloneSel() {
+    const d = selDraw(); if (!d) return;
+    const c = JSON.parse(JSON.stringify(d)); delete c.lock;
+    c.pts = c.pts.map((q) => ({ t: l2t(t2l(q.t) + 4), p: q.p }));
+    S.draws.push(c); dSel = S.draws.length - 1; saveP(); setDirty(); drawTb(); toast('Copy added');
+  }
+  // Settings: everything about one drawing on a sheet (text, look, exact prices, lock).
+  function openDrawSet(d) {
+    const tl = TOOL[d.type], pos = isPos(d), many = d.pts.length > 6 || /^(brush|highlighter)$/.test(d.type);
+    const nm = (i) => pos ? ['Entry', 'Target', 'Stop'][i] : d.pts.length === 1 ? 'Price' : d.pts.length === 2 ? ['Start', 'End'][i] : 'Point ' + (i + 1);
+    const look = () => '<div class="dsl">Color</div><div class="dpal">' + DPAL.map((c) => '<button data-sc="' + c + '" style="--c:' + c + '"' + ((d.color || DCOL).toLowerCase() === c ? ' class="on"' : '') + ' aria-label="Color ' + c + '"></button>').join('') + '</div>' +
+      '<div class="dsl">Line</div><div class="dsseg">' + DWID.map((x) => '<button data-sw="' + x + '"' + (sameW(d.w, x) ? ' class="on"' : '') + ' title="' + x + 'px">' + lineSvg(x, 0) + '</button>').join('') + '</div>' +
+      '<div class="dsseg">' + DSTY.map((n, i) => '<button data-ss="' + i + '"' + ((d.ls || 0) === i ? ' class="on"' : '') + '>' + lineSvg(2, i) + '<span>' + n + '</span></button>').join('') + '</div>';
+    modal('<div class="dshh"><b>' + esc(tl ? tl.name : 'Drawing') + '</b><button class="ib" id="ds_x" aria-label="Close">' + UI.close + '</button></div>' +
+      (TEXTY[d.type] ? '<div class="dsl">Text</div><input id="ds_t" value="' + esc(d.text || '') + '" maxlength="120">' : '') +
+      (pos ? '' : '<div id="ds_look">' + look() + '</div>') +
+      (many ? '' : '<div class="dsl">' + (d.pts.length > 1 ? 'Prices' : 'Price') + '</div>' + d.pts.map((q, i) => '<label class="dsrow"><span>' + nm(i) + '</span><input type="number" step="any" inputmode="decimal" data-sp="' + i + '" value="' + (+q.p).toFixed(E.DEC) + '"></label>').join('')) +
+      '<label class="dtog dslock"><span>Lock in place</span><input type="checkbox" id="ds_l"' + (d.lock ? ' checked' : '') + '><i></i></label>' +
+      '<div class="dsbtns"><button class="btn ghost" id="ds_del">Delete</button><button class="btn" id="ds_ok">Done</button></div>', 'dset');
+    const done = () => { closeModal(); saveP(); setDirty(); drawTb(); };
+    const bindLook = () => {
+      const lk = $('#ds_look'); if (!lk) return;
+      lk.querySelectorAll('[data-sc]').forEach((x) => (x.onclick = () => { d.color = x.dataset.sc; setDirty(); lk.innerHTML = look(); bindLook(); }));
+      lk.querySelectorAll('[data-sw]').forEach((x) => (x.onclick = () => { d.w = +x.dataset.sw; setDirty(); lk.innerHTML = look(); bindLook(); }));
+      lk.querySelectorAll('[data-ss]').forEach((x) => (x.onclick = () => { d.ls = +x.dataset.ss; setDirty(); lk.innerHTML = look(); bindLook(); }));
+    };
+    bindLook();
+    const t = $('#ds_t'); if (t) t.oninput = () => { d.text = t.value; setDirty(); };
+    document.querySelectorAll('[data-sp]').forEach((x) => (x.oninput = () => { const v = parseFloat(x.value); if (isFinite(v) && v > 0) { d.pts[+x.dataset.sp].p = E.rp(v); setDirty(); } }));
+    $('#ds_l').onchange = (e) => { d.lock = e.target.checked; if (d.lock) dGrab = false; };
+    $('#ds_x').onclick = done; $('#ds_ok').onclick = done;
+    $('#modal').onclick = (e) => { if (e.target.id === 'modal') done(); };
+    $('#ds_del').onclick = () => { closeModal(); delSel(); };
   }
   // Drawing tools: a side panel over the menu, grouped the way TradingView groups them.
   const DGROUPS = [['Trend line tools', ['Lines', 'Channels', 'Pitchforks']], ['Gann and Fibonacci', ['Fibonacci', 'Gann']], ['Patterns', ['Patterns', 'Elliott waves', 'Cycles']],
@@ -1756,7 +1854,7 @@
 
   // ---- movable islands ----
   function placeMovable(key) {
-    const el = key === 'fav' ? $('#favis') : key === 'note' ? $('#qnote') : $('.island'), wrap = $('#chartwrap'); if (!el || !wrap) return;
+    const el = key === 'fav' ? $('#favis') : key === 'note' ? $('#qnote') : key === 'edit' ? $('#dedit') : $('.island'), wrap = $('#chartwrap'); if (!el || !wrap) return;
     const p = P.set && P.set.pos && P.set.pos[key]; if (!p) return;
     const W = wrap.clientWidth, H = wrap.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
     if (!W || !H) return; // layout not settled yet; a pending resize-observer pass will place it
@@ -1772,7 +1870,7 @@
   function watchMovables() {
     const wrap = $('#chartwrap'); if (!wrap) return;
     if (movableRO) { try { movableRO.disconnect(); } catch (e) {} }
-    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note'].forEach(placeMovable); fitMargins(); });
+    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note', 'edit'].forEach(placeMovable); fitMargins(); });
     movableRO.observe(wrap);
   }
   function resetMovables() { if (P.set) delete P.set.pos; saveP(); ['.island', '#favis', '#qnote'].forEach((s) => { const el = $(s); if (el) el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; }); }
@@ -1796,13 +1894,16 @@
     const r = RD[d.type]; if (!r) return;
     const Q = d.pts.map(proj); if (!Q.length || Q.some((q) => !q)) return;
     const col = d.color || DCOL, e = mkEnv(ctx, pw, ph, d);
-    ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = hit ? 12 : (d.w || 1.5) + (sel ? 0.5 : 0); ctx.setLineDash([]); ctx.lineJoin = 'round'; ctx.globalAlpha = 1;
+    e.base = hit ? [] : dashFor(d.ls || 0, d.w || 1.5);
+    ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = hit ? 12 : (d.w || 1.5); ctx.setLineDash(e.base); ctx.lineJoin = 'round'; ctx.lineCap = d.ls === 2 && !hit ? 'round' : 'butt'; ctx.globalAlpha = 1;
     try { r(ctx, Q, d, e); } catch (x) { /* a bad drawing must never break the chart */ }
     ctx.restore();
     if (!hit && e.post.length) { ctx.save(); e.post.forEach((f) => { try { f(); } catch (x) {} }); ctx.restore(); }
     if (sel && !hit && d.type !== 'brush' && d.type !== 'highlighter') {
-      ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = col; ctx.lineWidth = 2;
-      Q.slice(0, 14).forEach((q) => { ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 6.3); ctx.fill(); ctx.stroke(); }); ctx.restore();
+      // handles: hollow rings like TradingView, a bit bigger for fingers; grey when the drawing is locked
+      const hr = touchy ? 6.5 : 5;
+      ctx.save(); ctx.fillStyle = '#141619'; ctx.strokeStyle = d.lock ? '#787b86' : col; ctx.lineWidth = 2;
+      Q.slice(0, 14).forEach((q) => { ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, 6.3); ctx.fill(); ctx.stroke(); }); ctx.restore();
     }
   }
   function draftPts() {
@@ -1918,9 +2019,9 @@
   let hcv = null;
   function hitTest(x, y) {
     const ds = S.draws || []; if (!ds.length) return null;
-    if (dSel != null && ds[dSel] && !/^(brush|highlighter)$/.test(ds[dSel].type)) {
-      const Q = ds[dSel].pts.map(proj);
-      for (let k = 0; k < Q.length; k++) if (Q[k] && Math.hypot(x - Q[k].x, y - Q[k].y) < 14) return { i: dSel, h: k };
+    if (dSel != null && ds[dSel] && !ds[dSel].lock && !/^(brush|highlighter)$/.test(ds[dSel].type)) {
+      const Q = ds[dSel].pts.map(proj), R = touchy ? 22 : 14;
+      for (let k = 0; k < Q.length; k++) if (Q[k] && Math.hypot(x - Q[k].x, y - Q[k].y) < R) return { i: dSel, h: k };
     }
     const ps = plotSize(); hcv = hcv || document.createElement('canvas');
     if (hcv.width !== Math.round(ps.w) || hcv.height !== Math.round(ps.h)) { hcv.width = Math.round(ps.w); hcv.height = Math.round(ps.h); }
@@ -1982,6 +2083,7 @@
       const h = hitTest(x, y);
       if (!h) { dSel = null; dGrab = false; setDirty(); drawTb(); setOvMode(); return; }
       dSel = h.i; const d = S.draws[h.i], u = unproj(x, y);
+      if (d.lock) { dGrab = false; setOvMode(); setDirty(); drawTb(); return; }
       dDrag = { i: h.i, h: h.h, l0: u ? u.l : 0, p0: u ? u.p : 0, orig: d.pts.map((q) => ({ t: q.t, p: q.p })), moved: false };
       try { ov.setPointerCapture(e.pointerId); } catch (x2) {} setDirty(); drawTb();
     });
@@ -2019,12 +2121,12 @@
     ov.addEventListener('dblclick', () => { if (dDraft && dDraft.n === 0) finishDraft(); });
     // cursor mode with a mouse: click a drawing to pick it up
     wrap.addEventListener('pointerdown', (e) => {
-      if (e.button === 2 || e.target.closest('#dtb,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm')) return;
+      if (e.button === 2 || e.target.closest('#dtb,#dedit,#depop,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm')) return;
       if (dTool !== 'cur' || dGrab || e.target === ov) return;
       const { x, y } = localXY(e), h = (S.draws || []).length ? hitTest(x, y) : null;
       if (!h) { if (dSel != null) { dSel = null; setDirty(); drawTb(); } return; }
-      dSel = h.i; dGrab = e.pointerType !== 'mouse'; setOvMode(); setDirty(); drawTb();
-      if (e.pointerType === 'mouse') {
+      dSel = h.i; dGrab = e.pointerType !== 'mouse' && !S.draws[h.i].lock; setOvMode(); setDirty(); drawTb();
+      if (e.pointerType === 'mouse' && !S.draws[h.i].lock) {
         e.preventDefault(); e.stopImmediatePropagation();
         const u = unproj(x, y), d = S.draws[h.i];
         dDrag = { i: h.i, h: h.h, l0: u ? u.l : 0, p0: u ? u.p : 0, orig: d.pts.map((q) => ({ t: q.t, p: q.p })), moved: false };
@@ -2033,7 +2135,7 @@
     }, true);
     // dragging the plot or the price axis vertically unlocks the price scale (stays until you reset it)
     wrap.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('#dtb,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm') || e.target === ov) return;
+      if (e.button !== 0 || e.target.closest('#dtb,#dedit,#depop,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm') || e.target === ov) return;
       viewTouched = true;
       const rr = wrap.getBoundingClientRect(); let pw2 = 56; try { pw2 = chart.priceScale('right').width(); } catch (x2) {}
       const onAxis = e.clientX - rr.left >= rr.width - pw2 && e.clientY - rr.top < rr.height - 26;
