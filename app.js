@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.49.2', BUILD = 'gr-v101b';
+  const APP_VERSION = '0.50.0', BUILD = 'gr-v102';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -97,6 +97,9 @@
   document.addEventListener('focusin', () => setTimeout(kbLift, 50));
   document.addEventListener('focusout', () => setTimeout(kbLift, 120));
   function closeModal() { const m = $('#modal'); m.classList.remove('on'); m.innerHTML = ''; }
+  // Menus and info sheets: a tap on the dimmed area around the sheet closes it.
+  // keep() can stop it (e.g. while there is unsaved text in a box).
+  function tapOut(keep) { $('#modal').onclick = (e) => { if (e.target.id === 'modal' && !(keep && keep())) closeModal(); }; }
   function toast(t) {
     const el = $('#toast'); el.textContent = t; el.classList.add('on');
     clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('on'), 2200);
@@ -691,7 +694,7 @@
   function needPro(what) {
     modal('<h3>' + esc(what) + '</h3><p class="muted sm">This is part of Retest Premium.</p>' + perksHtml() +
       '<button class="btn big" id="np_go">See Premium</button><button class="btn ghost big" id="np_x">Not now</button>');
-    $('#np_x').onclick = closeModal;
+    $('#np_x').onclick = closeModal; tapOut();
     $('#np_go').onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
   }
   // Every change to the gold balance goes through here so it shows up in the gold history.
@@ -703,15 +706,35 @@
     if (P.coinLog.length > 400) P.coinLog.splice(0, P.coinLog.length - 400);
   }
   const coinIco = '<svg class="coinico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="#dcb45c"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#a8832f" stroke-width="1.4"/></svg>';
-  const coinPill = (id) => '<button class="coinpill" id="' + id + '" aria-label="Gold history">' + coinIco + '<span>' + Math.floor(coins()).toLocaleString('en-US') + '</span></button>';
+  // Gold amount, plus "/goal" when the user has set a gold goal.
+  const goldTxt = () => Math.floor(coins()).toLocaleString('en-US') + (P.goldGoal ? '<span class="ggoal">/' + P.goldGoal.toLocaleString('en-US') + '</span>' : '');
+  const coinPill = (id) => '<button class="coinpill" id="' + id + '" aria-label="Gold history">' + coinIco + '<span>' + goldTxt() + '</span></button>';
+  function refreshGold() {
+    const sc = $('#s_coin span'); if (sc) sc.innerHTML = goldTxt();
+    const hc = $('#h_coin'); if (hc) hc.innerHTML = coinIco + goldTxt();
+  }
+  const goalIco = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></svg>';
+  function goldGoal() {
+    const g = P.goldGoal || '';
+    modal('<h3>Gold goal</h3><p class="muted sm">How much gold are you aiming for?</p><input id="gg_v" type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 500" value="' + g + '">' +
+      '<button class="btn big" id="gg_ok">Save goal</button>' + (g ? '<button class="btn ghost big" id="gg_rm">Remove goal</button>' : '') + '<button class="btn ghost big" id="gg_x">Cancel</button>');
+    setTimeout(() => { const i = $('#gg_v'); if (i) i.focus(); }, 50);
+    const done = () => { saveP(); refreshGold(); coinHistory(); };
+    $('#gg_ok').onclick = () => { const v = Math.floor(+$('#gg_v').value); if (!(v > 0)) { toast('Type a number above 0'); return; } P.goldGoal = v; done(); };
+    const rm = $('#gg_rm'); if (rm) rm.onclick = () => { delete P.goldGoal; done(); };
+    $('#gg_x').onclick = coinHistory;
+    tapOut();
+  }
   function coinHistory() {
     const L = (P.coinLog || []).slice().reverse();
     const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-    modal('<div class="ch-head">' + coinIco + '<b>' + Math.floor(coins()).toLocaleString('en-US') + '</b><span class="muted">gold</span></div>' +
+    const gl = P.goldGoal, pct = gl ? Math.min(100, coins() / gl * 100) : 0;
+    modal('<div class="ch-head">' + coinIco + '<b>' + goldTxt() + '</b><span class="muted">gold</span><button class="ggbtn" id="ch_goal" aria-label="Set gold goal" title="Gold goal">' + goalIco + '</button></div>' +
+      (gl ? '<div class="ggbar"><i style="width:' + pct + '%"></i></div><p class="muted sm ggtx">' + (coins() >= gl ? 'Goal reached. Set a new one with the target button.' : Math.ceil(gl - coins()).toLocaleString('en-US') + ' gold to go') + '</p>' : '') +
       (L.length ? '<div class="chlist">' + L.map((x) => '<div class="chrow"><span><b>' + esc(x.why) + '</b><i>' + day(x.t) + '</i></span><em class="' + (x.d > 0 ? 'up' : 'dn') + '">' + (x.d > 0 ? '+' : '') + (Math.round(x.d * 100) / 100).toLocaleString('en-US') + '</em></div>').join('') + '</div>'
         : '<p class="muted">No gold yet. You earn it for trades that follow your plan.</p>') +
       '<button class="btn ghost big" id="ch_x">Close</button>');
-    $('#ch_x').onclick = closeModal;
+    $('#ch_x').onclick = closeModal; $('#ch_goal').onclick = goldGoal; tapOut();
   }
   const acctCost = (a) => (a.demo ? 0 : a.type === 'funded' ? Math.ceil(a.cfg.size / COIN.fund) : Math.ceil(a.size0 / COIN.live));
   // no-checklist mode: 1 coin per winning trade x (1 + 0.01 per 1% WR + 0.01 per 0.02 avg R of wins), session stats
@@ -893,7 +916,7 @@
     modal('<h3>Accounts</h3><div class="aclist">' + L.map((x) => '<button class="acrow' + (cur && cur.id === x.id ? ' on' : '') + '" data-ac="' + x.id + '"><span><b>' + esc(x.name) + '</b><i>' + (x.demo ? 'Practice' : x.type === 'live' ? 'Live' : 'Funded prep') + (x.type === 'funded' ? ' &middot; ' + ACT_STAGE(x) : '') + (x.status !== 'active' ? ' &middot; ' + x.status : '') + '</i></span><em>' + fmt(x.bal) + '</em></button>').join('') + '</div>' +
       '<button class="btn ghost big" id="ac_new">+ New account</button>');
     document.querySelectorAll('.acrow').forEach((el) => (el.onclick = () => { P.curAcct = el.dataset.ac; saveP(); closeModal(); renderStart(); }));
-    $('#ac_new').onclick = () => { AD = fundDraft('two'); acctForm(); };
+    $('#ac_new').onclick = () => { AD = fundDraft('two'); acctForm(); }; tapOut();
   }
   function bindAcctBox(a0) {
     const box = $('#ac_box'); if (!box) return;
@@ -2245,7 +2268,7 @@
     $('#qn_c').onclick = closeModal;
     $('#qn_s').onclick = () => {
       const t = $('#qn_t').value.trim(); if (!t) { closeModal(); return; }
-      S.notes = S.notes || []; S.notes.push({ t: E.t(S.cur), px: E.close(S.cur), text: t }); saveP(); closeModal(); refreshMarkers(); toast('Note saved');
+      S.notes = S.notes || []; S.notes.push({ t: E.t(S.cur), px: E.close(S.cur), text: t, at: Date.now() }); saveP(); closeModal(); refreshMarkers(); toast('Note saved');
     };
   }
 
@@ -2410,7 +2433,7 @@
   }
   function recordHist(t, sc) {
     S.hist = S.hist || [];
-    const rec = { id: t.id, t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc ? sc.total : null, max: sc ? sc.max : null, onplan: sc ? !sc.mistake : null };
+    const rec = { id: t.id, at: Date.now(), t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc ? sc.total : null, max: sc ? sc.max : null, onplan: sc ? !sc.mistake : null };
     S.hist.push(rec);
     P.tlog = P.tlog || []; if (!P.tlog.some((x) => x.id === rec.id)) { P.tlog.push(Object.assign({}, rec, { acct: S.acct || null, mode: S.jmode || 'trade', sid: S.vid })); if (P.tlog.length > 5000) P.tlog.shift(); }
     const ac = AC(); if (ac) { ac.tr = ac.tr || []; if (!ac.tr.some((x) => x.id === rec.id)) ac.tr.push({ id: rec.id, t1: rec.t1, pnl: rec.pnl, r: rec.r }); }
@@ -2646,7 +2669,7 @@
     put('h_cnt', String(ss.length), null); put('h_dcnt', S.dayTrades + '/' + P.plan.risk.maxTrades, null);
     put('h_wr', wrOf(ss)); put('h_dwr', wrOf(hh.d));
     put('h_rr', rt(rs), rs); put('h_drr', rt(rd), rd);
-    acctChip(); { const hc = $('#h_coin'); if (hc) { hc.innerHTML = coinIco + Math.floor(coins()).toLocaleString('en-US'); hc.onclick = coinHistory; } }
+    acctChip(); { const hc = $('#h_coin'); if (hc) { hc.innerHTML = coinIco + goldTxt(); hc.onclick = coinHistory; } }
     if (S.open) updateOpenPanel();
     drawNewsList();
   }
@@ -2853,6 +2876,11 @@
     $('#rv_note').oninput = check;
     go.onclick = () => submitReview(t, said, $('#rv_note').value.trim());
   }
+  // What the user ticked on the checklist, with the wording of the plan at that moment (plans change later).
+  function checkRows(t) {
+    const p = P.plan, c = t.check; if (!p || !c) return [];
+    return p.steps.map((x, i) => ({ g: 'Step', l: x, ok: !!c.steps[i] })).concat(p.conf.map((x, i) => ({ g: 'Confluence', l: confLabel(x).name, ok: !!c.conf[i] })), p.avoid.map((x, i) => ({ g: 'Not true', l: x, ok: !!c.avoid[i] })));
+  }
   E.confName = (c) => { try { return confLabel(c).name; } catch (x) { return c.id; } };
   function submitReview(t, said, note) {
     S.pending = null;
@@ -2866,7 +2894,8 @@
     if (coinGain) coinTx(coinGain, 'Trade on plan' + (P.streak > 1 ? ' (streak ' + P.streak + ')' : ''));
     if (sc.honesty >= 1) P.honest++;
     P.journal.push({ t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc.total, max: sc.max, bonus: sc.bonus, honesty: sc.honesty, verdict: sc.verdict, said, level: sc.mistake ? 1 : 2,
-      flags: { incomplete: sc.adherence.comp < 1, risk: !sc.adherence.riskOk, rr: sc.adherence.rrOk === false, limits: !sc.adherence.limitsOk, widened: !sc.adherence.stopOk, manual: t.reason === 'MANUAL' }, note, why: t.note, comp: sc.adherence.comp });
+      flags: { incomplete: sc.adherence.comp < 1, risk: !sc.adherence.riskOk, rr: sc.adherence.rrOk === false, limits: !sc.adherence.limitsOk, widened: !sc.adherence.stopOk, manual: t.reason === 'MANUAL' }, note, why: t.note, comp: sc.adherence.comp,
+      at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t) });
     if (P.journal.length > 600) P.journal.shift();
     { const tl = (P.tlog || []).find((x) => x.id === t.id); if (tl) { const jj = P.journal[P.journal.length - 1]; Object.assign(tl, { score: jj.score, max: jj.max, level: jj.level, flags: jj.flags, verdict: jj.verdict, honesty: jj.honesty, mode: 'trade' }); } }
     P.sessionsDone = P.sessionsDone || 0; saveP();
@@ -2896,7 +2925,7 @@
       S.endCoins = S.jmode === 'end' ? endModeCoins() : null;
       const fin = (notes) => statsModal(st, prev, () => {
         if (S.endCoins && S.endCoins.total > 0) coinTx(S.endCoins.total, 'Session wins (' + S.endCoins.n + ')');
-        P.sessLog = P.sessLog || []; P.sessLog.push({ st, notes, t0: S.startT, t1: E.t(S.cur), vid: S.vid, acct: S.acct || null, mode: S.jmode || 'trade' }); if (P.sessLog.length > 100) P.sessLog.shift();
+        P.sessLog = P.sessLog || []; P.sessLog.push({ st, notes, at: Date.now(), t0: S.startT, t1: E.t(S.cur), vid: S.vid, acct: S.acct || null, mode: S.jmode || 'trade' }); if (P.sessLog.length > 100) P.sessLog.shift();
         P.sessionsDone++; P.session = null; S = null; saveP(); closeModal(); showTab('replay');
       });
       if (S.jmode === 'end') reflectModal(fin); else fin(null);
@@ -2904,7 +2933,7 @@
   }
 
   // ---------- stats ----------
-  const STT = [['data', 'Stats'], ['journal', 'Journal'], ['sessions', 'Sessions'], ['reviews', 'Reviews'], ['quick', 'Quick notes']];
+  const STT = [['data', 'Stats'], ['journal', 'Journal'], ['sessions', 'Sessions'], ['quick', 'Quick notes']];
   let dataMore = false;
   function ensureTlog() {
     P.tlog = P.tlog || [];
@@ -2937,58 +2966,127 @@
   }
   function renderStats() {
     if (S && S.notes) { P.qnotes = P.qnotes || []; S.notes.forEach((n) => { if (!n.g) { n.g = 1; n.at = n.at || Date.now(); n.vid = S.vid; P.qnotes.push(n); } }); }
-    const st = (P.set && P.set.stTab2) || 'data', J = P.journal || [];
+    let st = (P.set && P.set.stTab2) || 'data'; if (st === 'reviews') st = 'journal'; // Reviews now live inside Journal
     const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     let h = '<div class="page"><div class="phead"><button class="acsel" id="stt_pick"><span class="acn">' + (STT.find((x) => x[0] === st) || STT[0])[1] + '</span>' + chev + '</button></div>';
-    if (st === 'journal') h += statsJournal(J); else if (st === 'quick') h += statsQuick(); else if (st === 'reviews') h += statsReviews(J); else if (st === 'sessions') h += statsSessions(); else h += filterBar() + statsData(filteredTrades());
+    if (st === 'journal') h += jFilter() + statsJournal(); else if (st === 'quick') h += statsQuick(); else if (st === 'sessions') h += statsSessions(); else h += filterBar() + statsData(filteredTrades());
     $('#view').innerHTML = h + '</div>';
     $('#stt_pick').onclick = () => {
       modal('<h3>Journal &amp; Data</h3><div class="aclist">' + STT.map((x) => '<button class="acrow' + (st === x[0] ? ' on' : '') + '" data-stt="' + x[0] + '"><span><b>' + x[1] + '</b></span></button>').join('') + '</div>');
       document.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { P.set.stTab2 = b.dataset.stt; saveP(); closeModal(); renderStats(); }));
+      tapOut();
     };
     const dm = $('#dt_more'); if (dm) dm.onclick = () => { dataMore = !dataMore; renderStats(); };
     const ps = $('#pro_stats'); if (ps) ps.onclick = () => needPro('Deep stats');
     const dc = $('#dt_csv'); if (dc) dc.onclick = () => exportTradesCsv(filteredTrades());
-    document.querySelectorAll('[data-ss]').forEach((el) => (el.onclick = () => { P.set.sessSel = el.dataset.ss; saveP(); renderStats(); }));
     const tm = $('#th_more'); if (tm) tm.onclick = () => { histAll = !histAll; renderStats(); };
-    const sb = $('#ss_back'); if (sb) sb.onclick = () => { P.set.sessSel = null; saveP(); renderStats(); };
     document.querySelectorAll('[data-df]').forEach((el) => (el.onchange = () => { P.set.dfil = Object.assign(dataFilter(), { [el.dataset.df]: el.value }); saveP(); renderStats(); }));
-    document.querySelectorAll('[data-ji]').forEach((el) => (el.onclick = () => editJournal(+el.dataset.ji)));
-    document.querySelectorAll('[data-qd]').forEach((el) => (el.onclick = () => { const k = +el.dataset.qd, n = P.qnotes[k]; if (!n) return; if (confirm('Delete this note?')) { P.qnotes.splice(k, 1); if (S && S.notes) S.notes = S.notes.filter((x) => x !== n && x.at !== n.at); saveP(); renderStats(); } }));
+    document.querySelectorAll('[data-jm]').forEach((el) => (el.onchange = () => { P.set.jmodeF = el.value; saveP(); renderStats(); }));
+    document.querySelectorAll('#view [data-ji]').forEach((el) => (el.onclick = () => tradeSheet(+el.dataset.ji)));
+    document.querySelectorAll('#view [data-ss]').forEach((el) => (el.onclick = () => sessSheet(el.dataset.ss)));
+    document.querySelectorAll('#view [data-qn]').forEach((el) => (el.onclick = () => noteSheet(+el.dataset.qn)));
+  }
+
+  // ----- journal-style lists: grouped by the real-life day, shown as widgets -----
+  const dayKey = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function dayLabel(k) {
+    if (k === 'old') return 'Earlier';
+    const now = Date.now(); if (k === dayKey(now)) return 'Today'; if (k === dayKey(now - 86400000)) return 'Yesterday';
+    const [y, m, d] = k.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + (y !== new Date().getFullYear() ? ' ' + y : '');
+  }
+  const clock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const whenIrl = (ms) => (ms ? dayLabel(dayKey(ms)) + ', ' + clock(ms) : null);
+  // items: [{ at, html }] in the order they were made. Newest first; items from before dates were saved go last.
+  function byDay(items, empty) {
+    if (!items.length) return '<div class="card muted">' + empty + '</div>';
+    const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i), g = []; let cur = null;
+    L.forEach((x) => { const k = x.at ? dayKey(x.at) : 'old'; if (!cur || cur.k !== k) g.push(cur = { k, h: [] }); cur.h.push(x.html); });
+    return g.map((x) => '<div class="wday"><h4>' + dayLabel(x.k) + '</h4><div class="wgrid">' + x.h.join('') + '</div></div>').join('');
+  }
+  const nRefl = (o) => (o && o.refl && o.refl.length ? UI.note + o.refl.length : '');
+  const wg = (attr, top, big, bigCls, bot, badge) => '<button class="wg" ' + attr + '><span class="wtop">' + top + '</span><b class="wbig ' + (bigCls || '') + '">' + big + '</b><span class="wbot">' + bot + '</span>' + (badge ? '<i class="wbadge">' + badge + '</i>' : '') + '</button>';
+  const sgnc = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
+  const RSN = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by you', BREACH: 'Account rules', WEEKEND: 'Weekend close', STOPOUT: 'Margin stop-out' };
+  const acctName = (id) => { const a = (P.accts || []).find((x) => x.id === id); return a ? a.name : 'Practice'; };
+  const hasNotes = (l) => !!(l.notes && (l.notes.learned || l.notes.changes || l.notes.other));
+  const sessKey = (l) => l.vid || ('t' + l.t0);
+  function jFilter() {
+    const f = (P.set && P.set.jmodeF) || 'all';
+    return '<div class="fbar"><select data-jm>' + [['all', 'All modes'], ['trade', 'Every trade'], ['end', 'After session']].map((o) => '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
+  }
+  function statsJournal() {
+    const f = (P.set && P.set.jmodeF) || 'all', it = [];
+    if (f !== 'end') (P.journal || []).forEach((j, i) => it.push({ at: j.at, html: wg('data-ji="' + i + '"', (j.dir > 0 ? 'Long' : 'Short') + (j.at ? ' &middot; ' + clock(j.at) : ''), (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R', sgnc(j.r), esc(RSN[j.reason] || j.reason || '') + (j.max ? ' &middot; ' + j.score + '/' + j.max : ''), nRefl(j)) }));
+    if (f !== 'trade') (P.sessLog || []).forEach((l) => { if (hasNotes(l) || (l.mode === 'end')) it.push({ at: l.at, html: wg('data-ss="' + esc(sessKey(l)) + '"', 'Review' + (l.at ? ' &middot; ' + clock(l.at) : ''), fmt(l.st.net, 0), sgnc(l.st.net), plural(l.st.n, 'trade') + ' &middot; ' + sessName(l.t0), nRefl(l)) }); });
+    return byDay(it, f === 'end' ? 'No after-session reviews yet. Pick "once, after the session" when you start a session.' : 'No journal entries yet. They appear after each reviewed trade.');
   }
   function sessList() {
-    ensureTlog(); const out = (P.sessLog || []).map((l) => ({ key: l.vid || ('t' + l.t0), t0: l.t0, t1: l.t1, acct: l.acct || null, mode: l.mode || 'trade', live: false }));
-    if (S) out.push({ key: S.vid, t0: S.startT, t1: E.t(S.cur), acct: S.acct || null, mode: S.jmode || 'trade', live: true });
-    return out.reverse();
+    ensureTlog(); const out = (P.sessLog || []).map((l) => ({ key: sessKey(l), t0: l.t0, t1: l.t1, at: l.at, acct: l.acct || null, mode: l.mode || 'trade', live: false, l }));
+    if (S) out.push({ key: S.vid, t0: S.startT, t1: E.t(S.cur), at: Date.now(), acct: S.acct || null, mode: S.jmode || 'trade', live: true, l: null });
+    return out;
   }
+  const sessTrades = (x) => (P.tlog || []).filter((t) => String(t.sid) === String(x.key));
   function statsSessions() {
-    const L = sessList(), an = (id) => { const a = (P.accts || []).find((x) => x.id === id); return a ? a.name : 'Practice'; };
-    const sel = P.set.sessSel, cur = sel && L.find((x) => String(x.key) === String(sel));
-    if (cur) {
-      const T = P.tlog.filter((x) => String(x.sid) === String(cur.key));
-      return '<button class="btn ghost" id="ss_back" style="margin-bottom:8px">&larr; All sessions</button><div class="card"><b>' + fdate(cur.t0).slice(0, 16) + (cur.live ? ' (current)' : '') + '</b><div class="muted sm">' + esc(an(cur.acct)) + ' &middot; ' + (cur.mode === 'end' ? 'journal after session' : 'journal every trade') + ' &middot; ' + sessName(cur.t0) + '</div></div>' + statsData(T);
-    }
-    if (!L.length) return '<div class="card muted">No sessions yet.</div>';
-    return L.map((x) => { const T = P.tlog.filter((t) => String(t.sid) === String(x.key)), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length;
-      return '<div class="card jr" data-ss="' + esc(x.key) + '"><div class="jt"><b>' + fdate(x.t0).slice(0, 16) + (x.live ? ' &middot; current' : '') + '</b><span class="' + (net >= 0 ? 'up' : 'dn') + '">' + fmt(net) + '</span></div><div class="muted sm">' + esc(an(x.acct)) + ' &middot; ' + sessName(x.t0) + ' &middot; ' + T.length + ' trades' + (T.length ? ' &middot; ' + Math.round(w / T.length * 100) + '% WR' : '') + ' &middot; ' + (x.mode === 'end' ? 'after session' : 'every trade') + '</div></div>'; }).join('') + tradeHistory(P.tlog.filter((t) => L.some((x) => String(x.key) === String(t.sid))));
-  }
-  function statsJournal(J) {
-    if (!J.length) return '<div class="card muted">No journal entries yet. They appear after each reviewed trade.</div>';
-    return J.map((j, ji) => [j, ji]).reverse().slice(0, 100).map((x) => { const j = x[0], ji = x[1];
-      return '<div class="card jr" data-ji="' + ji + '"><div class="jt"><b>' + (j.dir > 0 ? 'LONG' : 'SHORT') + '</b> <span class="muted sm">' + fdate(j.t0) + '</span><span class="sc">' + j.score + '</span></div><div class="' + (j.pnl >= 0 ? 'up' : 'dn') + '">' + fmt(j.pnl) + ' (' + j.r.toFixed(2) + 'R) &middot; ' + esc(j.reason) + '</div>' +
-        '<div class="muted sm">You said: ' + esc(j.said) + ' &middot; verdict: ' + esc(j.verdict || '') + '</div>' + (j.why ? '<div class="sm" style="margin-top:4px"><b>Why:</b> ' + esc(j.why) + '</div>' : '') + (j.note ? '<div class="sm" style="margin-top:4px"><b>Review:</b> ' + esc(j.note) + '</div>' : '') + '</div>'; }).join('');
+    return byDay(sessList().map((x) => { const T = sessTrades(x), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length;
+      return { at: x.at, html: wg('data-ss="' + esc(x.key) + '"', esc(sessName(x.t0)) + ' &middot; ' + esc(acctName(x.acct)), fmt(net, 0), sgnc(net), plural(T.length, 'trade') + (T.length ? ' &middot; ' + Math.round(w / T.length * 100) + '% WR' : ''), x.live ? 'Now' : nRefl(x.l)) }; }), 'No sessions yet.');
   }
   function statsQuick() {
-    const Q = P.qnotes || []; if (!Q.length) return '<div class="card muted">No quick notes yet. Tap the note button on the chart to open a movable note box.</div>';
-    return Q.map((n, k) => [n, k]).reverse().slice(0, 200).map((x) => '<div class="card"><div class="jt"><span class="muted sm">' + fdate(x[0].t) + ' &middot; ' + fmt(x[0].px) + '</span><button class="qdel" data-qd="' + x[1] + '" title="Delete">&times;</button></div><div class="sm" style="white-space:pre-wrap;margin-top:4px">' + esc(x[0].text) + '</div></div>').join('');
+    return byDay((P.qnotes || []).map((n, k) => ({ at: n.at, html: '<button class="wg wnote" data-qn="' + k + '"><span class="wtop">' + (n.at ? clock(n.at) + ' &middot; ' : '') + fmt(n.px) + '</span><span class="wtxt">' + esc(n.text) + '</span>' + (nRefl(n) ? '<i class="wbadge">' + nRefl(n) + '</i>' : '') + '</button>' })), 'No quick notes yet. Tap the note button on the chart to write one.');
   }
-  function statsReviews(J) {
-    const SN = (P.sessLog || []).filter((x) => x.notes && (x.notes.learned || x.notes.changes || x.notes.other));
-    let h = '<h3>After-session notes</h3>';
-    h += SN.length ? SN.slice().reverse().slice(0, 40).map((x) => '<div class="card"><div class="muted sm">' + fdate(x.t0) + ' &middot; ' + x.st.n + ' trades &middot; ' + fmt(x.st.net) + '</div>' + [['Learned', x.notes.learned], ['Changes / ideas', x.notes.changes], ['Next time', x.notes.other]].filter((r) => r[1]).map((r) => '<div class="sm" style="margin-top:6px"><b>' + r[0] + ':</b> ' + esc(r[1]) + '</div>').join('') + '</div>').join('') : '<div class="card muted">None yet. Choose "once, after the session" journaling to get these.</div>';
-    const RV = J.map((j, ji) => [j, ji]).filter((x) => x[0].note);
-    h += '<h3>Trade reviews</h3>' + (RV.length ? RV.reverse().slice(0, 60).map((x) => '<div class="card jr" data-ji="' + x[1] + '"><div class="jt"><b>' + (x[0].dir > 0 ? 'LONG' : 'SHORT') + '</b> <span class="muted sm">' + fdate(x[0].t0) + '</span><span class="' + (x[0].pnl >= 0 ? 'up' : 'dn') + '">' + x[0].r.toFixed(2) + 'R</span></div><div class="sm">' + esc(x[0].note) + '</div></div>').join('') : '<div class="card muted">No trade reviews yet.</div>');
-    return h;
+
+  // ----- detail sheets: everything that was entered, read-only, plus reflections added later -----
+  const dvr = (l, v, cls) => (v == null || v === '' ? '' : '<div class="srow"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>');
+  const dvtx = (title, t) => (t ? '<div class="dvsec"><h4>' + title + '</h4><p class="dvtx">' + esc(t) + '</p></div>' : '');
+  function detailSheet(o) {
+    const R = o.obj ? o.obj.refl || [] : null;
+    modal('<div class="ihead"><h3>' + o.title + '</h3><button class="ib" id="dv_x" title="Close">' + UI.close + '</button></div>' + (o.sub ? '<div class="muted sm">' + o.sub + '</div>' : '') + o.body +
+      (R ? '<div class="dvsec"><h4>Reflections</h4>' + R.map((r) => '<div class="rfl"><i>' + whenIrl(r.at) + '</i><p>' + esc(r.text) + '</p></div>').join('') +
+        '<textarea id="rf_new" rows="3" placeholder="' + (R.length ? 'Add another reflection' : 'Looking back, what do you see? Anything to add?') + '"></textarea><button class="btn big" id="rf_add">Add reflection</button></div>' : '') +
+      (o.del ? '<button class="linkb dvdel" id="dv_del">' + o.delLabel + '</button>' : ''), 'tall dv');
+    $('#dv_x').onclick = closeModal;
+    tapOut(() => { const t = $('#rf_new'); return t && t.value.trim(); });
+    if (R) $('#rf_add').onclick = () => {
+      const v = $('#rf_new').value.trim(); if (!v) { $('#rf_new').focus(); return; }
+      (o.obj.refl = o.obj.refl || []).push({ at: Date.now(), text: v }); saveP(); renderStats(); o.again(); toast('Reflection added');
+      const sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = sh.scrollHeight;
+    };
+    if (o.del) $('#dv_del').onclick = o.del;
+  }
+  function tradeSheet(i) {
+    const j = (P.journal || [])[i]; if (!j) return;
+    const tl = (P.tlog || []).find((x) => x.t0 === j.t0 && x.t1 === j.t1), acct = j.acct !== undefined ? j.acct : tl ? tl.acct : null;
+    const px = (v) => (v == null ? null : (+v).toFixed(E.DEC)), fl = j.flags || {};
+    const VERD = { clean: 'Clean, and you said so', accountable: 'Mistake, and you owned it', overclaimed: 'Said on plan, the log disagrees', harsh: 'Too hard on yourself' };
+    const offs = [['Skipped checklist items', fl.incomplete], ['Risked more than plan', fl.risk], ['Took below-minimum RR', fl.rr], ['Broke daily limits', fl.limits], ['Widened a stop', fl.widened], ['Closed by hand', fl.manual]].filter((x) => x[1]);
+    let b = '<div class="resbig ' + sgnc(j.pnl) + '">' + fmt(j.pnl) + ' <span class="muted">(' + (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R)</span></div>';
+    b += '<div class="dvsec"><h4>Trade</h4>' + dvr('Opened', fdate(j.t0)) + dvr('Closed', fdate(j.t1)) + dvr('Market session', sessName(j.t0)) + dvr('Account', esc(acctName(acct))) +
+      dvr('Entry', px(j.entry)) + dvr('Exit', px(j.exit)) + dvr('Stop loss', px(j.sl)) + dvr('Target', px(j.tp)) + dvr('Size', j.units) + dvr('How it ended', esc(RSN[j.reason] || j.reason || '')) + '</div>';
+    b += '<div class="dvsec"><h4>Review</h4>' + dvr('Process score', j.max ? j.score + '/' + j.max : null) + dvr('Bonus', j.bonus ? '+' + j.bonus : null) +
+      dvr('Followed the plan (you said)', { yes: 'Yes, fully', partly: 'Partly', no: 'No' }[j.said]) + dvr('Honesty', j.honesty != null ? ['No honesty', 'Accountable', 'Fully honest'][j.honesty] : null) + dvr('Verdict', VERD[j.verdict]) + '</div>';
+    if (j.checks && j.checks.length) b += '<div class="dvsec"><h4>Checklist</h4>' + j.checks.map((c) => '<div class="ckrow ' + (c.ok ? 'ok' : 'no') + '"><span>' + (c.ok ? '&#10003;' : '&#10005;') + '</span>' + esc(c.l) + '<i>' + c.g + '</i></div>').join('') + '</div>';
+    if (offs.length) b += '<div class="dvsec"><h4>Off plan</h4>' + offs.map((x) => '<div class="ckrow no"><span>&#10005;</span>' + x[0] + '</div>').join('') + '</div>';
+    b += dvtx('Why you took it', j.why) + dvtx('Your review', j.note);
+    detailSheet({ title: (j.dir > 0 ? 'Long' : 'Short') + ' trade', sub: j.at ? whenIrl(j.at) : null, body: b, obj: j, again: () => tradeSheet(i), delLabel: 'Delete entry',
+      del: () => { if (confirm('Delete this entry? XP stays.')) { P.journal.splice(i, 1); saveP(); closeModal(); renderStats(); } } });
+  }
+  function sessSheet(key) {
+    const x = sessList().find((s) => String(s.key) === String(key)); if (!x) return;
+    const T = sessTrades(x), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length, l = x.l, nt = l && l.notes;
+    let b = '<div class="resbig ' + sgnc(net) + '">' + fmt(net) + '</div>';
+    b += '<div class="dvsec"><h4>Session</h4>' + dvr('Market time', fdate(x.t0).slice(0, 16) + ' to ' + fdate(x.t1).slice(11)) + dvr('Market session', sessName(x.t0)) + dvr('Account', esc(acctName(x.acct))) +
+      dvr('Journaling', x.mode === 'end' ? 'Once, after the session' : 'After every trade') + dvr('Trades', T.length) + dvr('Win rate', T.length ? Math.round(w / T.length * 100) + '%' : null) +
+      dvr('Best / worst trade', T.length ? fmt(Math.max.apply(null, T.map((t) => t.pnl))) + ' / ' + fmt(Math.min.apply(null, T.map((t) => t.pnl))) : null) + '</div>';
+    if (nt) b += dvtx('What you learned', nt.learned) + dvtx('Changes / ideas', nt.changes) + dvtx('Next time', nt.other);
+    if (T.length) b += '<div class="dvsec"><h4>Trades</h4>' + T.slice().sort((a, c) => a.t1 - c.t1).map((t) => { const ji = (P.journal || []).findIndex((j) => j.t0 === t.t0 && j.t1 === t.t1);
+      return '<div class="chrow' + (ji >= 0 ? ' tap" data-tj="' + ji : '') + '"><span><b>' + (t.dir > 0 ? 'Long' : 'Short') + ' &middot; ' + esc(RSN[t.reason] || t.reason || '') + '</b><i>' + fdate(t.t1).slice(11, 16) + ' market time' + (ji >= 0 ? ' &middot; tap for journal' : '') + '</i></span><em class="' + sgnc(t.r) + '">' + (t.r >= 0 ? '+' : '') + t.r.toFixed(2) + 'R</em></div>'; }).join('') + '</div>';
+    detailSheet({ title: x.live ? 'Current session' : 'Session', sub: x.live ? 'In progress' : x.at ? whenIrl(x.at) : null, body: b, obj: l, again: () => sessSheet(key) });
+    document.querySelectorAll('#modal [data-tj]').forEach((el) => (el.onclick = () => tradeSheet(+el.dataset.tj)));
+  }
+  function noteSheet(k) {
+    const n = (P.qnotes || [])[k]; if (!n) return;
+    detailSheet({ title: 'Quick note', sub: n.at ? whenIrl(n.at) : null, body: '<div class="dvsec">' + dvr('Chart time', fdate(n.t)) + dvr('Price', fmt(n.px)) + '</div>' + dvtx('Note', n.text), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
+      del: () => { if (confirm('Delete this note?')) { P.qnotes.splice(k, 1); if (S && S.notes) S.notes = S.notes.filter((x) => x !== n && x.at !== n.at); saveP(); closeModal(); renderStats(); } } });
   }
   let histAll = false;
   function tradeHistory(J) {
@@ -3013,10 +3111,14 @@
     const rr = (l, v, cls) => '<div class="srow"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>';
     const sgn = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
     const sbox = (l, v, c) => '<div class="sbox"><i>' + l + '</i><b class="' + (c || '') + '">' + v + '</b></div>';
-    h += '<div class="sboxes">' + sbox('Profit', fmt(net), sgn(net)) + sbox('Win rate', wr.toFixed(0) + '%') + sbox('Average trade', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Trades', n) + '</div>' +
-      '<button class="morebtn' + (dataMore ? ' open' : '') + '" id="dt_more">' + (dataMore ? 'Show less' : 'Show more') + '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    // Stats unlock with your level: 1 profit + win rate, 2 trade count, 3 average return, 4 profit factor, 5 everything else.
+    const pf = gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--'), nx = [[2, 'Number of trades'], [3, 'Average return'], [4, 'Profit factor'], [5, 'Edge, risk and all other stats']].find((x) => lv < x[0]);
+    h += '<div class="sboxes">' + sbox('Profit', fmt(net), sgn(net)) + sbox('Win rate', wr.toFixed(0) + '%') + (lv >= 2 ? sbox('Trades', n) : '') +
+      (lv >= 3 ? sbox('Avg return', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Avg return, wins only', (awR >= 0 ? '+' : '') + awR.toFixed(2) + 'R', sgn(awR)) : '') + (lv >= 4 ? sbox('Profit factor', pf) : '') + '</div>';
+    if (nx) return h + '<div class="card lockc">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>' + tradeHistory(J);
+    h += '<button class="morebtn' + (dataMore ? ' open' : '') + '" id="dt_more">' + (dataMore ? 'Show less' : 'Show more') + '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     if (!dataMore) return h + tradeHistory(J);
-    h += '<div class="sboxes" style="margin-bottom:10px">' + sbox('Profit factor', gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--')) + sbox('Total R', tr.toFixed(2) + 'R', sgn(tr)) + '</div>';
+    h += '<div class="sboxes" style="margin-bottom:10px">' + sbox('Total R', tr.toFixed(2) + 'R', sgn(tr)) + sbox('Payoff ratio', payoff ? payoff.toFixed(2) : '--') + '</div>';
     h += '<div class="card"><b>Edge</b>' + rr('Net P&amp;L', fmt(net), sgn(net)) + rr('Total R', tr.toFixed(2) + 'R', sgn(tr)) + rr('Average win / loss', fmt(aw) + ' / ' + fmt(-al)) + rr('Average win / loss in R', awR.toFixed(2) + 'R / ' + alR.toFixed(2) + 'R') +
       rr('Payoff ratio (avg win / avg loss)', payoff ? payoff.toFixed(2) : '--') + rr('Win rate you need to break even', be ? be.toFixed(0) + '%' : '--', be ? (wr >= be ? 'up' : 'dn') : '') + rr('Best / worst trade', fmt(Math.max.apply(null, J.map((j) => j.pnl))) + ' / ' + fmt(Math.min.apply(null, J.map((j) => j.pnl)))) + '</div>';
     h += '<div class="card"><b>Risk and streaks</b>' + rr('Max drawdown (in R)', mdd.toFixed(2) + 'R', mdd > 6 ? 'dn' : '') + rr('Longest win streak / loss streak', bw + ' / ' + bl) + rr('Average hold: all / wins / losses', hm(hold(J)) + ' / ' + hm(hold(W)) + ' / ' + hm(hold(Lo))) + '</div>';
@@ -3036,17 +3138,6 @@
     h += '<button class="btn ghost" id="dt_csv" style="margin:4px 0 12px">' + lockIf() + 'Export these trades (CSV)</button>';
     const ses = P.sessLog || []; if (ses.length) { const sw = ses.filter((x) => x.st.net > 0).length; h += '<div class="card"><b>Sessions</b>' + rr('Sessions played', ses.length) + rr('Profitable sessions', Math.round(sw / ses.length * 100) + '%') + rr('Best / worst session', fmt(Math.max.apply(null, ses.map((x) => x.st.net))) + ' / ' + fmt(Math.min.apply(null, ses.map((x) => x.st.net)))) + '</div>'; }
     return h + tradeHistory(J);
-  }
-  function editJournal(i) {
-    const j = P.journal[i]; if (!j) return;
-    modal('<h3>Edit journal entry</h3><div class="muted sm">' + (j.dir > 0 ? 'LONG' : 'SHORT') + ' &middot; ' + fdate(j.t0) + ' &middot; ' + fmt(j.pnl) + ' (' + j.r.toFixed(2) + 'R)</div>' +
-      '<label class="lbl">Why you took it</label><textarea id="je_why" rows="3">' + esc(j.why || '') + '</textarea>' +
-      '<label class="lbl">Review note</label><textarea id="je_note" rows="4">' + esc(j.note || '') + '</textarea>' +
-      '<p class="muted sm">Scores stay as they were. Only your words change.</p>' +
-      '<button class="btn big" id="je_save">Save</button><button class="btn ghost big" id="je_del">Delete entry</button><button class="btn ghost big" id="je_x">Cancel</button>', 'tall');
-    $('#je_x').onclick = closeModal;
-    $('#je_save').onclick = () => { j.why = $('#je_why').value.trim(); j.note = $('#je_note').value.trim(); j.edited = true; saveP(); closeModal(); renderStats(); toast('Saved'); };
-    $('#je_del').onclick = () => { if (confirm('Delete this entry? XP stays.')) { P.journal.splice(i, 1); saveP(); closeModal(); renderStats(); } };
   }
 
   // ---------- plan ----------
