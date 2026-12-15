@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.50.0', BUILD = 'gr-v102';
+  const APP_VERSION = '0.50.1', BUILD = 'gr-v103';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2969,7 +2969,7 @@
     let st = (P.set && P.set.stTab2) || 'data'; if (st === 'reviews') st = 'journal'; // Reviews now live inside Journal
     const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     let h = '<div class="page"><div class="phead"><button class="acsel" id="stt_pick"><span class="acn">' + (STT.find((x) => x[0] === st) || STT[0])[1] + '</span>' + chev + '</button></div>';
-    if (st === 'journal') h += jFilter() + statsJournal(); else if (st === 'quick') h += statsQuick(); else if (st === 'sessions') h += statsSessions(); else h += filterBar() + statsData(filteredTrades());
+    if (st === 'journal') h += statsJournal(); else if (st === 'quick') h += statsQuick(); else if (st === 'sessions') h += jFilter() + statsSessions(); else h += filterBar() + statsData(filteredTrades());
     $('#view').innerHTML = h + '</div>';
     $('#stt_pick').onclick = () => {
       modal('<h3>Journal &amp; Data</h3><div class="aclist">' + STT.map((x) => '<button class="acrow' + (st === x[0] ? ' on' : '') + '" data-stt="' + x[0] + '"><span><b>' + x[1] + '</b></span></button>').join('') + '</div>');
@@ -3009,17 +3009,14 @@
   const sgnc = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
   const RSN = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by you', BREACH: 'Account rules', WEEKEND: 'Weekend close', STOPOUT: 'Margin stop-out' };
   const acctName = (id) => { const a = (P.accts || []).find((x) => x.id === id); return a ? a.name : 'Practice'; };
-  const hasNotes = (l) => !!(l.notes && (l.notes.learned || l.notes.changes || l.notes.other));
   const sessKey = (l) => l.vid || ('t' + l.t0);
   function jFilter() {
     const f = (P.set && P.set.jmodeF) || 'all';
-    return '<div class="fbar"><select data-jm>' + [['all', 'All modes'], ['trade', 'Every trade'], ['end', 'After session']].map((o) => '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
+    return '<div class="fbar"><select data-jm>' + [['all', 'All modes'], ['trade', 'Journal every trade'], ['end', 'Journal after session']].map((o) => '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
   }
+  // Journal = per-trade entries (the "journal after every trade" mode). Sessions of both modes live in Sessions.
   function statsJournal() {
-    const f = (P.set && P.set.jmodeF) || 'all', it = [];
-    if (f !== 'end') (P.journal || []).forEach((j, i) => it.push({ at: j.at, html: wg('data-ji="' + i + '"', (j.dir > 0 ? 'Long' : 'Short') + (j.at ? ' &middot; ' + clock(j.at) : ''), (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R', sgnc(j.r), esc(RSN[j.reason] || j.reason || '') + (j.max ? ' &middot; ' + j.score + '/' + j.max : ''), nRefl(j)) }));
-    if (f !== 'trade') (P.sessLog || []).forEach((l) => { if (hasNotes(l) || (l.mode === 'end')) it.push({ at: l.at, html: wg('data-ss="' + esc(sessKey(l)) + '"', 'Review' + (l.at ? ' &middot; ' + clock(l.at) : ''), fmt(l.st.net, 0), sgnc(l.st.net), plural(l.st.n, 'trade') + ' &middot; ' + sessName(l.t0), nRefl(l)) }); });
-    return byDay(it, f === 'end' ? 'No after-session reviews yet. Pick "once, after the session" when you start a session.' : 'No journal entries yet. They appear after each reviewed trade.');
+    return byDay((P.journal || []).map((j, i) => ({ at: j.at, html: wg('data-ji="' + i + '"', (j.dir > 0 ? 'Long' : 'Short') + (j.at ? ' &middot; ' + clock(j.at) : ''), (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R', sgnc(j.r), esc(RSN[j.reason] || j.reason || '') + (j.max ? ' &middot; ' + j.score + '/' + j.max : ''), nRefl(j)) })), 'No journal entries yet. They appear after each reviewed trade.');
   }
   function sessList() {
     ensureTlog(); const out = (P.sessLog || []).map((l) => ({ key: sessKey(l), t0: l.t0, t1: l.t1, at: l.at, acct: l.acct || null, mode: l.mode || 'trade', live: false, l }));
@@ -3028,8 +3025,9 @@
   }
   const sessTrades = (x) => (P.tlog || []).filter((t) => String(t.sid) === String(x.key));
   function statsSessions() {
-    return byDay(sessList().map((x) => { const T = sessTrades(x), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length;
-      return { at: x.at, html: wg('data-ss="' + esc(x.key) + '"', esc(sessName(x.t0)) + ' &middot; ' + esc(acctName(x.acct)), fmt(net, 0), sgnc(net), plural(T.length, 'trade') + (T.length ? ' &middot; ' + Math.round(w / T.length * 100) + '% WR' : ''), x.live ? 'Now' : nRefl(x.l)) }; }), 'No sessions yet.');
+    const f = (P.set && P.set.jmodeF) || 'all';
+    return byDay(sessList().filter((x) => f === 'all' || x.mode === f).map((x) => { const T = sessTrades(x), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length;
+      return { at: x.at, html: wg('data-ss="' + esc(x.key) + '"', esc(sessName(x.t0)) + ' &middot; ' + esc(acctName(x.acct)), fmt(net, 0), sgnc(net), plural(T.length, 'trade') + (T.length ? ' &middot; ' + Math.round(w / T.length * 100) + '% WR' : ''), x.live ? 'Now' : nRefl(x.l)) }; }), f === 'all' ? 'No sessions yet.' : 'No sessions in this mode yet.');
   }
   function statsQuick() {
     return byDay((P.qnotes || []).map((n, k) => ({ at: n.at, html: '<button class="wg wnote" data-qn="' + k + '"><span class="wtop">' + (n.at ? clock(n.at) + ' &middot; ' : '') + fmt(n.px) + '</span><span class="wtxt">' + esc(n.text) + '</span>' + (nRefl(n) ? '<i class="wbadge">' + nRefl(n) + '</i>' : '') + '</button>' })), 'No quick notes yet. Tap the note button on the chart to write one.');
