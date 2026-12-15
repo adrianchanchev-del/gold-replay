@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.49.1', BUILD = 'gr-v101';
+  const APP_VERSION = '0.49.2', BUILD = 'gr-v101b';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -684,7 +684,7 @@
   const lockIf = () => (pro() ? '' : LOCK);
   // Pay-what-you-want tip (a Polar checkout link). Shown only to people Premium is on sale to, so the sandbox link stays with testers.
   // Going live: swap in the live polar.sh checkout link.
-  const TIP_URL = 'https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_0Va08NT3ahdDiDJpYbTiebVpjTMOkEx3tmMq82YrEwv/redirect';
+  const TIP_URL = 'https://buy.polar.sh/polar_cl_jjSi7DULwqpQ08Xc6UNzNiBVEpufY6PH3HEBS2C2UOT';
   const tipOn = () => !!TIP_URL && !!(window.Sync && Sync.onSale && Sync.onSale());
   const FREE_IND = 3;
   const perksHtml = () => '<div class="perks">' + PERKS.map((p) => '<div class="perk"><b>' + CROWN + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>';
