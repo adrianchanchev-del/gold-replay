@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.50.0', BUILD = 'gr-v102';
+  const APP_VERSION = '0.50.1', BUILD = 'gr-v103';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -3018,7 +3018,7 @@
   function statsJournal() {
     const f = (P.set && P.set.jmodeF) || 'all', it = [];
     if (f !== 'end') (P.journal || []).forEach((j, i) => it.push({ at: j.at, html: wg('data-ji="' + i + '"', (j.dir > 0 ? 'Long' : 'Short') + (j.at ? ' &middot; ' + clock(j.at) : ''), (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R', sgnc(j.r), esc(RSN[j.reason] || j.reason || '') + (j.max ? ' &middot; ' + j.score + '/' + j.max : ''), nRefl(j)) }));
-    if (f !== 'trade') (P.sessLog || []).forEach((l) => { if (hasNotes(l) || (l.mode === 'end')) it.push({ at: l.at, html: wg('data-ss="' + esc(sessKey(l)) + '"', 'Review' + (l.at ? ' &middot; ' + clock(l.at) : ''), fmt(l.st.net, 0), sgnc(l.st.net), plural(l.st.n, 'trade') + ' &middot; ' + sessName(l.t0), nRefl(l)) }); });
+    if (f !== 'trade') (P.sessLog || []).forEach((l) => { if (hasNotes(l)) it.push({ at: l.at, html: wg('data-ss="' + esc(sessKey(l)) + '"', 'Review' + (l.at ? ' &middot; ' + clock(l.at) : ''), fmt(l.st.net, 0), sgnc(l.st.net), plural(l.st.n, 'trade') + ' &middot; ' + sessName(l.t0), nRefl(l)) }); });
     return byDay(it, f === 'end' ? 'No after-session reviews yet. Pick "once, after the session" when you start a session.' : 'No journal entries yet. They appear after each reviewed trade.');
   }
   function sessList() {
