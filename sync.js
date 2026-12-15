@@ -12,7 +12,9 @@
   // While Premium runs in Polar test mode, only these accounts see it. Empty the list to show it to everyone.
   const PREMIUM_TESTERS = ['dev@retest.example.com']; // Adrian removed 2026-12-10 so he sees what users see
   // Premium is on sale to this person: everyone once PREMIUM_TESTERS is empty, otherwise only the testers.
-  const onSale = () => !!PREMIUM_URL && (!PREMIUM_TESTERS.length || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
+  // Paid launch switch (Adrian, 2026-12-15): turn on when Retest reaches about 50 weekly users. Until then Premium is free for everyone except testers.
+  const PAID_LAUNCHED = false;
+  const onSale = () => !!PREMIUM_URL && (PAID_LAUNCHED || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
   let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
   let leaving = false, redirP = Promise.resolve(), ovT = null;
