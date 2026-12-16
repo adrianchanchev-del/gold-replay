@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.51.0', BUILD = 'gr-v104';
+  const APP_VERSION = '0.51.1', BUILD = 'gr-v105';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -3067,31 +3067,32 @@
     let k = Math.max(0, TFS.findIndex((x) => x[0] === (j.tf || 15)));
     while (k < TFS.length - 1 && (j.t1 - j.t0) / TFS[k][0] > 40) k++;
     const tf = TFS[k][0], bk = (m) => Math.floor(m / tf);
-    let e = i1, seen = 0, last = bk(E.t(i1)); // walk forward to the end of the 5th candle after the close
-    while (e + 1 < E.n()) { const b2 = bk(E.t(e + 1)); if (b2 !== last) { if (seen === 5) break; seen++; last = b2; } e++; }
+    const after = 5 + Math.floor(Math.max(0, 34 - (Math.ceil((j.t1 - j.t0) / tf) + 11)) / 2);
+    let e = i1, seen = 0, last = bk(E.t(i1)); // walk forward past the close: 5 candles, plus extra context so a short trade still looks zoomed out
+    while (e + 1 < E.n()) { const b2 = bk(E.t(e + 1)); if (b2 !== last) { if (seen === after) break; seen++; last = b2; } e++; }
     const all = E.candles(tf, e, 80 + Math.ceil((j.t1 - j.t0) / tf));
     const ia = all.findIndex((c) => c.time / 60 + tf > j.t0), ib = all.findIndex((c) => c.time / 60 + tf > j.t1);
     if (ia < 0 || ib < 0) return { err: 'The prices for this trade are not in the loaded market.' };
-    const from = Math.max(0, ia - 5);
-    return { tf, cs: all.slice(from, ib + 6), a: ia - from, b: ib - from };
+    const extra = Math.max(0, 34 - (ib - ia + 11)), from = Math.max(0, ia - 5 - Math.ceil(extra / 2));
+    return { tf, cs: all.slice(from, ib + 6 + Math.floor(extra / 2)), a: ia - from, b: ib - from };
   }
-  function tradeChart(j) {
-    const d = tradeCandles(j);
+  function tradeChart(j, d) {
     if (d.err) return '<div class="tcnone muted sm">' + d.err + '</div>';
-    const cs = d.cs, W = 340, H = 210, R = 52, T = 10, B = 22, n = cs.length, cw = (W - R) / n;
+    // fixed candle spacing, like the main chart zoomed out, so wide screens don't stretch the candles
+    const cs = d.cs, n = cs.length, cw = 9, R = 52, W = n * cw + R, H = 180, T = 10, B = 20;
     const px = [j.entry, j.exit, j.sl, j.tp].filter((v) => v != null && isFinite(v));
     let lo = Math.min.apply(null, cs.map((c) => c.low).concat(px)), hi = Math.max.apply(null, cs.map((c) => c.high).concat(px));
     const pd = (hi - lo) * 0.06 || 1; lo -= pd; hi += pd;
     const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B), x = (i) => i * cw + cw / 2, f = (v) => v.toFixed(1);
     const x0 = d.a * cw, x1 = (d.b + 1) * cw, ye = y(j.entry), win = j.pnl >= 0;
-    let s = '<svg class="tcsvg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Chart of this trade">';
+    let s = '<svg class="tcsvg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chart of this trade">';
     // position boxes, like the trade is still open: green to the target, red to the stop
     if (j.tp) s += '<rect x="' + f(x0) + '" y="' + f(Math.min(ye, y(j.tp))) + '" width="' + f(x1 - x0) + '" height="' + f(Math.abs(y(j.tp) - ye)) + '" fill="rgba(38,166,154,.16)"/>';
     if (j.sl != null) s += '<rect x="' + f(x0) + '" y="' + f(Math.min(ye, y(j.sl))) + '" width="' + f(x1 - x0) + '" height="' + f(Math.abs(y(j.sl) - ye)) + '" fill="rgba(239,83,80,.16)"/>';
     cs.forEach((c, i) => {
       const up = c.close >= c.open, col = up ? '#26a69a' : '#ef5350', bt = y(Math.max(c.open, c.close)), bh = Math.max(1, y(Math.min(c.open, c.close)) - bt), op = i < d.a || i > d.b ? 0.55 : 1;
       s += '<g opacity="' + op + '"><line x1="' + f(x(i)) + '" x2="' + f(x(i)) + '" y1="' + f(y(c.high)) + '" y2="' + f(y(c.low)) + '" stroke="' + col + '" stroke-width="1"/>' +
-        '<rect x="' + f(x(i) - cw * 0.34) + '" y="' + f(bt) + '" width="' + f(cw * 0.68) + '" height="' + f(bh) + '" fill="' + col + '" rx="0.6"/></g>';
+        '<rect x="' + f(x(i) - 3) + '" y="' + f(bt) + '" width="6" height="' + f(bh) + '" fill="' + col + '" rx="0.6"/></g>';
     });
     const line = (v, col, dash) => '<line x1="' + f(x0) + '" x2="' + f(x1) + '" y1="' + f(y(v)) + '" y2="' + f(y(v)) + '" stroke="' + col + '" stroke-width="1.2"' + (dash ? ' stroke-dasharray="3 3"' : '') + '/>';
     if (j.tp) s += line(j.tp, '#26a69a', 1);
@@ -3108,7 +3109,7 @@
     const tl = (c) => new Date(c.time * 1000).toISOString().slice(d.tf >= 1440 ? 5 : 11, d.tf >= 1440 ? 10 : 16);
     s += '<text x="' + f(x(d.a)) + '" y="' + (H - 6) + '" fill="#8d929a" font-size="8" text-anchor="middle">' + tl(cs[d.a]) + '</text>';
     if (d.b - d.a > 3) s += '<text x="' + f(x(d.b)) + '" y="' + (H - 6) + '" fill="#8d929a" font-size="8" text-anchor="middle">' + tl(cs[d.b]) + '</text>';
-    return '<div class="tchart">' + s + '</svg><div class="tcleg muted"><span>' + tfLabel(d.tf) + ' chart</span><span>5 candles before and after</span></div></div>';
+    return '<div class="tchart">' + s + '</svg></div>';
   }
   function tradeSheet(i) {
     const j = (P.journal || [])[i]; if (!j) return;
@@ -3116,8 +3117,9 @@
     const offs = [['Skipped checklist items', fl.incomplete], ['Risked more than plan', fl.risk], ['Took below-minimum RR', fl.rr], ['Broke daily limits', fl.limits], ['Widened a stop', fl.widened], ['Closed by hand', fl.manual]].filter((x) => x[1]);
     const rsn = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by you', BREACH: 'Closed by account rules', WEEKEND: 'Closed for the weekend', STOPOUT: 'Margin stop-out' }[j.reason] || RSN[j.reason] || '';
     // 1. the trade on the chart
-    let b = '<div class="resbig ' + sgnc(j.pnl) + '">' + fmt(j.pnl) + ' <span class="muted">(' + (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R)</span></div>' +
-      '<div class="tmeta muted sm">' + esc(rsn) + ' &middot; ' + fdate(j.t0).slice(0, 16) + ' to ' + (fdate(j.t1).slice(0, 10) === fdate(j.t0).slice(0, 10) ? fdate(j.t1).slice(11, 16) : fdate(j.t1).slice(0, 16)) + ' &middot; ' + esc(sessName(j.t0)) + ' &middot; ' + esc(acctName(acct)) + '</div>' + tradeChart(j);
+    const d = tradeCandles(j);
+    let b = '<div class="resbig ' + sgnc(j.pnl) + '">' + fmt(j.pnl) + ' <span class="muted">(' + (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R)</span></div>' + 
+      '<div class="tmeta muted sm">' + (d.tf ? '<span class="tf on">' + tfLabel(d.tf) + '</span>' : '') + esc(rsn) + ' &middot; ' + fdate(j.t0).slice(0, 16) + ' to ' + (fdate(j.t1).slice(0, 10) === fdate(j.t0).slice(0, 10) ? fdate(j.t1).slice(11, 16) : fdate(j.t1).slice(0, 16)) + ' &middot; ' + esc(sessName(j.t0)) + ' &middot; ' + esc(acctName(acct)) + '</div>' + tradeChart(j, d);
     // 2. the checklist exactly as it was ticked when the trade closed
     const C = j.checks || [], grp = (g, h, lab) => { const r = C.filter((c) => c.g === g); return r.length ? '<h4>' + h + '</h4>' + r.map((c) => '<div class="inl ro"><i class="rbox' + (c.ok ? ' on' : '') + '">' + (c.ok ? '&#10003;' : '') + '</i><span>' + esc(lab ? lab(c.l) : c.l) + '</span></div>').join('') : ''; };
     if (C.length) b += '<div class="dvsec"><h4 class="dvh">Your checklist</h4><div class="chk ro">' + grp('Step', 'Your steps') + grp('Confluence', 'Confluences') + grp('Not true', 'Confirm none of these were true', (l) => l + ' (not true)') + '</div></div>';
