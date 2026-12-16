@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.50.1', BUILD = 'gr-v103';
+  const APP_VERSION = '0.51.0', BUILD = 'gr-v104';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2882,6 +2882,7 @@
     return p.steps.map((x, i) => ({ g: 'Step', l: x, ok: !!c.steps[i] })).concat(p.conf.map((x, i) => ({ g: 'Confluence', l: confLabel(x).name, ok: !!c.conf[i] })), p.avoid.map((x, i) => ({ g: 'Not true', l: x, ok: !!c.avoid[i] })));
   }
   E.confName = (c) => { try { return confLabel(c).name; } catch (x) { return c.id; } };
+  const VTXT = { clean: 'No mistake, and you said so. That is the most honest result there is.', accountable: 'You made a mistake and owned it. That is how it gets fixed.', overclaimed: 'You said you followed the plan, but the log says otherwise. That gap is where accounts get blown.', harsh: 'You did nothing wrong but marked yourself down. Be accurate, not harsh.' };
   function submitReview(t, said, note) {
     S.pending = null;
     const sc = E.scoreTrade(t, P.plan, { followed: said });
@@ -2895,12 +2896,12 @@
     if (sc.honesty >= 1) P.honest++;
     P.journal.push({ t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc.total, max: sc.max, bonus: sc.bonus, honesty: sc.honesty, verdict: sc.verdict, said, level: sc.mistake ? 1 : 2,
       flags: { incomplete: sc.adherence.comp < 1, risk: !sc.adherence.riskOk, rr: sc.adherence.rrOk === false, limits: !sc.adherence.limitsOk, widened: !sc.adherence.stopOk, manual: t.reason === 'MANUAL' }, note, why: t.note, comp: sc.adherence.comp,
-      at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t) });
+      at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t), tf: S.tf, dv: DV });
     if (P.journal.length > 600) P.journal.shift();
     { const tl = (P.tlog || []).find((x) => x.id === t.id); if (tl) { const jj = P.journal[P.journal.length - 1]; Object.assign(tl, { score: jj.score, max: jj.max, level: jj.level, flags: jj.flags, verdict: jj.verdict, honesty: jj.honesty, mode: 'trade' }); } }
     P.sessionsDone = P.sessionsDone || 0; saveP();
     const lvAfter = E.levelFor(P.xp);
-    const vtxt = { clean: 'No mistake, and you said so. That is the most honest result there is.', accountable: 'You made a mistake and owned it. That is how it gets fixed.', overclaimed: 'You said you followed the plan, but the log says otherwise. That gap is where accounts get blown.', harsh: 'You did nothing wrong but marked yourself down. Be accurate, not harsh.' }[sc.verdict];
+    const vtxt = VTXT[sc.verdict];
     const hl = ['No honesty', 'Accountable', 'Fully honest'][sc.honesty];
     modal('<h3>Score: ' + sc.total + '/' + sc.max + (sc.bonus ? ' <span class=\"up\">+' + sc.bonus + ' bonus</span>' : '') + '</h3>' +
       sc.rows.map((r) => '<div class=\"srow\"><span>' + esc(r.label) + '</span><b class=\"' + (r.got >= r.max ? 'up' : 'dn') + '\">' + (r.bonus ? '+' : '') + r.got + (r.bonus ? '' : '/' + r.max) + '</b></div>').join('') +
@@ -3051,20 +3052,82 @@
     };
     if (o.del) $('#dv_del').onclick = o.del;
   }
+  // ----- trade replay: the market around a closed trade, drawn like the trade is still on the chart -----
+  // Candles come from the loaded market, so this only works when the entry's market is the one loaded now.
+  function tradeCandles(j) {
+    if (!E.n()) return { err: 'No market loaded.' };
+    if (j.dv && j.dv !== DV) return { err: 'This trade was on another market. Switch to it in Settings to see the chart.' };
+    const i0 = E.find(j.t0), i1 = E.find(j.t1);
+    if (i0 < 0 || i1 < 0 || j.t0 - E.t(i0) > 1440) return { err: 'The prices for this trade are not in the loaded market.' };
+    if (!j.dv) { // older entries did not save their market: check the entry price fits the bar it was taken on
+      const bb = E.bar(i0), pad = (bb.h - bb.l) + Math.abs(bb.c) * 0.004;
+      if (j.entry < bb.l - pad || j.entry > bb.h + pad) return { err: 'This trade was on another market. Switch to it in Settings to see the chart.' };
+    }
+    // the chart timeframe used for the trade; a long trade steps up so it fits on a phone
+    let k = Math.max(0, TFS.findIndex((x) => x[0] === (j.tf || 15)));
+    while (k < TFS.length - 1 && (j.t1 - j.t0) / TFS[k][0] > 40) k++;
+    const tf = TFS[k][0], bk = (m) => Math.floor(m / tf);
+    let e = i1, seen = 0, last = bk(E.t(i1)); // walk forward to the end of the 5th candle after the close
+    while (e + 1 < E.n()) { const b2 = bk(E.t(e + 1)); if (b2 !== last) { if (seen === 5) break; seen++; last = b2; } e++; }
+    const all = E.candles(tf, e, 80 + Math.ceil((j.t1 - j.t0) / tf));
+    const ia = all.findIndex((c) => c.time / 60 + tf > j.t0), ib = all.findIndex((c) => c.time / 60 + tf > j.t1);
+    if (ia < 0 || ib < 0) return { err: 'The prices for this trade are not in the loaded market.' };
+    const from = Math.max(0, ia - 5);
+    return { tf, cs: all.slice(from, ib + 6), a: ia - from, b: ib - from };
+  }
+  function tradeChart(j) {
+    const d = tradeCandles(j);
+    if (d.err) return '<div class="tcnone muted sm">' + d.err + '</div>';
+    const cs = d.cs, W = 340, H = 210, R = 52, T = 10, B = 22, n = cs.length, cw = (W - R) / n;
+    const px = [j.entry, j.exit, j.sl, j.tp].filter((v) => v != null && isFinite(v));
+    let lo = Math.min.apply(null, cs.map((c) => c.low).concat(px)), hi = Math.max.apply(null, cs.map((c) => c.high).concat(px));
+    const pd = (hi - lo) * 0.06 || 1; lo -= pd; hi += pd;
+    const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B), x = (i) => i * cw + cw / 2, f = (v) => v.toFixed(1);
+    const x0 = d.a * cw, x1 = (d.b + 1) * cw, ye = y(j.entry), win = j.pnl >= 0;
+    let s = '<svg class="tcsvg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Chart of this trade">';
+    // position boxes, like the trade is still open: green to the target, red to the stop
+    if (j.tp) s += '<rect x="' + f(x0) + '" y="' + f(Math.min(ye, y(j.tp))) + '" width="' + f(x1 - x0) + '" height="' + f(Math.abs(y(j.tp) - ye)) + '" fill="rgba(38,166,154,.16)"/>';
+    if (j.sl != null) s += '<rect x="' + f(x0) + '" y="' + f(Math.min(ye, y(j.sl))) + '" width="' + f(x1 - x0) + '" height="' + f(Math.abs(y(j.sl) - ye)) + '" fill="rgba(239,83,80,.16)"/>';
+    cs.forEach((c, i) => {
+      const up = c.close >= c.open, col = up ? '#26a69a' : '#ef5350', bt = y(Math.max(c.open, c.close)), bh = Math.max(1, y(Math.min(c.open, c.close)) - bt), op = i < d.a || i > d.b ? 0.55 : 1;
+      s += '<g opacity="' + op + '"><line x1="' + f(x(i)) + '" x2="' + f(x(i)) + '" y1="' + f(y(c.high)) + '" y2="' + f(y(c.low)) + '" stroke="' + col + '" stroke-width="1"/>' +
+        '<rect x="' + f(x(i) - cw * 0.34) + '" y="' + f(bt) + '" width="' + f(cw * 0.68) + '" height="' + f(bh) + '" fill="' + col + '" rx="0.6"/></g>';
+    });
+    const line = (v, col, dash) => '<line x1="' + f(x0) + '" x2="' + f(x1) + '" y1="' + f(y(v)) + '" y2="' + f(y(v)) + '" stroke="' + col + '" stroke-width="1.2"' + (dash ? ' stroke-dasharray="3 3"' : '') + '/>';
+    if (j.tp) s += line(j.tp, '#26a69a', 1);
+    if (j.sl != null) s += line(j.sl, '#ef5350', 1);
+    s += line(j.entry, '#c2c6cc', 0);
+    // entry to exit path, then where it closed
+    if (j.exit != null) s += '<line x1="' + f(x(d.a)) + '" y1="' + f(ye) + '" x2="' + f(x(d.b)) + '" y2="' + f(y(j.exit)) + '" stroke="#e6e8eb" stroke-width="1" stroke-dasharray="2 3" opacity=".7"/>' +
+      '<circle cx="' + f(x(d.b)) + '" cy="' + f(y(j.exit)) + '" r="3.6" fill="' + (win ? '#26a69a' : '#ef5350') + '" stroke="#141619" stroke-width="1.4"/>';
+    s += '<circle cx="' + f(x(d.a)) + '" cy="' + f(ye) + '" r="3.2" fill="#e6e8eb" stroke="#141619" stroke-width="1.4"/>';
+    // price labels on the right, nudged apart so they never overlap
+    const L = [[j.tp, 'TP', '#26a69a'], [j.entry, 'Entry', '#c2c6cc'], [j.sl, 'SL', '#ef5350']].filter((l) => l[0] != null).map((l) => ({ v: l[0], n: l[1], c: l[2], y: y(l[0]) })).sort((p, q) => p.y - q.y);
+    for (let q = 1; q < L.length; q++) if (L[q].y - L[q - 1].y < 22) L[q].y = L[q - 1].y + 22;
+    L.forEach((l) => { const yy = Math.min(H - 12, Math.max(10, l.y)); s += '<rect x="' + (W - R + 4) + '" y="' + f(yy - 10) + '" width="' + (R - 4) + '" height="20" rx="5" fill="' + l.c + '" opacity=".18"/><text x="' + (W - R + 8) + '" y="' + f(yy - 1.5) + '" fill="' + l.c + '" font-size="7.5">' + l.n + '</text><text x="' + (W - R + 8) + '" y="' + f(yy + 7) + '" fill="' + l.c + '" font-size="8" font-weight="600">' + l.v.toFixed(E.DEC) + '</text>'; });
+    const tl = (c) => new Date(c.time * 1000).toISOString().slice(d.tf >= 1440 ? 5 : 11, d.tf >= 1440 ? 10 : 16);
+    s += '<text x="' + f(x(d.a)) + '" y="' + (H - 6) + '" fill="#8d929a" font-size="8" text-anchor="middle">' + tl(cs[d.a]) + '</text>';
+    if (d.b - d.a > 3) s += '<text x="' + f(x(d.b)) + '" y="' + (H - 6) + '" fill="#8d929a" font-size="8" text-anchor="middle">' + tl(cs[d.b]) + '</text>';
+    return '<div class="tchart">' + s + '</svg><div class="tcleg muted"><span>' + tfLabel(d.tf) + ' chart</span><span>5 candles before and after</span></div></div>';
+  }
   function tradeSheet(i) {
     const j = (P.journal || [])[i]; if (!j) return;
-    const tl = (P.tlog || []).find((x) => x.t0 === j.t0 && x.t1 === j.t1), acct = j.acct !== undefined ? j.acct : tl ? tl.acct : null;
-    const px = (v) => (v == null ? null : (+v).toFixed(E.DEC)), fl = j.flags || {};
-    const VERD = { clean: 'Clean, and you said so', accountable: 'Mistake, and you owned it', overclaimed: 'Said on plan, the log disagrees', harsh: 'Too hard on yourself' };
+    const tl = (P.tlog || []).find((x) => x.t0 === j.t0 && x.t1 === j.t1), acct = j.acct !== undefined ? j.acct : tl ? tl.acct : null, fl = j.flags || {};
     const offs = [['Skipped checklist items', fl.incomplete], ['Risked more than plan', fl.risk], ['Took below-minimum RR', fl.rr], ['Broke daily limits', fl.limits], ['Widened a stop', fl.widened], ['Closed by hand', fl.manual]].filter((x) => x[1]);
-    let b = '<div class="resbig ' + sgnc(j.pnl) + '">' + fmt(j.pnl) + ' <span class="muted">(' + (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R)</span></div>';
-    b += '<div class="dvsec"><h4>Trade</h4>' + dvr('Opened', fdate(j.t0)) + dvr('Closed', fdate(j.t1)) + dvr('Market session', sessName(j.t0)) + dvr('Account', esc(acctName(acct))) +
-      dvr('Entry', px(j.entry)) + dvr('Exit', px(j.exit)) + dvr('Stop loss', px(j.sl)) + dvr('Target', px(j.tp)) + dvr('Size', j.units) + dvr('How it ended', esc(RSN[j.reason] || j.reason || '')) + '</div>';
-    b += '<div class="dvsec"><h4>Review</h4>' + dvr('Process score', j.max ? j.score + '/' + j.max : null) + dvr('Bonus', j.bonus ? '+' + j.bonus : null) +
-      dvr('Followed the plan (you said)', { yes: 'Yes, fully', partly: 'Partly', no: 'No' }[j.said]) + dvr('Honesty', j.honesty != null ? ['No honesty', 'Accountable', 'Fully honest'][j.honesty] : null) + dvr('Verdict', VERD[j.verdict]) + '</div>';
-    if (j.checks && j.checks.length) b += '<div class="dvsec"><h4>Checklist</h4>' + j.checks.map((c) => '<div class="ckrow ' + (c.ok ? 'ok' : 'no') + '"><span>' + (c.ok ? '&#10003;' : '&#10005;') + '</span>' + esc(c.l) + '<i>' + c.g + '</i></div>').join('') + '</div>';
-    if (offs.length) b += '<div class="dvsec"><h4>Off plan</h4>' + offs.map((x) => '<div class="ckrow no"><span>&#10005;</span>' + x[0] + '</div>').join('') + '</div>';
-    b += dvtx('Why you took it', j.why) + dvtx('Your review', j.note);
+    const rsn = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by you', BREACH: 'Closed by account rules', WEEKEND: 'Closed for the weekend', STOPOUT: 'Margin stop-out' }[j.reason] || RSN[j.reason] || '';
+    // 1. the trade on the chart
+    let b = '<div class="resbig ' + sgnc(j.pnl) + '">' + fmt(j.pnl) + ' <span class="muted">(' + (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R)</span></div>' +
+      '<div class="tmeta muted sm">' + esc(rsn) + ' &middot; ' + fdate(j.t0).slice(0, 16) + ' to ' + (fdate(j.t1).slice(0, 10) === fdate(j.t0).slice(0, 10) ? fdate(j.t1).slice(11, 16) : fdate(j.t1).slice(0, 16)) + ' &middot; ' + esc(sessName(j.t0)) + ' &middot; ' + esc(acctName(acct)) + '</div>' + tradeChart(j);
+    // 2. the checklist exactly as it was ticked when the trade closed
+    const C = j.checks || [], grp = (g, h, lab) => { const r = C.filter((c) => c.g === g); return r.length ? '<h4>' + h + '</h4>' + r.map((c) => '<div class="inl ro"><i class="rbox' + (c.ok ? ' on' : '') + '">' + (c.ok ? '&#10003;' : '') + '</i><span>' + esc(lab ? lab(c.l) : c.l) + '</span></div>').join('') : ''; };
+    if (C.length) b += '<div class="dvsec"><h4 class="dvh">Your checklist</h4><div class="chk ro">' + grp('Step', 'Your steps') + grp('Confluence', 'Confluences') + grp('Not true', 'Confirm none of these were true', (l) => l + ' (not true)') + '</div></div>';
+    if (j.why) b += '<div class="dvsec"><h4>Why did you take it?</h4><p class="dvtx">' + esc(j.why) + '</p></div>';
+    // 3. the review: what was answered, then the result screen
+    if (j.said) b += '<div class="dvsec"><h4 class="dvh">Did you follow your plan?</h4><div class="seg ro">' + [['yes', 'Yes, fully'], ['partly', 'Partly'], ['no', 'No']].map((o) => '<button disabled class="' + (j.said === o[0] ? 'sel' : '') + '">' + o[1] + '</button>').join('') + '</div></div>';
+    if (j.note) b += '<div class="dvsec"><h4>What you did well, what you would change</h4><p class="dvtx">' + esc(j.note) + '</p></div>';
+    if (j.max || j.verdict) b += '<div class="dvsec tscore">' + (j.max ? '<div class="srow"><span>Score</span><b class="' + (j.score >= j.max ? 'up' : 'dn') + '">' + j.score + '/' + j.max + (j.bonus ? ' <span class="up">+' + j.bonus + '</span>' : '') + '</b></div>' : '') +
+      (j.honesty != null ? '<div class="srow"><span>Honesty &middot; ' + ['No honesty', 'Accountable', 'Fully honest'][j.honesty] + '</span><b class="' + (j.honesty === 2 ? 'up' : j.honesty === 0 ? 'dn' : '') + '">' + j.honesty + '/2</b></div>' : '') +
+      (offs.length ? offs.map((x) => '<div class="ckrow no"><span>&#10005;</span>' + x[0] + '</div>').join('') : '') + (VTXT[j.verdict] ? '<p class="vt">' + VTXT[j.verdict] + '</p>' : '') + '</div>';
     detailSheet({ title: (j.dir > 0 ? 'Long' : 'Short') + ' trade', sub: j.at ? whenIrl(j.at) : null, body: b, obj: j, again: () => tradeSheet(i), delLabel: 'Delete entry',
       del: () => { if (confirm('Delete this entry? XP stays.')) { P.journal.splice(i, 1); saveP(); closeModal(); renderStats(); } } });
   }
