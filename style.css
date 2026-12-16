@@ -900,3 +900,15 @@ body.fschart #tradebar{padding-top:2px}
 .sheet.dv #rf_add{width:100%;margin:0}
 .sheet.dv .dvdel{display:block;margin:18px auto 4px;color:var(--dn)}
 .wbadge svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+
+/* v0.51 journal entry replay */
+.sheet.dv .tmeta{margin:-2px 0 10px}
+.tchart{background:var(--bg);border-radius:14px;padding:8px 6px 6px;margin-top:4px}
+.tcsvg{display:block;width:100%;height:210px}
+.tcleg{display:flex;justify-content:space-between;font-size:11px;padding:4px 4px 0}
+.tcnone{background:var(--raise);border-radius:14px;padding:14px;text-align:center}
+.sheet.dv .dvh{color:var(--tx);font-size:15px}
+.chk.ro h4{margin:10px 0 2px}
+.inl.ro{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:8px 0;color:var(--tx)}.inl.ro .rbox{flex:none;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--mu2);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:700}.inl.ro .rbox.on{background:var(--up);border-color:var(--up);color:#fff}.inl.ro .rbox:not(.on)+span{color:var(--mu)}
+.seg.ro button{cursor:default}.seg.ro button:not(.sel){opacity:.55}
+.tscore{background:var(--raise);border-radius:14px;padding:6px 12px}.tscore .vt{margin:6px 0 4px;font-size:13px;color:var(--tx2)}
