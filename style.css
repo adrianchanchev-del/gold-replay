@@ -912,3 +912,40 @@ body.fschart #tradebar{padding-top:2px}
 .inl.ro{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:8px 0;color:var(--tx)}.inl.ro .rbox{flex:none;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--mu2);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:700}.inl.ro .rbox.on{background:var(--up);border-color:var(--up);color:#fff}.inl.ro .rbox:not(.on)+span{color:var(--mu)}
 .seg.ro button{cursor:default}.seg.ro button:not(.sel){opacity:.55}
 .tscore{background:var(--raise);border-radius:14px;padding:6px 12px}.tscore .vt{margin:6px 0 4px;font-size:13px;color:var(--tx2)}
+/* ---------- mission board ---------- */
+.qpage{padding-bottom:90px}
+.qhead{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.qhi{flex:1;min-width:0}.qhi .pbar{margin:6px 0 3px}
+.qslots{font-weight:700;color:var(--mu);font-size:13px;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.qstamp{flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2.5px solid currentColor;font:800 15px/1 Georgia,'Times New Roman',serif;transform:rotate(-12deg);opacity:.9}
+.qstamp.big{width:52px;height:52px;font-size:26px;border-width:3px}
+.rE{color:#8a8f96}.rD{color:#3f9b6e}.rC{color:#3d7fc4}.rB{color:#8a5cc8}.rA{color:#d0663a}.rS{color:#c9a227}
+.qwood{position:relative;border-radius:10px;padding:46px 12px 18px;border:7px solid #4a2f1a;box-shadow:inset 0 0 30px rgba(0,0,0,.55),0 6px 18px rgba(0,0,0,.4);
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.08) 0 2px,transparent 2px 7px,rgba(255,255,255,.03) 7px 9px,transparent 9px 16px),
+  repeating-linear-gradient(0deg,transparent 0 58px,rgba(0,0,0,.35) 58px 61px),linear-gradient(180deg,#8a5a34,#6e4526 55%,#5e3a20)}
+.qsign{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#3b2414;color:#e8c98a;font:700 14px/1 Georgia,serif;letter-spacing:.12em;text-transform:uppercase;padding:7px 14px;border-radius:4px;box-shadow:0 2px 4px rgba(0,0,0,.5);white-space:nowrap}
+.qgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+.qcard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:0;padding:20px 11px 16px;min-height:150px;color:#3a2a17;font:13px/1.3 Georgia,'Times New Roman',serif;
+  background:radial-gradient(ellipse at 30% 20%,rgba(255,255,255,.35),transparent 60%),linear-gradient(175deg,#f1e4c3,#e2cf9f);transform:rotate(var(--tilt,0deg));filter:drop-shadow(0 3px 3px rgba(0,0,0,.45));
+  clip-path:polygon(0 3%,8% 0,19% 2%,31% 0,44% 2%,57% 0,70% 3%,83% 0,93% 2%,100% 0,98% 14%,100% 29%,97% 44%,100% 60%,98% 76%,100% 90%,97% 100%,85% 97%,72% 100%,60% 97%,47% 100%,34% 97%,21% 100%,9% 97%,0 100%,2% 84%,0 68%,3% 52%,0 36%,2% 19%)}
+.qcard b{font-size:15px;padding-right:34px}
+.qcard .qstamp{position:absolute;top:12px;right:9px}
+.qpin{position:absolute;top:5px;left:50%;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a7a,#b3261e 60%,#6d120d);box-shadow:0 2px 2px rgba(0,0,0,.4)}
+.qtk{font-size:12px;color:#5a4528;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.qrw{margin-top:auto;font-weight:700;color:#8a5a10}
+.qtag{font:600 11px/1.2 -apple-system,system-ui,sans-serif;color:#fff;background:#6d3b16;border-radius:4px;padding:3px 6px}
+.qcard.on{box-shadow:none}.qcard.on .qpin{background:radial-gradient(circle at 35% 35%,#9be7c4,#1f8a5b 60%,#0d4a30)}
+.qcard.cool{opacity:.55}
+.qcard.sealed{align-items:center;justify-content:center;background:linear-gradient(175deg,#d9c79c,#bfa972)}
+.qwax{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:800 18px Georgia,serif;color:#f3d7cf;background:radial-gradient(circle at 35% 35%,#c2443a,#7e1712 70%);box-shadow:0 2px 3px rgba(0,0,0,.4)}
+.qempty{grid-column:1/-1;text-align:center;color:#f0d9b0;font-family:Georgia,serif}
+.qstars{color:#b8860b;letter-spacing:1px;font-size:13px}.qstars i{font-style:normal;color:rgba(0,0,0,.18)}
+.qdone{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:8px 0}.qdone .qstamp{width:26px;height:26px;font-size:13px}.qdone b{flex:1}
+.qpaper{position:relative;margin:-2px 0 14px;padding:18px 16px;border-radius:6px;color:#3a2a17;font-family:Georgia,'Times New Roman',serif;background:linear-gradient(175deg,#f1e4c3,#e2cf9f)}
+.qpaper h3{margin:2px 0 4px;padding-right:50px}.qpaper .qstamp{position:absolute;top:14px;right:14px;width:42px;height:42px;font-size:21px}
+.qkind{font:700 11px/1 -apple-system,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#7b6240}
+.qtask{font-size:15px;margin:10px 0 6px}.qrules{margin:0 0 10px;padding-left:18px;font-size:13px}
+.qmeta{display:grid;gap:6px;font-size:13px;border-top:1px dashed rgba(58,42,23,.35);padding-top:10px}.qmeta b{display:block;font:700 10px/1.4 -apple-system,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#7b6240}
+.qprog{margin-top:12px;font-size:12px}.qprog .pbar{background:rgba(58,42,23,.18)}.qprog .pbar i{background:#8a5a10}
+.qsteps{list-style:none;padding:0;margin:8px 0 0;font-size:13px}.qsteps li:before{content:'\25CB  ';color:#7b6240}.qsteps li.ok:before{content:'\2713  ';color:#1f8a5b}
+.qup{font-weight:700;color:var(--gold)}

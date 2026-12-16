@@ -4,13 +4,14 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.51.1', BUILD = 'gr-v105';
+  const APP_VERSION = '0.52.0', BUILD = 'gr-v106';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
     replay: '<svg viewBox="0 0 24 24"><path d="M7 3v3M7 14v4M7 6h0M5 6h4v8H5zM17 6v3M17 17v3M15 9h4v8h-4z"/></svg>',
     stats: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     plan: '<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4"/></svg>',
+    board: '<svg viewBox="0 0 24 24"><path d="M3 5h18v12H3zM6 17l-1.5 4M18 17l1.5 4M6.5 8h5v6h-5zM14 8h4v4h-4z"/></svg>',
     settings: '<svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   };
   const SPEEDS = [1, 2, 5, 15, 60];
@@ -402,13 +403,14 @@
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
     if (t !== 'replay') destroyChart();
     $('#app').innerHTML = '<div id="view"></div><div class="dock">' + (t === 'replay' && S ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
-      [['replay', 'Replay'], ['stats', 'Journal & Data'], ['plan', 'Plan'], ['settings', 'Settings']].map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
+      [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Board']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
       (t === 'replay' && S ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
     document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (b.dataset.tab !== tab) showTab(b.dataset.tab); });
     { const fbb = $('#fb_btn'); if (fbb) fbb.onclick = () => feedbackSheet(); }
     if (t === 'replay') (S ? renderReplay() : renderStart());
     else if (t === 'stats') renderStats();
     else if (t === 'settings') renderSettings();
+    else if (t === 'board') renderBoard();
     else renderPlan();
   }
 
@@ -584,7 +586,7 @@
     $('#al_ok').onclick = () => { if (al.kind === 'fail') { closeModal(); runEnd(); } else { closeModal(); setTimeout(flushAlerts, 40); } };
   }
   function acctFail(a, reason) {
-    a.status = 'failed'; a.fail = { reason, t: E.t(S.cur) };
+    a.status = 'failed'; a.fail = { reason, t: E.t(S.cur) }; qEvent('fail', { a });
     pushAlert({ kind: 'fail', title: a.type === 'live' ? 'Account closed' : 'Challenge failed', html: '<p class="dn"><b>' + esc(reason) + '</b></p><p class="muted sm">' + (a.type === 'live' ? 'Your live account balance reached zero.' : 'The rules of this account were broken. You can start a new attempt from the account card.') + '</p>' });
     saveP();
   }
@@ -609,7 +611,7 @@
     const last = a.phase >= c.ph.length - 1;
     a.hint = 0; a.timeUp = false; a.days = {}; a.void = 0; a.bal = a.base = c.size; a.hw = c.size; a.dayStart = c.size; S.balance = c.size; S.startBal = c.size; S.dayStartBal = c.size;
     if (last) {
-      a.stage = 'funded'; a.cycleDay = a.lastDay; a.phaseDay = a.lastDay;
+      a.stage = 'funded'; a.cycleDay = a.lastDay; a.phaseDay = a.lastDay; qEvent('stage', { a });
       pushAlert({ kind: 'info', title: 'You are funded', html: '<p>All phases passed. The balance is reset to <b>' + fmt(c.size) + '</b> and payout rules now apply (' + c.split + '% split).</p><p class="muted sm">Open the account card to see when you can request a payout.</p>' });
     } else {
       a.phase++; a.phaseDay = a.lastDay;
@@ -670,7 +672,7 @@
   function doPayout(a) {
     const p = payoutCheck(a); if (!p.ok) return;
     a.bal -= p.gross; a.hw = a.bal; a.dayStart = a.bal; a.earned = (a.earned || 0) + p.net; coinTx(Math.floor(p.net / COIN.pay), 'Payout from ' + a.name); a.payouts = a.payouts || [];
-    a.payouts.push({ t: a.lastT, gross: p.gross, net: p.net }); a.days = {}; a.cycleDay = a.lastDay; saveP();
+    a.payouts.push({ t: a.lastT, gross: p.gross, net: p.net }); a.days = {}; a.cycleDay = a.lastDay; saveP(); qEvent('payout', { a, gross: p.gross });
   }
 
   // ---------- gold coins ----------
@@ -679,8 +681,8 @@
   const coins = () => (P.coins || 0);
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
-  const pro = () => !window.Sync || !Sync.pro || Sync.pro();
-  const PERKS = [['Deep stats', 'See which sessions, weekdays and setups make or lose you money. Export every trade to CSV.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.'], ['Advanced and Expert levels', 'Harder challenges for serious traders. Coming soon.']];
+  const pro = () => sActive() || !window.Sync || !Sync.pro || Sync.pro();
+  const PERKS = [['Deep stats', 'See which sessions, weekdays and setups make or lose you money. Export every trade to CSV.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.'], ['Advanced and Expert levels', 'Harder challenges for serious traders. Coming soon.'], ['The Board', 'Bored of the same routine sessions? Something is waiting for traders who want a real challenge.']];
   // Small icons: a lock on things Premium unlocks, a crown for Premium itself.
   const LOCK = '<svg class="lockic" viewBox="0 0 24 24" aria-label="Premium"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
   const CROWN = '<svg class="crownic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg>';
@@ -704,6 +706,146 @@
     if (d > 0 && !/^(Cashed out|Withdrawal)/.test(why)) P.coinsEarned = Math.round(((P.coinsEarned || 0) + d) * 100) / 100;
     (P.coinLog = P.coinLog || []).push({ t: Date.now(), d, why, bal: P.coins });
     if (P.coinLog.length > 400) P.coinLog.splice(0, P.coinLog.length - 400);
+  }
+
+  // ---------- mission board (Premium) ----------
+  // Quest notices on a wooden board. Ranks E to S. Rank points = stars x rank bonus; bars in QNEED.
+  // Everything lives in P.quest, which syncs with the profile, so it survives a Premium lapse.
+  const QRANKS = ['E', 'D', 'C', 'B', 'A', 'S'];
+  const QNEED = { E: 7, D: 11, C: 17, B: 26, A: 39 };
+  const QPEN = { C: [0.2, 1], B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
+  const QDAY = 864e5, QKEEP = 60 * QDAY, QSLOTS = 3;
+  const acctMade = (a) => +String(a.id || '').slice(1) || 0; // account ids are 'a' + creation time
+  const QUESTS = [
+    { id: 'steady', rank: 'E', stars: 2, gold: 10, title: 'Steady Hand', task: 'Make 2% profit on your Practice account.',
+      rules: ['Risk 1% or less on every trade.', 'A trade that risks more than 1% resets your progress to zero.'], fail: null },
+    { id: 'ground', rank: 'S', stars: 3, gold: 3000, title: 'From the Ground Up', task: 'Open a $100 live account. Through any means, get a 10% payout on a $200k funded account.',
+      rules: ['Open a new $100 live account after accepting.', 'Open a new funded prep account of $200k or more.', 'Take one payout of at least 10% of its size ($20,000 on $200k).'], fail: 'Your $200k funded account breaks a rule.' },
+  ];
+  const qDef = (id) => QUESTS.find((x) => x.id === id);
+  const qRi = (r) => QRANKS.indexOf(r);
+  function QS() {
+    const q = P.quest = P.quest || {};
+    q.rank = q.rank || 'E'; q.pts = q.pts || 0; q.done = q.done || {}; q.hard = q.hard || {}; q.act = q.act || []; q.cool = q.cool || {}; q.sUntil = q.sUntil || 0;
+    return q;
+  }
+  // S rank keeps the board even after free Premium pauses, so they can win it back.
+  function boardOn() { return pro() || !!(P && P.quest && P.quest.rank === 'S'); }
+  function sActive() { return !!(P && P.quest && P.quest.rank === 'S' && P.quest.sUntil > Date.now()); }
+  const qPts = (d) => (qRi(d.rank) > qRi(QS().rank) ? Math.ceil(d.stars * 1.5) : qRi(d.rank) < qRi(QS().rank) ? 0 : d.stars);
+  const qFee = (d) => Math.min(coins(), Math.round(d.gold * 0.1 * 100) / 100);
+  const STARS = (n) => '<span class="qstars">' + '&#9733;'.repeat(n) + '<i>' + '&#9733;'.repeat(3 - n) + '</i></span>';
+  // progress 0..1 and a line of text, per mission
+  function qProg(x) {
+    const d = qDef(x.id);
+    if (d.id === 'steady') { const f = x.base > 0 ? x.pnl / x.base * 100 : 0; return { f: Math.max(0, f / 2), txt: (f >= 0 ? '+' : '') + f.toFixed(2) + '% of +2%' }; }
+    if (d.id === 'ground') { const n = [x.live, x.fund, x.funded].filter(Boolean).length; return { f: n / 4, txt: n + ' of 4 steps' }; }
+    return { f: 0, txt: '' };
+  }
+  function qNotify(title, html) {
+    if (S) { pushAlert({ kind: 'info', title, html }); setTimeout(flushAlerts, 60); }
+    else { modal('<h3>' + title + '</h3>' + html + '<button class="btn big" id="qn_ok">OK</button>'); $('#qn_ok').onclick = closeModal; }
+  }
+  function qComplete(x) {
+    const q = QS(), d = qDef(x.id), pts = qPts(d);
+    q.act = q.act.filter((y) => y !== x); q.done[d.id] = Date.now();
+    coinTx(d.gold, 'Mission cleared: ' + d.title);
+    if (d.stars === 3 && d.rank === q.rank) q.hard[q.rank] = 1;
+    q.pts += pts;
+    let up = '';
+    while (QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; up = q.rank; }
+    if (up === 'S') q.sUntil = Date.now() + QKEEP;
+    if (q.rank === 'S' && d.rank === 'S' && d.stars === 3) q.sUntil = Date.now() + QKEEP;
+    saveP();
+    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p><p>+' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + '</p>' +
+      (up ? '<p class="qup">Rank up! You are now rank <b>' + up + '</b>.' + (up === 'S' ? ' Premium is yours free while you keep S active.' : '') + '</p>' : ''));
+  }
+  function qFail(x) {
+    const q = QS(), d = qDef(x.id), pen = QPEN[d.rank] || [0, 0], g = Math.min(coins(), Math.round(d.gold * pen[0] * 100) / 100);
+    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
+    if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
+    q.pts = Math.max(0, q.pts - pen[1]); saveP();
+    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p><p class="dn">' + esc(d.fail || '') + '</p><p>-' + g.toLocaleString('en-US') + ' gold &middot; -' + pen[1] + ' rank points</p><p class="muted sm">The notice returns to the board in 24 hours.</p>');
+  }
+  // events from trading: 'trade' (closed trade), 'acct' (account opened), 'stage' (funded), 'payout', 'fail'
+  function qEvent(type, o) {
+    if (!P || !P.quest || !P.quest.act || !P.quest.act.length) return;
+    QS().act.slice().forEach((x) => {
+      const a = o.a;
+      if (x.id === 'steady' && type === 'trade' && a && a.demo) {
+        if ((o.t.riskPct || 0) > 1 + 1e-9) { x.pnl = 0; x.base = a.bal; toast('Steady Hand: risk over 1%, progress reset'); }
+        else x.pnl += o.t.pnl;
+        if (x.base > 0 && x.pnl / x.base >= 0.02 - 1e-9) qComplete(x);
+      }
+      if (x.id === 'ground' && a && acctMade(a) >= x.at) {
+        const big = a.type === 'funded' && a.cfg && a.cfg.size >= 200000;
+        if (type === 'acct' && a.type === 'live' && a.size0 <= 100) x.live = 1;
+        if (type === 'acct' && big) { x.fund = 1; if (a.stage === 'funded') x.funded = 1; }
+        if (type === 'stage' && big) x.funded = 1;
+        if (type === 'fail' && big) qFail(x);
+        else if (type === 'payout' && big && x.live && o.gross >= a.cfg.size * 0.1 - 1e-6) qComplete(x);
+      }
+    });
+    saveP();
+  }
+  function qAccept(d) {
+    const q = QS();
+    if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' missions at once'); return; }
+    const x = { id: d.id, at: Date.now() };
+    if (d.id === 'steady') { const a = (P.accts || []).find((y) => y.demo); x.base = a ? a.bal : 1000; x.pnl = 0; }
+    q.act.push(x); saveP(); closeModal(); toast('Mission accepted'); renderBoard();
+  }
+  function qQuit(x) {
+    const q = QS(), d = qDef(x.id), fee = qFee(d);
+    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
+    if (fee > 0) coinTx(-fee, 'Quit mission: ' + d.title);
+    saveP(); closeModal(); toast('Mission dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); renderBoard();
+  }
+  function questSheet(d) {
+    const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
+    let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">Rank ' + d.rank + ' mission</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
+      '<p class="qtask">' + esc(d.task) + '</p><ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
+      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pts' : '') + '</span><span><b>Fails if</b>' + (d.fail ? esc(d.fail) : 'No failure conditions') + '</span>' +
+      (d.fail && QPEN[d.rank] ? '<span><b>Penalty</b>' + Math.round(QPEN[d.rank][0] * 100) + '% of reward in gold, ' + QPEN[d.rank][1] + ' rank points</span>' : '') + '</div>';
+    if (x) {
+      const p = qProg(x);
+      h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
+      if (d.id === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
+    }
+    h += '</div>';
+    if (x) h += '<button class="btn ghost big" id="q_quit">Quit mission (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
+    else if (cool) h += '<p class="muted sm center2">Back on the board in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</p>';
+    else h += '<button class="btn big" id="q_take">Accept mission</button>';
+    h += '<button class="btn ghost big" id="q_x">Close</button>';
+    modal(h, 'tall'); tapOut();
+    $('#q_x').onclick = closeModal;
+    const tk = $('#q_take'); if (tk) tk.onclick = () => qAccept(d);
+    const qt = $('#q_quit'); if (qt) qt.onclick = () => { qt.textContent = 'Tap again to quit'; qt.onclick = () => qQuit(x); };
+  }
+  function renderBoard() {
+    if (!boardOn()) { showTab('settings'); return; }
+    const q = QS(), ri = qRi(q.rank), need = QNEED[q.rank];
+    const vis = QUESTS.filter((d) => !q.done[d.id] && qRi(d.rank) <= ri + 1), sealed = QUESTS.filter((d) => !q.done[d.id] && qRi(d.rank) > ri + 1);
+    const cleared = QUESTS.filter((d) => q.done[d.id]);
+    const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
+    const note = (d, i) => {
+      const x = q.act.find((y) => y.id === d.id), cool = !x && q.cool[d.id] > Date.now(), p = x ? qProg(x) : null;
+      return '<button class="qcard' + (x ? ' on' : '') + (cool ? ' cool' : '') + '" data-q="' + d.id + '" style="--tilt:' + tilt(i) + 'deg"><i class="qpin"></i>' +
+        '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + '<span class="qtk">' + esc(d.task) + '</span>' +
+        '<span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
+    };
+    let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; inactive') : '') + '</b>' +
+      (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
+        : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + new Date(q.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '. Clear a 3-star S mission to extend.' : 'Clear a 3-star S mission to make S active again.') + '</span>') +
+      '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span></div>' +
+      '<div class="qwood"><div class="qsign">Mission Board</div><div class="qgrid">' + vis.map(note).join('') +
+      sealed.map((d) => '<button class="qcard sealed" data-seal="' + d.rank + '"><i class="qpin"></i><div class="qwax">' + d.rank + '</div><span class="qtk">Sealed</span></button>').join('') +
+      (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div></div>' +
+      (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
+      '<p class="muted sm">Quitting costs 10% of the reward. From rank C, failing a mission costs gold and rank points.</p></div>';
+    $('#view').innerHTML = h;
+    document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
+    document.querySelectorAll('[data-seal]').forEach((b) => (b.onclick = () => toast('Reach rank ' + QRANKS[qRi(b.dataset.seal) - 1] + ' to break this seal')));
   }
   const coinIco = '<svg class="coinico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="#dcb45c"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#a8832f" stroke-width="1.4"/></svg>';
   // Gold amount, plus "/goal" when the user has set a gold goal.
@@ -876,7 +1018,7 @@
       }
       const cost = acctCost(a); if (cost > coins()) { toast('Not enough coins: need ' + cost + ', you have ' + coins()); return; }
       coinTx(-cost, 'Opened ' + a.name);
-      acctInit(a); P.accts = P.accts || []; P.accts.push(a); P.curAcct = a.id; saveP(); closeModal(); renderStart();
+      acctInit(a); P.accts = P.accts || []; P.accts.push(a); P.curAcct = a.id; saveP(); closeModal(); qEvent('acct', { a }); renderStart();
     };
   }
   const hasDD = () => { const a = AC(); return !!(a && a.type === 'funded' && a.cfg && (a.cfg.dailyDD || a.cfg.maxDD)); };
@@ -2837,7 +2979,7 @@
     const t = S.open, ac = AC(); let sl = 0;
     if (ac && ac.cond && ac.cond.slip) { sl = slipAmt(tmin, ac.cond); if (reason === 'SL') sl = Math.abs(sl); else if (reason === 'TP') sl = 0; }
     E.closeTrade(t, price, tmin, reason, sl);
-    S.balance += t.pnl; S.open = null; recordHist(t, null); acctClose(t);
+    S.balance += t.pnl; S.open = null; recordHist(t, null); acctClose(t); qEvent('trade', { t, a: ac });
     if (S.jmode === 'end') {
       saveP(); drawTradebar(); drawLines(); refreshHud();
       toast(({ SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed', BREACH: 'Closed by account rules', WEEKEND: 'Closed for the weekend', STOPOUT: 'Margin stop-out' }[reason]) + ': ' + (t.pnl >= 0 ? '+' : '') + fmt(t.pnl) + ' (' + t.r.toFixed(2) + 'R)');
