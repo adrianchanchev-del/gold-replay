@@ -720,12 +720,12 @@
   // Everything lives in P.quest, which syncs with the profile, so it survives a Premium lapse.
   const QRANKS = ['E', 'D', 'C', 'B', 'A', 'S'];
   const QNEED = { E: 7, D: 11, C: 17, B: 26, A: 39 };
-  const QPEN = { C: [0.2, 1], B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
+  const QPEN = { B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
   const QDAY = 864e5, QKEEP = 60 * QDAY, QSLOTS = 3;
   const acctMade = (a) => +String(a.id || '').slice(1) || 0; // account ids are 'a' + creation time
   const QUESTS = [
     { id: 'steady', rank: 'E', stars: 2, gold: 10, title: 'Steady Hand', task: 'Make 2% profit on your Practice account.',
-      rules: ['Risk 1% or less on every trade.', 'A trade that risks more than 1% resets your progress to zero.'], fail: null },
+      rules: ['Trade on your Practice account.', 'Risk 1% or less on every trade.'], fail: 'You risk more than 1% on a trade.' },
     { id: 'ground', rank: 'S', stars: 3, gold: 3000, title: 'From the Ground Up', task: 'Open a $100 live account. Through any means, get a 10% payout on a $200k funded account.',
       rules: ['Open a new $100 live account after accepting.', 'Open a new funded prep account of $200k or more.', 'Take one payout of at least 10% of its size ($20,000 on $200k).'], fail: 'Your $200k funded account breaks a rule.' },
   ];
@@ -772,7 +772,7 @@
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
     if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
     q.pts = Math.max(0, q.pts - pen[1]); saveP();
-    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p><p class="dn">' + esc(d.fail || '') + '</p><p>-' + g.toLocaleString('en-US') + ' gold &middot; -' + pen[1] + ' rank points</p><p class="muted sm">The notice returns to the board in 24 hours.</p>');
+    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p><p class="dn">' + esc(d.fail || '') + '</p>' + (pen[1] ? '<p>-' + g.toLocaleString('en-US') + ' gold &middot; -' + pen[1] + ' rank points</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board in 24 hours.</p>');
   }
   // events from trading: 'trade' (closed trade), 'acct' (account opened), 'stage' (funded), 'payout', 'fail'
   function qEvent(type, o) {
@@ -780,8 +780,8 @@
     QS().act.slice().forEach((x) => {
       const a = o.a;
       if (x.id === 'steady' && type === 'trade' && a && a.demo) {
-        if ((o.t.riskPct || 0) > 1 + 1e-9) { x.pnl = 0; x.base = a.bal; toast('Steady Hand: risk over 1%, progress reset'); }
-        else x.pnl += o.t.pnl;
+        if ((o.t.riskPct || 0) > 1 + 1e-9) { qFail(x); return; }
+        x.pnl += o.t.pnl;
         if (x.base > 0 && x.pnl / x.base >= 0.02 - 1e-9) qComplete(x);
       }
       if (x.id === 'ground' && a && acctMade(a) >= x.at) {
@@ -793,39 +793,48 @@
         else if (type === 'payout' && big && x.live && o.gross >= a.cfg.size * 0.1 - 1e-6) qComplete(x);
       }
     });
-    saveP();
+    saveP(); qPins();
   }
   function qAccept(d) {
     const q = QS();
     if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' missions at once'); return; }
-    const x = { id: d.id, at: Date.now() };
+    const x = { id: d.id, at: Date.now(), pin: Date.now() };
     if (d.id === 'steady') { const a = (P.accts || []).find((y) => y.demo); x.base = a ? a.bal : 1000; x.pnl = 0; }
-    q.act.push(x); saveP(); closeModal(); toast('Bounty accepted'); renderBoard();
+    q.act.push(x); saveP(); closeModal(); toast('Bounty accepted'); if (tab === 'board') renderBoard(); qPins();
   }
   function qQuit(x) {
     const q = QS(), d = qDef(x.id), fee = qFee(d);
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
     if (fee > 0) coinTx(-fee, 'Quit mission: ' + d.title);
-    saveP(); closeModal(); toast('Bounty dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); renderBoard();
+    saveP(); closeModal(); toast('Bounty dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); if (tab === 'board') renderBoard(); qPins();
+  }
+  // Replay top bar: board icon at the far right, pinned bounties to its left (newest next to the icon).
+  function qPins() {
+    const el = $('#qpins'); if (!el) return;
+    const L = ((P.quest && P.quest.act) || []).filter((x) => x.pin).sort((a, b) => a.pin - b.pin).slice(-QSLOTS);
+    const top = $('#rptop'); if (top) top.classList.toggle('hasq', L.length > 0);
+    el.innerHTML = L.map((x) => { const d = qDef(x.id), p = qProg(x); return '<button class="qpin1" data-qp="' + d.id + '" title="' + esc(d.title) + '"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><i style="width:' + Math.min(100, p.f * 100).toFixed(0) + '%"></i></button>'; }).join('');
+    el.querySelectorAll('[data-qp]').forEach((b) => (b.onclick = () => { pause(); questSheet(qDef(b.dataset.qp)); }));
   }
   function questSheet(d) {
     const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">Rank ' + d.rank + ' mission</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       '<p class="qtask">' + esc(d.task) + '</p><ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
-      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pts' : '') + '</span><span><b>Fails if</b>' + (d.fail ? esc(d.fail) : 'No failure conditions') + '</span>' +
-      (d.fail && QPEN[d.rank] ? '<span><b>Penalty</b>' + Math.round(QPEN[d.rank][0] * 100) + '% of reward in gold, ' + QPEN[d.rank][1] + ' rank points</span>' : '') + '</div>';
+      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pts' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
+      '<span><b>Penalties</b>' + (d.fail && QPEN[d.rank] ? Math.round(QPEN[d.rank][0] * 100) + '% of the reward in gold and ' + QPEN[d.rank][1] + ' rank points' : 'None') + '</span></div>';
     if (x) {
       const p = qProg(x);
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
       if (d.id === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
     }
     h += '</div>';
-    if (x) h += '<button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
+    if (x) h += '<button class="btn big" id="q_pin">' + (x.pin ? 'Unpin from replay bar' : 'Pin to replay bar') + '</button><button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
     else if (cool) h += '<p class="muted sm center2">Back on the board in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</p>';
     else h += '<button class="btn big" id="q_take">Accept bounty</button>';
     h += '<button class="btn ghost big" id="q_x">Close</button>';
-    modal(h, 'tall'); tapOut();
+    modal(h, 'tall qsheet'); tapOut();
     $('#q_x').onclick = closeModal;
+    const pn = $('#q_pin'); if (pn) pn.onclick = () => { x.pin = x.pin ? 0 : Date.now(); saveP(); qPins(); questSheet(d); };
     const tk = $('#q_take'); if (tk) tk.onclick = () => qAccept(d);
     const qt = $('#q_quit'); if (qt) qt.onclick = () => {
       modal('<h3>Quit this bounty?</h3><p>You are going to lose <b>' + qFee(d).toLocaleString('en-US') + ' gold</b> (10% of the reward) if you proceed.</p><div class="tbtns"><button class="ghost2" id="qq_no">Cancel</button><button class="sell" id="qq_go">Proceed</button></div>');
@@ -1186,7 +1195,7 @@
       '<div id="rptop"><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
       '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button>' +
-      '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button></div>' +
+      '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + (boardOn() ? '<span id="qpins" class="qpins"></span><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '</button>' : '') + '</div>' +
       '<div id="chartwrap"><div id="chart"></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
@@ -1214,6 +1223,7 @@
     $('#c_hist').onclick = () => { pause(); openHistory(); };
     $('#c_fb').onclick = () => { pause(); feedbackSheet(); };
     $('#c_note').onclick = toggleNote;
+    { const cb = $('#c_board'); if (cb) cb.onclick = () => { pause(); showTab('board'); }; qPins(); }
     $('#c_end').onclick = endSession;
     // Left-side menu: everything except the chart, play / next candle and Buy / Sell lives here.
     const rp = $('.rp'), dMenu = (on) => { clearTimeout(hovT); rp.classList.remove('dhover'); rp.classList.toggle('dopen', on); if (on) pause(); else { rp.classList.remove('dtopen'); closeFavPop(); } };
