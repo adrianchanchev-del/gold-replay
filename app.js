@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.53.0', BUILD = 'gr-v110';
+  const APP_VERSION = '0.53.1', BUILD = 'gr-v111';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1042,13 +1042,13 @@
   function dwForm(a, mode, val) {
     const upg = usdPerGold(a), maxW = Math.max(0, Math.floor((a.bal - 1) / upg)), dep = mode === 'dep', v = Math.max(0, parseInt(val, 10) || 0);
     const usd = v * upg, bad = v > 0 && (dep ? v > coins() : v > maxW);
-    modal('<h3>Withdraw / Add</h3><div class="seg"><button data-dw="wd" class="' + (dep ? '' : 'sel') + '">Withdraw</button><button data-dw="dep" class="' + (dep ? 'sel' : '') + '">Add</button></div>' +
+    modal('<h3>Deposit / Withdraw</h3><div class="seg"><button data-dw="dep" class="' + (dep ? 'sel' : '') + '">Deposit</button><button data-dw="wd" class="' + (dep ? '' : 'sel') + '">Withdraw</button></div>' +
       '<label class="lbl">Account</label><div class="srow"><span>' + esc(a.name) + ' &middot; 1:' + a.lev + '</span><b>' + fmt(a.bal) + '</b></div>' +
-      '<label class="lbl">Gold to ' + (dep ? 'add' : 'withdraw') + '</label><input type="number" inputmode="numeric" step="1" min="0" id="dw_v" value="' + (v || '') + '" placeholder="0">' +
+      '<label class="lbl">Gold to ' + (dep ? 'deposit' : 'withdraw') + '</label><input type="number" inputmode="numeric" step="1" min="0" id="dw_v" value="' + (v || '') + '" placeholder="0">' +
       '<div class="muted sm">' + (dep ? 'Wallet: ' + Math.floor(coins()) + ' gold.' : 'Up to ' + maxW + ' gold can leave the account.') + ' 1 gold = ' + fmt(upg, upg % 1 ? 2 : 0) + ' on this account.</div>' +
       '<div class="srow"><span>' + (dep ? 'Adds' : 'Removes') + '</span><b id="dw_usd">' + fmt(usd) + '</b></div><div class="srow"><span>New balance</span><b id="dw_nb" class="' + (bad ? 'dn' : '') + '">' + fmt(a.bal + (dep ? usd : -usd)) + '</b></div>' +
       '<p class="dn sm" id="dw_err">' + (bad ? (dep ? 'Not enough gold.' : 'More than the account can give up.') : '') + '</p>' +
-      '<div class="tbtns"><button class="ghost2" id="dw_x">Cancel</button><button class="buy" id="dw_ok"' + (v > 0 && !bad ? '' : ' disabled') + '>' + (dep ? 'Add' : 'Withdraw') + '</button></div>');
+      '<div class="tbtns"><button class="ghost2" id="dw_x">Cancel</button><button class="buy" id="dw_ok"' + (v > 0 && !bad ? '' : ' disabled') + '>' + (dep ? 'Deposit' : 'Withdraw') + '</button></div>');
     document.querySelectorAll('[data-dw]').forEach((b) => (b.onclick = () => dwForm(a, b.dataset.dw, $('#dw_v').value)));
     $('#dw_v').oninput = () => {
       const n = Math.max(0, parseInt($('#dw_v').value, 10) || 0), u = n * upg, bd = n > 0 && (dep ? n > coins() : n > maxW);
@@ -1059,7 +1059,7 @@
     $('#dw_ok').onclick = () => {
       const v = Math.max(0, parseInt($('#dw_v').value, 10) || 0), usd = v * upg; if (!(v > 0) || (dep ? v > coins() : v > maxW)) return; const d = dep ? usd : -usd;
       coinTx(dep ? -v : v, (dep ? 'Deposit to ' : 'Withdrawal from ') + a.name); a.bal += d; a.size0 += d; a.base = (a.base || 0) + d; a.hw = dep ? Math.max(a.hw || 0, a.bal) : Math.min(a.hw || a.bal, a.bal); a.dayStart = (a.dayStart || 0) + d;
-      saveP(); closeModal(); renderStart(); toast((dep ? 'Added ' : 'Withdrew ') + fmt(usd, 0));
+      saveP(); closeModal(); renderStart(); toast((dep ? 'Deposited ' : 'Withdrew ') + fmt(usd, 0));
     };
   }
   // Practice reset: back to $100 for 1 gold. Free only as a rescue (no gold and under $10 left), so nobody gets stuck.
@@ -1111,7 +1111,7 @@
         (a0.status !== 'active' ? '<button class="btn big" id="ac_again">' + (a0.demo ? 'Reset practice account' : 'New attempt (' + acctCost(a0) + ' gold)') + '</button>' : '') +
         '<button class="morebtn' + (acMore ? ' open' : '') + '" id="ac_more">' + (acMore ? 'Show less' : 'Show more') + chev + '</button>' +
         '<div id="ac_morebox"' + (acMore ? '' : ' hidden') + '>' + acctMoreHtml(a0) +
-        '<div class="tbtns"><button class="ghost2" id="ac_rules">Rules and progress</button>' + (a0.demo ? '<button class="ghost2" id="ac_reset">Reset (1 gold)</button>' : a0.status === 'active' ? '<button class="ghost2" id="ac_dw">' + (a0.type === 'live' ? 'Withdraw / Add' : 'Withdraw') + '</button>' : '') + '</div></div>';
+        '<div class="tbtns"><button class="ghost2" id="ac_rules">Rules and progress</button>' + (a0.demo ? '<button class="ghost2" id="ac_reset">Reset (1 gold)</button>' : a0.status === 'active' ? '<button class="ghost2" id="ac_dw">' + (a0.type === 'live' ? 'Deposit / Withdraw' : 'Withdraw') + '</button>' : '') + '</div></div>';
     }
     box.innerHTML = h;
     $('#ac_pick').onclick = acctPicker;
@@ -1121,7 +1121,7 @@
       $('#ac_rules').onclick = () => openAcctPanel(a0, true);
       const rs = $('#ac_reset'); if (rs) rs.onclick = () => practiceReset(a0);
       const dw = $('#ac_dw'); if (dw) dw.onclick = () => {
-        if (a0.type === 'live') return dwForm(a0, 'wd', '');
+        if (a0.type === 'live') return dwForm(a0, 'dep', '');
         if (a0.stage === 'funded') return openAcctPanel(a0, true);
         toast('Withdrawals open once you pass the challenge');
       };
