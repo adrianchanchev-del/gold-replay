@@ -16,32 +16,41 @@
  *   CLICKUP_TOKEN          secret  ClickUp personal API token (Settings > Apps), used only to add feedback tasks
  *   CLICKUP_LIST           text    ID of the ClickUp list that receives feedback
  */
-const APP_ORIGIN = 'https://adrianchanchev-del.github.io';
-const APP_URL = APP_ORIGIN + '/gold-replay/';
+// Retest's home is https://retest.fly (since 2026-12-17). The old GitHub address stays allowed while people move over.
+const APP_ORIGIN = 'https://retest.fly';
+const APP_ORIGINS = [APP_ORIGIN, 'https://www.retest.fly', 'https://adrianchanchev-del.github.io'];
+const APP_URL = APP_ORIGIN + '/';
 const FIREBASE_API_KEY = 'AIzaSyCpJyXT7bKU5hx9EmyXeyHMSO7ZSq8wvhY'; // public web key, same as in sync.js
 const FIREBASE_PROJECT = 'retest-16dee';
 
-const cors = { 'Access-Control-Allow-Origin': APP_ORIGIN, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Vary': 'Origin' };
+const cors = { 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Vary': 'Origin' };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors } });
 const polarBase = (env) => (env.POLAR_MODE === 'live' ? 'https://api.polar.sh' : 'https://sandbox-api.polar.sh');
 
 export default {
+  // Answer every call with the CORS origin of whichever Retest address asked.
   async fetch(req, env) {
-    const path = new URL(req.url).pathname.replace(/\/+$/, '');
-    if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
-    if (req.method !== 'POST') return new Response('Retest Premium worker is running.', { headers: cors });
-    try {
-      if (path === '/webhook') return await webhook(req, env);
-      if (path === '/checkout') return await checkout(req, env);
-      if (path === '/portal') return await portal(req, env);
-      if (path === '/feedback') return await feedback(req, env);
-      return json({ error: 'not found' }, 404);
-    } catch (e) {
-      console.log('error', e && e.stack || e);
-      return json({ error: String(e && e.message || e) }, 500);
-    }
+    const o = req.headers.get('Origin'), res = await route(req, env), out = new Response(res.body, res);
+    out.headers.set('Access-Control-Allow-Origin', APP_ORIGINS.includes(o) ? o : APP_ORIGIN);
+    return out;
   }
 };
+
+async function route(req, env) {
+  const path = new URL(req.url).pathname.replace(/\/+$/, '');
+  if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+  if (req.method !== 'POST') return new Response('Retest Premium worker is running.', { headers: cors });
+  try {
+    if (path === '/webhook') return await webhook(req, env);
+    if (path === '/checkout') return await checkout(req, env);
+    if (path === '/portal') return await portal(req, env);
+    if (path === '/feedback') return await feedback(req, env);
+    return json({ error: 'not found' }, 404);
+  } catch (e) {
+    console.log('error', e && e.stack || e);
+    return json({ error: String(e && e.message || e) }, 500);
+  }
+}
 
 // ---- who is calling: check the Firebase ID token with Google ----
 async function firebaseUser(req) {

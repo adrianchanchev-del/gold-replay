@@ -1,9 +1,10 @@
 /* Retest cloud sync (Firebase Auth + Firestore). Loads Firebase lazily, so the app still starts offline. */
 (function () {
   'use strict';
-  // authDomain is our own site: the Google sign-in helper pages are hosted at adrianchanchev-del.github.io/__/auth/
-  // (repo adrianchanchev-del/adrianchanchev-del.github.io). Same-site sign-in is what makes Google work in the iPhone home-screen app.
-  const CFG = { apiKey: 'AIzaSyCpJyXT7bKU5hx9EmyXeyHMSO7ZSq8wvhY', authDomain: 'adrianchanchev-del.github.io', projectId: 'retest-16dee', storageBucket: 'retest-16dee.firebasestorage.app', messagingSenderId: '777287438035', appId: '1:777287438035:web:69bae0f0b1f947ea0f8e26' };
+  // authDomain is our own site, so Google sign-in stays same-site (that is what makes it work in the iPhone home-screen app).
+  // On retest.fly the helper pages are this repo's __/auth/. On the old address they live in repo adrianchanchev-del/adrianchanchev-del.github.io.
+  const AUTH_DOMAIN = /(^|\.)retest\.fly$/.test(location.hostname) ? 'retest.fly' : 'adrianchanchev-del.github.io';
+  const CFG = { apiKey: 'AIzaSyCpJyXT7bKU5hx9EmyXeyHMSO7ZSq8wvhY', authDomain: AUTH_DOMAIN, projectId: 'retest-16dee', storageBucket: 'retest-16dee.firebasestorage.app', messagingSenderId: '777287438035', appId: '1:777287438035:web:69bae0f0b1f947ea0f8e26' };
   const V = '10.14.1', BASE = 'https://www.gstatic.com/firebasejs/' + V + '/';
   const MKEY = 'retest.sync.m', UKEY = 'retest.sync.uid';
   const LEGAL = '<p class="muted sm" style="margin-top:8px"><a href="privacy.html" target="_blank" rel="noopener" style="color:#c2c6cc;text-decoration:underline">Privacy Policy</a> \u00b7 <a href="terms.html" target="_blank" rel="noopener" style="color:#c2c6cc;text-decoration:underline">Terms of Use</a></p>';
@@ -20,6 +21,7 @@
   const onSale = () => !!PREMIUM_URL && (PAID_LAUNCHED || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
   let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
+  let authKnown = false;   // true once Firebase has said whether someone is signed in
   let leaving = false, redirP = Promise.resolve(), ovT = null;
 
   // Several logins on one device. Each saved login lives in its own Firebase app "slot", which keeps its own
@@ -66,6 +68,7 @@
       // Finish a Google sign-in that used a redirect (iPhone home-screen app). Errors show in the account card.
       redirP = auth.getRedirectResult().catch((e) => { status = errMsg(e); refresh(); });
       auth.onAuthStateChanged(async (u) => {
+        authKnown = true;
         user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; watchPremium(); refresh();
         if (u) {
           remember(u);
@@ -279,6 +282,7 @@
     reset: wrap((em) => { if (!em) throw new Error('Type your email first'); return auth.sendPasswordResetEmail(em); }),
     offline: () => /unavailable/.test(status),
     signedIn: () => !!user,
+    authKnown: () => authKnown,
     switchHtml, bindSwitch, switchTo, addAccount,
     attach(h) { H = h; boot(); },
     changed,
