@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.52.2', BUILD = 'gr-v108';
+  const APP_VERSION = '0.52.3', BUILD = 'gr-v109';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -403,7 +403,7 @@
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
     if (t !== 'replay') destroyChart();
     $('#app').innerHTML = '<div id="view"></div><div class="dock">' + (t === 'replay' && S ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
-      [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Board']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
+      [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Bounties']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
       (t === 'replay' && S ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
     document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (b.dataset.tab !== tab) showTab(b.dataset.tab); });
     { const fbb = $('#fb_btn'); if (fbb) fbb.onclick = () => feedbackSheet(); }
@@ -793,13 +793,13 @@
     if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' missions at once'); return; }
     const x = { id: d.id, at: Date.now() };
     if (d.id === 'steady') { const a = (P.accts || []).find((y) => y.demo); x.base = a ? a.bal : 1000; x.pnl = 0; }
-    q.act.push(x); saveP(); closeModal(); toast('Mission accepted'); renderBoard();
+    q.act.push(x); saveP(); closeModal(); toast('Bounty accepted'); renderBoard();
   }
   function qQuit(x) {
     const q = QS(), d = qDef(x.id), fee = qFee(d);
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
     if (fee > 0) coinTx(-fee, 'Quit mission: ' + d.title);
-    saveP(); closeModal(); toast('Mission dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); renderBoard();
+    saveP(); closeModal(); toast('Bounty dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); renderBoard();
   }
   function questSheet(d) {
     const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
@@ -813,14 +813,17 @@
       if (d.id === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
     }
     h += '</div>';
-    if (x) h += '<button class="btn ghost big" id="q_quit">Quit mission (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
+    if (x) h += '<button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
     else if (cool) h += '<p class="muted sm center2">Back on the board in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</p>';
-    else h += '<button class="btn big" id="q_take">Accept mission</button>';
+    else h += '<button class="btn big" id="q_take">Accept bounty</button>';
     h += '<button class="btn ghost big" id="q_x">Close</button>';
     modal(h, 'tall'); tapOut();
     $('#q_x').onclick = closeModal;
     const tk = $('#q_take'); if (tk) tk.onclick = () => qAccept(d);
-    const qt = $('#q_quit'); if (qt) qt.onclick = () => { qt.textContent = 'Tap again to quit'; qt.onclick = () => qQuit(x); };
+    const qt = $('#q_quit'); if (qt) qt.onclick = () => {
+      modal('<h3>Quit this bounty?</h3><p>You are going to lose <b>' + qFee(d).toLocaleString('en-US') + ' gold</b> (10% of the reward) if you proceed.</p><div class="tbtns"><button class="ghost2" id="qq_no">Cancel</button><button class="sell" id="qq_go">Proceed</button></div>');
+      $('#qq_no').onclick = () => questSheet(d); $('#qq_go').onclick = () => qQuit(x);
+    };
   }
   function renderBoard() {
     if (!boardOn()) { showTab('settings'); return; }
@@ -838,11 +841,11 @@
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + new Date(q.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '. Clear a 3-star S mission to extend.' : 'Clear a 3-star S mission to make S active again.') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span></div>' +
-      '<div class="qwood"><div class="qsign">Mission Board</div><div class="qgrid">' + vis.map(note).join('') +
+      '<div class="qwood"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
       sealed.map((d) => '<button class="qcard sealed" data-seal="' + d.rank + '"><i class="qpin"></i><div class="qwax">' + d.rank + '</div><span class="qtk">Sealed</span></button>').join('') +
       (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div></div>' +
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
-      '<p class="muted sm">Quitting costs 10% of the reward. From rank C, failing a mission costs gold and rank points.</p></div>';
+      '</div>';
     $('#view').innerHTML = h;
     document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
     document.querySelectorAll('[data-seal]').forEach((b) => (b.onclick = () => toast('Reach rank ' + QRANKS[qRi(b.dataset.seal) - 1] + ' to break this seal')));
