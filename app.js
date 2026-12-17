@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.52.3', BUILD = 'gr-v109';
+  const APP_VERSION = '0.53.0', BUILD = 'gr-v110';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -550,7 +550,7 @@
   }
   function tradeCond(a) { if (!a) return null; const c = a.type === 'live' ? a.cond : { comm: (a.cfg && a.cfg.comm) || 0 }; return (c.comm || c.swap) ? { comm: c.comm || 0, swap: !!c.swap, swapL: 0.20 * E.PK, swapS: 0.05 * E.PK } : null; }
 
-  const ACT_STAGE = (a) => (a.type === 'live' ? 'Live' : a.status === 'failed' ? 'Failed' : a.stage === 'funded' ? 'Funded' : 'Phase ' + (a.phase + 1) + '/' + a.cfg.ph.length);
+  const ACT_STAGE = (a) => (a.demo ? 'Practice' : a.type === 'live' ? 'Live' : a.status === 'failed' ? 'Failed' : a.stage === 'funded' ? 'Funded' : 'Phase ' + (a.phase + 1) + '/' + a.cfg.ph.length);
   function acctInit(a) {
     const size = a.type === 'live' ? a.size0 : a.cfg.size;
     Object.assign(a, { status: 'active', bal: size, base: size, hw: size, days: {}, void: 0, dayKey: null, dayStart: size, phaseDay: null, lastT: null, lastDay: null, hint: 0, timeUp: false, warned: false, fail: null });
@@ -678,6 +678,13 @@
   // ---------- gold coins ----------
   // 1 coin per $100 of challenge size; live deposits are $10 per coin; payouts pay 1 coin per $5.
   const COIN = { fund: 100, live: 10, pay: 5, base: 10, streakMax: 10 };
+  // Leverage sets the price (Adrian 2026-12-17): at 1:20 $100 costs 1 gold, +1 gold for every +10 leverage, so 1:100 = 9 gold per $100.
+  // Withdrawals pay back at the same price. Accounts opened before this keep their old price (no gpr saved: funded 1, live 10 per $100).
+  const LEV_OPTS = [20, 30, 40, 50, 60, 70, 80, 90, 100];
+  const PRACTICE_BAL = 100;
+  const goldPer100 = (lev) => Math.max(1, Math.round(1 + ((+lev || 20) - 20) / 10));
+  const acctGpr = (a) => a.gpr || (a.type === 'funded' ? 100 / COIN.fund : 100 / COIN.live);
+  const usdPerGold = (a) => 100 / acctGpr(a);
   const coins = () => (P.coins || 0);
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
@@ -881,7 +888,7 @@
       '<button class="btn ghost big" id="ch_x">Close</button>');
     $('#ch_x').onclick = closeModal; $('#ch_goal').onclick = goldGoal; tapOut();
   }
-  const acctCost = (a) => (a.demo ? 0 : a.type === 'funded' ? Math.ceil(a.cfg.size / COIN.fund) : Math.ceil(a.size0 / COIN.live));
+  const acctCost = (a) => (a.demo ? 1 : Math.ceil((a.type === 'funded' ? a.cfg.size : a.size0) / 100 * acctGpr(a) - 1e-9));
   // no-checklist mode: 1 coin per winning trade x (1 + 0.01 per 1% WR + 0.01 per 0.02 avg R of wins), session stats
   function endModeCoins() {
     const H = S.hist || [], W = H.filter((h) => h.pnl > 0); if (!W.length) return { n: 0, mult: 1, wr: 0, ar: 0, total: 0 };
@@ -892,7 +899,7 @@
   function ensureEcon() {
     P.coins = P.coins || 0; P.accts = P.accts || [];
     if (!P.accts.some((x) => x.demo)) {
-      const a = { id: 'practice', type: 'live', demo: true, name: 'Practice', cfg: {}, cond: { varSpread: false, spreadLvl: 'normal', slip: false, slipLvl: 'low', comm: 0, swap: false, margin: false, stopOut: 50, requote: false, disc: false }, lev: 20, size0: 1000, attempt: 1, payouts: [], earned: 0 };
+      const a = { id: 'practice', type: 'live', demo: true, name: 'Practice', cfg: {}, cond: { varSpread: false, spreadLvl: 'normal', slip: false, slipLvl: 'low', comm: 0, swap: false, margin: false, stopOut: 50, requote: false, disc: false }, lev: 20, size0: PRACTICE_BAL, attempt: 1, payouts: [], earned: 0 };
       acctInit(a); P.accts.unshift(a);
     }
     if (!P.curAcct || !P.accts.some((x) => x.id === P.curAcct)) P.curAcct = 'practice';
@@ -903,8 +910,12 @@
   const pbar = (frac, bad) => '<div class="pbar"><i class="' + (bad ? 'bad' : '') + '" style="width:' + Math.max(0, Math.min(100, frac * 100)).toFixed(1) + '%"></i></div>';
   function acctPanelHtml(a, eq) {
     const c = a.cfg || {}, m = acctM(a, eq);
+    const inTrade = !!(S && S.open && S.acct === a.id);
     let h = '<div class="srow"><span>Status</span><b class="' + (a.status === 'active' ? 'up' : 'dn') + '">' + ACT_STAGE(a) + (a.status !== 'active' ? ' (' + a.status + ')' : '') + '</b></div>' +
-      '<div class="srow"><span>Balance / Equity</span><b>' + fmt(a.bal) + ' / ' + fmt(eq) + '</b></div><div class="srow"><span>Leverage</span><b>1:' + a.lev + '</b></div>';
+      (a.demo ? '<p class="muted sm">Practice money can\'t be turned into gold. Gold from this account comes only from backtesting rewards.</p>' : '') +
+      (inTrade ? '<div class="srow"><span>Balance / Equity</span><b>' + fmt(a.bal) + ' / ' + fmt(eq) + '</b></div>' : '<div class="srow"><span>Balance</span><b>' + fmt(a.bal) + '</b></div>') +
+      '<div class="srow"><span>Leverage</span><b>1:' + a.lev + (a.demo ? ' (fixed)' : '') + '</b></div>' +
+      (a.demo ? '' : '<div class="srow"><span>$100 costs</span><b>' + (+acctGpr(a).toFixed(2)) + ' gold</b></div>');
     if (a.fail) h += '<p class="dn sm">' + esc(a.fail.reason) + '</p>';
     if (a.type === 'live') {
       const o = S && S.open && S.acct === a.id ? S.open : null, used = o ? o.units * o.entry / E.LEV : 0;
@@ -930,9 +941,11 @@
   function openAcctPanel(a, canPay) {
     const eq = a === AC() ? equity() : a.bal;
     let h = '<h3>' + esc(a.name) + '</h3>' + acctPanelHtml(a, eq);
-    if (canPay && a.type === 'funded' && a.stage === 'funded') h += '<button class="btn big" id="ap_pay"' + (payoutCheck(a).ok ? '' : ' disabled') + '>Request payout</button>';
+    if (canPay && a.type === 'funded' && a.stage === 'funded') h += '<button class="btn big" id="ap_pay"' + (payoutCheck(a).ok ? '' : ' disabled') + '>Withdraw (request payout)</button>';
+    if (canPay && !a.demo) h += '<button class="btn ghost big dn" id="ap_del">' + (a.type === 'live' && a.status === 'active' ? 'Cash out and close account' : 'Delete account') + '</button>';
     modal(h + '<button class="btn ghost big" id="ap_x">Close</button>', 'tall');
     $('#ap_x').onclick = closeModal;
+    const ad = $('#ap_del'); if (ad) ad.onclick = () => acctClose(a);
     const pb = $('#ap_pay'); if (pb) pb.onclick = () => { const p = payoutCheck(a); doPayout(a); closeModal(); toast('Payout: ' + fmt(p.net) + ' = ' + Math.floor(p.net / COIN.pay) + ' coins'); renderStart(); };
   }
   function acctChip() {
@@ -962,16 +975,17 @@
     one: { name: 'One-phase challenge', size: 10000, phases: 1, ph: [{ t: 10, d: 4, md: 0 }, { t: 5, d: 4, md: 0 }, { t: 5, d: 4, md: 0 }], dailyDD: 4, maxDD: 6, maxMode: 'trailing', cons: 0, consScope: 'funded', split: 80, pMinDays: 14, pMinTD: 5, pMinProfit: 0, pMax: 0, pCons: true },
     inst: { name: 'Instant funded', size: 10000, phases: 0, ph: [{ t: 8, d: 4, md: 0 }, { t: 5, d: 4, md: 0 }, { t: 5, d: 4, md: 0 }], dailyDD: 3, maxDD: 6, maxMode: 'lock', cons: 30, consScope: 'funded', split: 70, pMinDays: 7, pMinTD: 5, pMinProfit: 2, pMax: 0, pCons: true },
   };
-  const fundDraft = (k) => Object.assign({ type: 'funded', news: 'off', newsWin: 2, newsApply: 'both', noWeekend: false, minHold: 0, maxRisk: 0, lev: 100, maxTrades: 0, comm: 0 }, JSON.parse(JSON.stringify(FUND_PRESETS[k || 'two'])));
+  const fundDraft = (k) => Object.assign({ type: 'funded', news: 'off', newsWin: 2, newsApply: 'both', noWeekend: false, minHold: 0, maxRisk: 0, lev: 20, maxTrades: 0, comm: 0 }, JSON.parse(JSON.stringify(FUND_PRESETS[k || 'two'])));
   const LIVE_PRESETS = { real: { varSpread: true, slip: true, comm: 7, swap: true, margin: true, requote: true, disc: false, slipLvl: 'normal', spreadLvl: 'normal' }, light: { varSpread: true, slip: false, comm: 0, swap: false, margin: true, requote: false, disc: false, slipLvl: 'low', spreadLvl: 'normal' }, clean: { varSpread: false, slip: false, comm: 0, swap: false, margin: false, requote: false, disc: false, slipLvl: 'low', spreadLvl: 'normal' } };
   const liveDraft = (k) => Object.assign({ type: 'live', name: 'Live account', bal: 1000, lev: 20, stopOut: 50 }, LIVE_PRESETS[k || 'real']);
-  const acctFormCost = () => (AD.type === 'funded' ? Math.ceil((+AD.size || 0) / COIN.fund) : Math.ceil((+AD.bal || 0) / COIN.live));
+  const acctFormCost = () => Math.ceil((AD.type === 'funded' ? +AD.size || 0 : +AD.bal || 0) / 100 * goldPer100(AD.lev) - 1e-9);
   function acctForm() {
     const D = AD, sc = (document.querySelector('#modal .sheet') || {}).scrollTop || 0;
     const num = (k, l, hint) => '<label class="lbl">' + l + '</label><input type="number" inputmode="decimal" step="any" data-f="' + k + '" value="' + getp(D, k) + '">' + (hint ? '<div class="muted sm">' + hint + '</div>' : '');
     const sel = (k, l, opts, hint) => '<label class="lbl">' + l + '</label><select data-f="' + k + '">' + opts.map((o) => '<option value="' + o[0] + '"' + (String(getp(D, k)) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' + (hint ? '<div class="muted sm">' + hint + '</div>' : '');
     const chk = (k, l) => '<label class="inl"><input type="checkbox" data-f="' + k + '"' + (getp(D, k) ? ' checked' : '') + '> ' + l + '</label>';
-    const LEVS = [5, 10, 20, 30, 50, 100, 200, 500].map((v) => [v, '1:' + v]);
+    const LEVS = LEV_OPTS.map((v) => [v, '1:' + v + ' (' + goldPer100(v) + ' gold per $100)']);
+    if (!LEV_OPTS.includes(+D.lev)) D.lev = 20;
     let h = '<h3>New account</h3><label class="lbl">Type</label><div class="seg"><button data-type="funded" class="' + (D.type === 'funded' ? 'sel' : '') + '">Funded prep</button><button data-type="live" class="' + (D.type === 'live' ? 'sel' : '') + '">Live account</button></div>' +
       '<label class="lbl">Name</label><input type="text" data-f="name" value="' + esc(D.name) + '">';
     if (D.type === 'funded') {
@@ -989,13 +1003,13 @@
         '<h4>Payout rules</h4><div class="grid2">' + num('split', 'Profit split %') + num('pMinDays', 'Days before payout') + num('pMinTD', 'Min trading days') + num('pMinProfit', 'Min profit % of size') + '</div>' + num('pMax', 'Max payout % of size per request', '0 = no cap') + chk('pCons', 'Consistency rule must pass for payouts');
     } else {
       h += '<label class="lbl">Condition preset</label><div class="chips"><span class="chip add" data-lpre="real">Realistic</span><span class="chip add" data-lpre="light">Light</span><span class="chip add" data-lpre="clean">Clean fills</span></div>' +
-        num('bal', 'Starting balance ($)') + sel('lev', 'Leverage', LEVS, 'Position size is capped by leverage. Lower leverage means smaller positions.') +
+        num('bal', 'Starting balance ($)') + sel('lev', 'Leverage', LEVS, 'Higher leverage allows bigger positions, so each $100 costs more gold.') +
         '<h4>Market conditions</h4>' + chk('varSpread', 'Variable spread (wider at rollover, Asia, and around news)') + sel('spreadLvl', 'Base spread', [['tight', 'Tight $0.20'], ['normal', 'Normal $0.30'], ['wide', 'Wide $0.50']]) +
         chk('slip', 'Slippage on market orders and stops (worse during news)') + sel('slipLvl', 'Slippage size', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']]) +
         num('comm', 'Commission $ per lot (' + E.LOTN + ')', '0 = none') + chk('swap', 'Overnight swap (charged at 22:00 UTC, triple on Wednesday)') +
         chk('margin', 'Margin call and stop-out') + num('stopOut', 'Stop-out margin level %') + chk('requote', 'Requotes (orders sometimes rejected, mostly around news)') + chk('disc', 'Random disconnects while playing (6 s without trading)');
     }
-    h += '<p class="muted sm">Wallet: ' + coins() + ' coins. Funded prep costs 1 coin per $100 of size. A live account is funded by depositing coins at $10 each and can be cashed out.</p><div class="tbtns"><button class="ghost2" id="ac_cancel">Cancel</button><button class="buy" id="ac_create">Create (' + acctFormCost() + ' coins)</button></div>';
+    h += '<p class="muted sm">Wallet: ' + coins() + ' gold. At 1:20 leverage $100 costs 1 gold, and every +10 leverage adds 1 gold (1:100 = 9 gold per $100). Money you withdraw turns back into gold at the same price.</p><div class="tbtns"><button class="ghost2" id="ac_cancel">Cancel</button><button class="buy" id="ac_create">Create (' + acctFormCost() + ' gold)</button></div>';
     modal(h, 'tall'); const sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = sc;
     document.querySelectorAll('[data-type]').forEach((b) => (b.onclick = () => { AD = b.dataset.type === 'funded' ? fundDraft('two') : liveDraft('real'); acctForm(); }));
     document.querySelectorAll('[data-pre]').forEach((b) => (b.onclick = () => { AD = fundDraft(b.dataset.pre); acctForm(); }));
@@ -1003,7 +1017,7 @@
     document.querySelectorAll('[data-f]').forEach((el) => (el.onchange = () => {
       const k = el.dataset.f; let v = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type !== 'checkbox' && k !== 'name' && /^-?\d+(\.\d+)?$/.test(String(v).trim())) v = +v;
-      setp(AD, k, v); if (k === 'phases' || k === 'size' || k === 'bal') acctForm();
+      setp(AD, k, v); if (k === 'phases' || k === 'size' || k === 'bal' || k === 'lev') acctForm();
     }));
     $('#ac_cancel').onclick = closeModal;
     $('#ac_create').onclick = () => {
@@ -1013,47 +1027,69 @@
         if (!(D2.size >= 100)) { toast('Account size is too small'); return; }
         if (D2.phases > 0 && D2.ph.slice(0, D2.phases).some((p) => !(p.t > 0))) { toast('Every phase needs a profit target'); return; }
         const cfg = JSON.parse(JSON.stringify(D2)); cfg.ph = cfg.ph.slice(0, cfg.phases); delete cfg.type; delete cfg.name; delete cfg.phases;
-        a = { id: 'a' + Date.now(), type: 'funded', name: nm, cfg, attempt: 1, payouts: [], earned: 0 };
+        a = { id: 'a' + Date.now(), type: 'funded', name: nm, cfg, gpr: goldPer100(cfg.lev), attempt: 1, payouts: [], earned: 0 };
       } else {
         if (!(D2.bal >= 100)) { toast('Starting balance is too small'); return; }
         const cond = { varSpread: !!D2.varSpread, spreadLvl: D2.spreadLvl, slip: !!D2.slip, slipLvl: D2.slipLvl, comm: +D2.comm || 0, swap: !!D2.swap, margin: !!D2.margin, stopOut: +D2.stopOut || 50, requote: !!D2.requote, disc: !!D2.disc };
-        a = { id: 'a' + Date.now(), type: 'live', name: nm, cfg: {}, cond, lev: +D2.lev, size0: +D2.bal, attempt: 1, payouts: [], earned: 0 };
+        a = { id: 'a' + Date.now(), type: 'live', name: nm, cfg: {}, cond, lev: +D2.lev, gpr: goldPer100(D2.lev), size0: +D2.bal, attempt: 1, payouts: [], earned: 0 };
       }
-      const cost = acctCost(a); if (cost > coins()) { toast('Not enough coins: need ' + cost + ', you have ' + coins()); return; }
+      const cost = acctCost(a); if (cost > coins()) { toast('Not enough gold: need ' + cost + ', you have ' + coins()); return; }
       coinTx(-cost, 'Opened ' + a.name);
       acctInit(a); P.accts = P.accts || []; P.accts.push(a); P.curAcct = a.id; saveP(); closeModal(); qEvent('acct', { a }); renderStart();
     };
   }
   const hasDD = () => { const a = AC(); return !!(a && a.type === 'funded' && a.cfg && (a.cfg.dailyDD || a.cfg.maxDD)); };
   function dwForm(a, mode, val) {
-    const maxW = Math.max(0, Math.floor((a.bal - 1) / COIN.live)), dep = mode === 'dep', v = Math.max(0, parseInt(val, 10) || 0);
-    const usd = v * COIN.live, bad = v > 0 && (dep ? v > coins() : v > maxW);
-    modal('<h3>Deposit / Withdraw</h3><div class="seg"><button data-dw="dep" class="' + (dep ? 'sel' : '') + '">Deposit</button><button data-dw="wd" class="' + (dep ? '' : 'sel') + '">Withdraw</button></div>' +
-      '<label class="lbl">Account</label><div class="srow"><span>' + esc(a.name) + '</span><b>' + fmt(a.bal) + '</b></div>' +
-      '<label class="lbl">Coins to ' + (dep ? 'deposit' : 'withdraw') + '</label><input type="number" inputmode="numeric" step="1" min="0" id="dw_v" value="' + (v || '') + '" placeholder="0">' +
-      '<div class="muted sm">' + (dep ? 'Wallet: ' + Math.floor(coins()) + ' coins.' : 'Up to ' + maxW + ' coins can leave the account.') + ' Each coin = $' + COIN.live + '.</div>' +
+    const upg = usdPerGold(a), maxW = Math.max(0, Math.floor((a.bal - 1) / upg)), dep = mode === 'dep', v = Math.max(0, parseInt(val, 10) || 0);
+    const usd = v * upg, bad = v > 0 && (dep ? v > coins() : v > maxW);
+    modal('<h3>Withdraw / Add</h3><div class="seg"><button data-dw="wd" class="' + (dep ? '' : 'sel') + '">Withdraw</button><button data-dw="dep" class="' + (dep ? 'sel' : '') + '">Add</button></div>' +
+      '<label class="lbl">Account</label><div class="srow"><span>' + esc(a.name) + ' &middot; 1:' + a.lev + '</span><b>' + fmt(a.bal) + '</b></div>' +
+      '<label class="lbl">Gold to ' + (dep ? 'add' : 'withdraw') + '</label><input type="number" inputmode="numeric" step="1" min="0" id="dw_v" value="' + (v || '') + '" placeholder="0">' +
+      '<div class="muted sm">' + (dep ? 'Wallet: ' + Math.floor(coins()) + ' gold.' : 'Up to ' + maxW + ' gold can leave the account.') + ' 1 gold = ' + fmt(upg, upg % 1 ? 2 : 0) + ' on this account.</div>' +
       '<div class="srow"><span>' + (dep ? 'Adds' : 'Removes') + '</span><b id="dw_usd">' + fmt(usd) + '</b></div><div class="srow"><span>New balance</span><b id="dw_nb" class="' + (bad ? 'dn' : '') + '">' + fmt(a.bal + (dep ? usd : -usd)) + '</b></div>' +
-      '<p class="dn sm" id="dw_err">' + (bad ? (dep ? 'Not enough coins.' : 'More than the account can give up.') : '') + '</p>' +
-      '<div class="tbtns"><button class="ghost2" id="dw_x">Cancel</button><button class="buy" id="dw_ok"' + (v > 0 && !bad ? '' : ' disabled') + '>' + (dep ? 'Deposit' : 'Withdraw') + '</button></div>');
+      '<p class="dn sm" id="dw_err">' + (bad ? (dep ? 'Not enough gold.' : 'More than the account can give up.') : '') + '</p>' +
+      '<div class="tbtns"><button class="ghost2" id="dw_x">Cancel</button><button class="buy" id="dw_ok"' + (v > 0 && !bad ? '' : ' disabled') + '>' + (dep ? 'Add' : 'Withdraw') + '</button></div>');
     document.querySelectorAll('[data-dw]').forEach((b) => (b.onclick = () => dwForm(a, b.dataset.dw, $('#dw_v').value)));
     $('#dw_v').oninput = () => {
-      const n = Math.max(0, parseInt($('#dw_v').value, 10) || 0), u = n * COIN.live, bd = n > 0 && (dep ? n > coins() : n > maxW);
+      const n = Math.max(0, parseInt($('#dw_v').value, 10) || 0), u = n * upg, bd = n > 0 && (dep ? n > coins() : n > maxW);
       $('#dw_usd').textContent = fmt(u); $('#dw_nb').textContent = fmt(a.bal + (dep ? u : -u)); $('#dw_nb').className = bd ? 'dn' : '';
-      $('#dw_err').textContent = bd ? (dep ? 'Not enough coins.' : 'More than the account can give up.') : ''; $('#dw_ok').disabled = !(n > 0 && !bd);
+      $('#dw_err').textContent = bd ? (dep ? 'Not enough gold.' : 'More than the account can give up.') : ''; $('#dw_ok').disabled = !(n > 0 && !bd);
     };
-    $('#dw_x').onclick = closeModal;
+    $('#dw_x').onclick = closeModal; tapOut();
     $('#dw_ok').onclick = () => {
-      const v = Math.max(0, parseInt($('#dw_v').value, 10) || 0), usd = v * COIN.live; if (!(v > 0) || (dep ? v > coins() : v > maxW)) return; const d = dep ? usd : -usd;
+      const v = Math.max(0, parseInt($('#dw_v').value, 10) || 0), usd = v * upg; if (!(v > 0) || (dep ? v > coins() : v > maxW)) return; const d = dep ? usd : -usd;
       coinTx(dep ? -v : v, (dep ? 'Deposit to ' : 'Withdrawal from ') + a.name); a.bal += d; a.size0 += d; a.base = (a.base || 0) + d; a.hw = dep ? Math.max(a.hw || 0, a.bal) : Math.min(a.hw || a.bal, a.bal); a.dayStart = (a.dayStart || 0) + d;
-      saveP(); closeModal(); renderStart(); toast((dep ? 'Deposited $' : 'Withdrew $') + usd);
+      saveP(); closeModal(); renderStart(); toast((dep ? 'Added ' : 'Withdrew ') + fmt(usd, 0));
     };
   }
+  // Practice reset: back to $100 for 1 gold. Free only as a rescue (no gold and under $10 left), so nobody gets stuck.
+  function practiceReset(a0) {
+    const free = coins() < 1 && a0.bal < 10, fee = free ? 0 : 1;
+    modal('<h3>Reset practice account</h3><p class="muted sm">Your balance goes back to ' + fmt(PRACTICE_BAL, 0) + '. ' + (free ? 'Free this time, since you have no gold and almost nothing left.' : 'This costs 1 gold. Wallet: ' + Math.floor(coins()) + ' gold.') + '</p>' +
+      '<div class="tbtns"><button class="ghost2" id="pr_x">Cancel</button><button class="buy" id="pr_ok"' + (fee > coins() ? ' disabled' : '') + '>Reset' + (fee ? ' (1 gold)' : '') + '</button></div>');
+    $('#pr_x').onclick = closeModal; tapOut();
+    $('#pr_ok').onclick = () => {
+      if (fee > coins()) { toast('Not enough gold'); return; }
+      if (fee) coinTx(-fee, 'Reset ' + a0.name);
+      const k2 = { id: a0.id, type: a0.type, name: a0.name, cfg: a0.cfg, cond: a0.cond, lev: 20, size0: PRACTICE_BAL, demo: true, attempt: (a0.attempt || 1) + 1, payouts: [], earned: 0 };
+      P.accts[P.accts.indexOf(a0)] = acctInit(k2); saveP(); closeModal(); renderStart(); toast('Practice account reset to ' + fmt(PRACTICE_BAL, 0));
+    };
+  }
+  function acctClose(a0) {
+    const cash = a0.type === 'live' && a0.status === 'active' ? Math.floor(a0.bal / usdPerGold(a0)) : 0;
+    if (confirm(cash ? 'Cash out this account for ' + cash + ' gold and close it?' : 'Delete this account and its progress? No gold comes back.')) { coinTx(cash, 'Cashed out ' + a0.name); P.accts = P.accts.filter((x) => x !== a0); P.curAcct = 'practice'; saveP(); closeModal(); renderStart(); }
+  }
   let acMore = false;
+  // Same boxes, names and order as Journal & Data > Stats, for this account's trades.
   function acctMoreHtml(a) {
-    const H = a.tr || [], wr = H.length ? Math.round(H.filter((h) => h.pnl > 0).length / H.length * 100) + '%' : '--', r = avgROf(H), pl = a.bal - a.base, rm = ddRoom(a, a.bal);
-    const cl = (v) => (v == null || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'dn');
+    const H = a.tr || [], n = H.length, pl = a.bal - a.base, rm = ddRoom(a, a.bal);
+    const sum = (A, f) => A.reduce((x, y) => x + f(y), 0), W = H.filter((h) => h.pnl > 0), Lo = H.filter((h) => h.pnl < 0);
+    const gw = sum(W, (h) => h.pnl), gl = Math.abs(sum(Lo, (h) => h.pnl)), exp = n ? sum(H, (h) => h.r || 0) / n : null, awR = W.length ? sum(W, (h) => h.r || 0) / W.length : null;
+    const sgn = (v) => (v == null || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'dn'), rx = (v) => (v == null ? '--' : (v >= 0 ? '+' : '') + v.toFixed(2) + 'R');
     const box = (l, v, c) => '<div class="sbox"><i>' + l + '</i><b class="' + (c || '') + '">' + v + '</b></div>';
-    return '<div class="sboxes">' + box('Profit', (pl >= 0 ? '+' : '') + fmt(pl), cl(pl)) + box('Trades', H.length) + box('Win rate', wr) + box('Avg Reward', r == null ? '--' : r.toFixed(2) + 'R') +
+    const pf = gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--');
+    return '<div class="sboxes">' + box('Profit', fmt(pl), sgn(pl)) + box('Win rate', n ? Math.round(W.length / n * 100) + '%' : '--') + box('Trades', n) +
+      box('Avg return', rx(exp), sgn(exp)) + box('Avg return, wins only', rx(awR), sgn(awR)) + box('Profit factor', pf) +
       (a.type === 'funded' && rm.d != null ? box('Room today', fmt(rm.d)) : '') + (a.type === 'funded' && rm.m != null ? box('Room in total', fmt(rm.m)) : '') + '</div>';
   }
   function acctPicker() {
@@ -1072,10 +1108,10 @@
       const m = acctM(a0, a0.bal);
       h += '<div class="acsub">' + (a0.demo ? 'Free practice account' : a0.type === 'live' ? 'Live account' : 'Funded prep') + (a0.type === 'funded' ? ' &middot; ' + ACT_STAGE(a0) : '') + (a0.status !== 'active' ? ' &middot; <span class="dn">' + a0.status + '</span>' : '') + '</div>' +
         '<div class="balbox"><i>Balance</i><b>' + fmt(a0.bal) + '</b>' + (m.ph ? pbar(m.cp / m.target) + '<span class="muted sm">' + fmt(m.cp) + ' of ' + fmt(m.target) + ' target</span>' : '') + '</div>' +
-        (a0.status !== 'active' ? '<button class="btn big" id="ac_again">New attempt' + (a0.demo ? '' : ' (' + acctCost(a0) + ' gold)') + '</button>' : '') +
+        (a0.status !== 'active' ? '<button class="btn big" id="ac_again">' + (a0.demo ? 'Reset practice account' : 'New attempt (' + acctCost(a0) + ' gold)') + '</button>' : '') +
         '<button class="morebtn' + (acMore ? ' open' : '') + '" id="ac_more">' + (acMore ? 'Show less' : 'Show more') + chev + '</button>' +
         '<div id="ac_morebox"' + (acMore ? '' : ' hidden') + '>' + acctMoreHtml(a0) +
-        '<div class="tbtns"><button class="ghost2" id="ac_rules">Rules and progress</button>' + (a0.type === 'live' && !a0.demo && a0.status === 'active' ? '<button class="ghost2" id="ac_dep">Deposit / Withdraw</button>' : '') + '<button class="ghost2" id="ac_del">' + (a0.demo ? 'Reset' : a0.type === 'live' && a0.status === 'active' ? 'Cash out' : 'Delete') + '</button></div></div>';
+        '<div class="tbtns"><button class="ghost2" id="ac_rules">Rules and progress</button>' + (a0.demo ? '<button class="ghost2" id="ac_reset">Reset (1 gold)</button>' : a0.status === 'active' ? '<button class="ghost2" id="ac_dw">' + (a0.type === 'live' ? 'Withdraw / Add' : 'Withdraw') + '</button>' : '') + '</div></div>';
     }
     box.innerHTML = h;
     $('#ac_pick').onclick = acctPicker;
@@ -1083,13 +1119,13 @@
     const mb = $('#ac_more'); if (mb) mb.onclick = () => { acMore = !acMore; bindAcctBox(a0); };
     if (a0) {
       $('#ac_rules').onclick = () => openAcctPanel(a0, true);
-      const dp = $('#ac_dep'); if (dp) dp.onclick = () => dwForm(a0, 'dep', '');
-      const ag = $('#ac_again'); if (ag) ag.onclick = () => { const fee = acctCost(a0); if (fee > coins()) { toast('Not enough coins: need ' + fee); return; } coinTx(-fee, 'New attempt: ' + a0.name); const keep = { id: a0.id, type: a0.type, name: a0.name, cfg: a0.cfg, cond: a0.cond, lev: a0.lev, size0: a0.size0, demo: a0.demo, attempt: (a0.attempt || 1) + 1, payouts: a0.payouts || [], earned: a0.earned || 0 }; const i = P.accts.indexOf(a0); P.accts[i] = acctInit(keep); saveP(); renderStart(); toast('New attempt started'); };
-      $('#ac_del').onclick = () => {
-        if (a0.demo) { if (confirm('Reset practice balance?')) { const k2 = { id: a0.id, type: a0.type, name: a0.name, cfg: a0.cfg, cond: a0.cond, lev: a0.lev, size0: a0.size0, demo: true, attempt: (a0.attempt || 1) + 1, payouts: [], earned: 0 }; P.accts[P.accts.indexOf(a0)] = acctInit(k2); saveP(); renderStart(); } return; }
-        const cash = a0.type === 'live' && a0.status === 'active' ? Math.floor(a0.bal / COIN.live) : 0;
-        if (confirm(cash ? 'Cash out this account for ' + cash + ' coins?' : 'Delete this account and its progress? No coins come back.')) { coinTx(cash, 'Cashed out ' + a0.name); P.accts = P.accts.filter((x) => x !== a0); P.curAcct = 'practice'; saveP(); renderStart(); }
+      const rs = $('#ac_reset'); if (rs) rs.onclick = () => practiceReset(a0);
+      const dw = $('#ac_dw'); if (dw) dw.onclick = () => {
+        if (a0.type === 'live') return dwForm(a0, 'wd', '');
+        if (a0.stage === 'funded') return openAcctPanel(a0, true);
+        toast('Withdrawals open once you pass the challenge');
       };
+      const ag = $('#ac_again'); if (ag) ag.onclick = () => { if (a0.demo) return practiceReset(a0); const fee = acctCost(a0); if (fee > coins()) { toast('Not enough gold: need ' + fee); return; } coinTx(-fee, 'New attempt: ' + a0.name); const keep = { id: a0.id, type: a0.type, name: a0.name, cfg: a0.cfg, cond: a0.cond, lev: a0.lev, gpr: a0.gpr, size0: a0.size0, demo: a0.demo, attempt: (a0.attempt || 1) + 1, payouts: a0.payouts || [], earned: a0.earned || 0 }; const i = P.accts.indexOf(a0); P.accts[i] = acctInit(keep); saveP(); renderStart(); toast('New attempt started'); };
     }
   }
 
