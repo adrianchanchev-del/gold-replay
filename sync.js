@@ -14,6 +14,9 @@
   // Premium is on sale to this person: everyone once PREMIUM_TESTERS is empty, otherwise only the testers.
   // Paid launch switch (Adrian, 2026-12-15): turn on when Retest reaches about 50 weekly users. Until then Premium is free for everyone except testers.
   const PAID_LAUNCHED = false;
+  // Owner accounts: always Premium, paid launch or not (Adrian, 2026-12-17).
+  const PREMIUM_FREE = ['adrian.chanchev@gmail.com', 'dev@retest.example.com'];
+  const comped = () => !!(user && PREMIUM_FREE.includes((user.email || '').toLowerCase()));
   const onSale = () => !!PREMIUM_URL && (PAID_LAUNCHED || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
   let ent = null, entOff = null;
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
@@ -281,7 +284,7 @@
     changed,
     isPremium,
     sendFeedback,
-    pro: () => !onSale() || isPremium(),
+    pro: () => comped() || !onSale() || isPremium(),
     onSale,
     cardHtml(welcome) {
       if (user) return (welcome ? '' : premiumHtml() + switchHtml(false)) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><div class="acbtns"><button class="btn ghost" id="sy_now">Upload this device</button><button class="btn ghost" id="sy_pull">Load from cloud</button><button class="btn" id="sy_out">Sign out</button></div><div class="acdanger"><button class="btn ghost" id="sy_del">Delete account</button></div>' + LEGAL + '</div>';
