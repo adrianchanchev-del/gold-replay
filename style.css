@@ -949,3 +949,22 @@ body.fschart #tradebar{padding-top:2px}
 .qprog{margin-top:12px;font-size:12px}.qprog .pbar{background:rgba(58,42,23,.18)}.qprog .pbar i{background:#8a5a10}
 .qsteps{list-style:none;padding:0;margin:8px 0 0;font-size:13px}.qsteps li:before{content:'\25CB  ';color:#7b6240}.qsteps li.ok:before{content:'\2713  ';color:#1f8a5b}
 .qup{font-weight:700;color:var(--gold)}
+/* bounty board: bigger, wrapped text on the papers and in the popup */
+.qcard{min-height:0;padding:22px 12px 16px;font-size:15px;line-height:1.35}
+.qcard b{font-size:18px;line-height:1.2}
+.qcard .qtk{font-size:14.5px;color:#4a3820;display:block;-webkit-line-clamp:unset;overflow:visible}
+.qcard .qrw{margin-top:6px;font-size:15px}.qcard .qstars{font-size:15px}
+.qcard .qtag{font-size:12.5px}
+.sheet.qsheet{min-height:86%}
+.qsheet .qpaper{font-size:16px;line-height:1.45;padding:20px 18px}
+.qsheet .qpaper h3{font-size:23px}.qsheet .qtask{font-size:17.5px}.qsheet .qrules{font-size:16px}.qsheet .qstars{font-size:17px}
+.qsheet .qmeta{font-size:16px;gap:10px}.qsheet .qmeta b{font-size:12px}
+.qsheet .qprog{font-size:14px}.qsheet .qsteps{font-size:15.5px}
+/* replay top bar: pinned bounties next to the board icon */
+.qpins{display:flex;gap:4px;align-items:center}
+.qpin1{position:relative;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--line);border-radius:8px;background:#e8d9b2;overflow:hidden}
+.qpin1 .qstamp{width:22px;height:22px;font-size:12px;border-width:2px}
+.qpin1 i{position:absolute;left:0;bottom:0;height:3px;background:#8a5a10}
+#rptop .tfrow{min-width:56px}
+#rptop.hasq .tb{width:28px}#rptop.hasq .tsep{margin:0 1px}
+.qpins{margin:0 2px}.qpin1{width:26px;height:28px;border-radius:7px}.qpin1 .qstamp{width:19px;height:19px;font-size:11px}
