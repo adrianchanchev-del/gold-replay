@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.53.2', BUILD = 'gr-v112';
+  const APP_VERSION = '0.54.0', BUILD = 'gr-v113';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -160,6 +160,25 @@
     if (P.session && P.session.dv !== DV) { P.session = null; saveP(); }
     S = P.session;
     showTab('replay');
+    setTimeout(() => moveNotice(0), 3500);
+  }
+  // Retest moved to https://retest.fly (2026-12-17). On the old GitHub address, tell people once a day how to take
+  // their data along: browsers keep each address's data separate, so it only comes over through an account or a backup file.
+  function moveNotice(tries) {
+    tries = tries || 0;
+    // Wait (up to ~20 s) until sign-in has loaded, so signed-in people get the right advice.
+    if (window.Sync && Sync.authKnown && !Sync.authKnown() && tries < 8) { setTimeout(() => moveNotice(tries + 1), 2500); return; }
+    if (location.hostname !== 'adrianchanchev-del.github.io' || !P.plan || $('#modal').classList.contains('on')) return;
+    const SEEN = 'retest.moveSeen'; if (Date.now() - +(localStorage.getItem(SEEN) || 0) < 864e5) return;
+    localStorage.setItem(SEEN, String(Date.now()));
+    const signed = !!(window.Sync && Sync.signedIn && Sync.signedIn());
+    modal('<h3>Retest is moving to retest.fly</h3><p class="sm">Soon this address will open the new one by itself. Data on this phone stays on this address, so take it with you:</p>' +
+      (signed ? '<p class="sm">You are signed in, so your data is saved to your account. On retest.fly just sign in with the same account and everything comes back.</p>'
+        : '<p class="sm">You are not signed in, so your data only lives on this device. Create a free account (it saves everything to the cloud), or save a backup file and restore it on retest.fly.</p>') +
+      '<p class="muted sm">Using Retest from your Home Screen? Open retest.fly in Safari and add it to your Home Screen again.</p>' +
+      '<div class="tbtns">' + (signed ? '' : '<button class="ghost2" id="mv_bk">Save backup</button><button class="ghost2" id="mv_ac">Create account</button>') + '<button class="close" id="mv_ok">Got it</button></div>');
+    $('#mv_ok').onclick = closeModal;
+    if (!signed) { $('#mv_bk').onclick = () => { closeModal(); doExport(); }; $('#mv_ac').onclick = () => { closeModal(); authSheet(true); }; }
   }
 
   // ---------- wizard ----------
