@@ -256,8 +256,18 @@
     return { total: base, max, bonus, honesty, rows, mistake, adherence: a, verdict, parts: {} };
   };
 
-  E.levelFor = (xp) => Math.floor(Math.sqrt(xp / 100)) + 1;
-  E.xpForLevel = (lv) => (lv - 1) * (lv - 1) * 100;
+  // Level curve (Adrian 2026-12-18): quick early levels, an average trader hits about level 20
+  // around the time they rank up from E to D on the Bounty Board (~55 reviewed trades at ~50 XP).
+  // XP needed for level lv = 5n(n+10) with n = lv-1: L2 55, L5 280, L10 855, L15 1730, L20 2755.
+  // Saved XP is kept as is, so existing players only ever go up a level, never down.
+  E.xpForLevel = (lv) => { const n = Math.max(0, lv - 1); return 5 * n * (n + 10); };
+  E.levelFor = (xp) => {
+    xp = Math.max(0, +xp || 0);
+    let lv = Math.floor(Math.sqrt(25 + xp / 5) - 5) + 1;
+    while (lv > 1 && E.xpForLevel(lv) > xp) lv--;
+    while (E.xpForLevel(lv + 1) <= xp) lv++;
+    return lv;
+  };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.Engine = E;
 })(typeof window !== 'undefined' ? window : globalThis);
