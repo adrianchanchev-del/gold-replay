@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.54.0', BUILD = 'gr-v113';
+  const APP_VERSION = '0.55.0', BUILD = 'gr-v114';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -708,7 +708,8 @@
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
   const pro = () => sActive() || !window.Sync || !Sync.pro || Sync.pro();
-  const PERKS = [['Deep stats', 'See which sessions, weekdays and setups make or lose you money. Export every trade to CSV.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.'], ['Advanced and Expert levels', 'Harder challenges for serious traders. Coming soon.'], ['The Board', 'Bored of the same routine sessions? Something is waiting for traders who want a real challenge.']];
+  // Premium perks (Adrian 2026-12-18): all stats are free behind levels; levels themselves are not a Premium perk.
+  const PERKS = [['Growth forecast', 'Pick a starting amount and see where your account could go, built from the stats you have unlocked. It gets more accurate as you level up.'], ['Bounty Board and ranks', 'Take on bounties, earn gold and climb from rank E to S. Higher ranks mean harder bounties and real stakes.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.']];
   // Small icons: a lock on things Premium unlocks, a crown for Premium itself.
   const LOCK = '<svg class="lockic" viewBox="0 0 24 24" aria-label="Premium"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
   const CROWN = '<svg class="crownic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg>';
@@ -3165,7 +3166,6 @@
   }
   // Premium: trades as a spreadsheet file (opens in Excel, Numbers, Google Sheets).
   function exportTradesCsv(J) {
-    if (!pro()) { needPro('Export trades'); return; }
     const iso = (m) => new Date(m * 60000).toISOString().slice(0, 16).replace('T', ' ');
     const q = (v) => { const x = v == null ? '' : String(v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
     const rows = [['Opened (UTC)', 'Closed (UTC)', 'Direction', 'Entry', 'Exit', 'Size', 'P&L', 'R', 'How it ended', 'Session', 'On plan', 'Why', 'Note']];
@@ -3188,7 +3188,8 @@
       tapOut();
     };
     const dm = $('#dt_more'); if (dm) dm.onclick = () => { dataMore = !dataMore; renderStats(); };
-    const ps = $('#pro_stats'); if (ps) ps.onclick = () => needPro('Deep stats');
+    const ps = $('#pro_stats'); if (ps) ps.onclick = () => needPro('Growth forecast');
+    bindForecast();
     const dc = $('#dt_csv'); if (dc) dc.onclick = () => exportTradesCsv(filteredTrades());
     const tm = $('#th_more'); if (tm) tm.onclick = () => { histAll = !histAll; renderStats(); };
     document.querySelectorAll('[data-df]').forEach((el) => (el.onchange = () => { P.set.dfil = Object.assign(dataFilter(), { [el.dataset.df]: el.value }); saveP(); renderStats(); }));
@@ -3361,6 +3362,80 @@
     detailSheet({ title: 'Quick note', sub: n.at ? whenIrl(n.at) : null, body: '<div class="dvsec">' + dvr('Chart time', fdate(n.t)) + dvr('Price', fmt(n.px)) + '</div>' + dvtx('Note', n.text), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
       del: () => { if (confirm('Delete this note?')) { P.qnotes.splice(k, 1); if (S && S.notes) S.notes = S.notes.filter((x) => x !== n && x.at !== n.at); saveP(); closeModal(); renderStats(); } } });
   }
+  // Level gates for Journal & Data stats (Adrian 2026-12-18): the next locked one is shown as a hint.
+  const STAT_LV = [[5, 'Number of trades'], [10, 'Average return'], [15, 'Profit factor'], [20, 'Edge, risk, breakdowns and all other stats']];
+  // ---- Growth forecast (Premium) ----
+  // Simulates a money amount the user picks, traded the way their unlocked stats say they trade.
+  // The more stats they have unlocked, the closer the model is to their real trades:
+  // below level 10 = win rate + the plan's reward:risk, level 10 = real average win / loss in R, level 20 = replays their actual trades.
+  // Practice results only, never a promise. Fixed seed so the chart doesn't jump on every redraw.
+  const FC_TRADES = [50, 100, 250, 500];
+  function fcSet() {
+    const f = P.set.fc = P.set.fc || {};
+    if (!(f.amt > 0)) f.amt = 1000;
+    if (!(f.risk > 0)) f.risk = (P.plan && P.plan.risk && P.plan.risk.pct) || 1;
+    if (FC_TRADES.indexOf(f.n) < 0) f.n = 100;
+    return f;
+  }
+  function fcModel(J, lv) {
+    const R = J.map((j) => +j.r).filter((r) => isFinite(r));
+    if (R.length < 10) return null;
+    const W = R.filter((r) => r > 0), L = R.filter((r) => r <= 0), wr = W.length / R.length;
+    const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+    if (lv >= 20) return { pick: (u) => R[Math.floor(u * R.length) % R.length], uses: 'every one of your ' + R.length + ' trades, replayed in random order' };
+    if (lv >= 10) { const aw = avg(W) || 0, al = L.length ? avg(L) : -1; return { pick: (u) => (u < wr ? aw : al), uses: 'your win rate (' + Math.round(wr * 100) + '%) and your real average win (' + aw.toFixed(2) + 'R) and loss (' + al.toFixed(2) + 'R)', next: 'Level 20 replays your actual trades' }; }
+    const rr = (P.plan && P.plan.risk && P.plan.risk.minRR) || 1;
+    return { pick: (u) => (u < wr ? rr : -1), uses: 'your win rate (' + Math.round(wr * 100) + '%) and your plan\'s ' + rr + ':1 reward to risk', next: 'Level 10 adds your real average win and loss' };
+  }
+  function fcRun(m, f) {
+    let seed = 1234567;
+    const rnd = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const RUNS = 400, n = f.n, k = f.risk / 100, paths = [];
+    let halved = 0;
+    for (let r = 0; r < RUNS; r++) {
+      const p = new Float64Array(n + 1); let b = f.amt, low = false; p[0] = b;
+      for (let i = 1; i <= n; i++) { b = Math.max(0, b * (1 + k * m.pick(rnd()))); if (b <= f.amt / 2) low = true; p[i] = b; }
+      if (low) halved++; paths.push(p);
+    }
+    const q = (arr, x) => arr[Math.min(arr.length - 1, Math.floor(x * arr.length))], lo = [], mid = [], hi = [];
+    for (let i = 0; i <= n; i++) { const col = paths.map((p) => p[i]).sort((a, b) => a - b); lo.push(q(col, 0.1)); mid.push(q(col, 0.5)); hi.push(q(col, 0.9)); }
+    const ends = paths.map((p) => p[n]);
+    return { lo, mid, hi, up: ends.filter((e) => e > f.amt).length / RUNS, halved: halved / RUNS };
+  }
+  function fcSvg(res, f) {
+    const Wd = 320, Ht = 150, pad = 4, n = f.n, top = Math.max.apply(null, res.hi), bot = Math.min.apply(null, res.lo);
+    const span = (top - bot) || 1, x = (i) => (pad + i / n * (Wd - 2 * pad)).toFixed(1), y = (v) => (pad + (top - v) / span * (Ht - 2 * pad)).toFixed(1);
+    const line = (a) => a.map((v, i) => x(i) + ',' + y(v)).join(' ');
+    const band = line(res.hi) + ' ' + res.lo.map((v, i) => [i, v]).reverse().map((p) => x(p[0]) + ',' + y(p[1])).join(' ');
+    const end = res.mid[n], col = end >= f.amt ? 'var(--up)' : 'var(--dn)';
+    return '<svg class="fcsvg" viewBox="0 0 ' + Wd + ' ' + Ht + '" preserveAspectRatio="none" role="img" aria-label="Predicted account growth">' +
+      '<polygon points="' + band + '" fill="' + col + '" opacity=".16"/>' +
+      '<line x1="' + pad + '" x2="' + (Wd - pad) + '" y1="' + y(f.amt) + '" y2="' + y(f.amt) + '" stroke="var(--mu2)" stroke-dasharray="4 4" stroke-width="1" vector-effect="non-scaling-stroke"/>' +
+      '<polyline points="' + line(res.mid) + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
+      '<div class="fcax muted sm">Dashed line = starting amount &middot; shaded = 80% of runs &middot; range ' + fmt(bot, 0) + ' to ' + fmt(top, 0) + '</div>';
+  }
+  function forecastCard(J, lv) {
+    const head = '<b>' + CROWN + 'Growth forecast</b>';
+    if (!pro()) return '<div class="card">' + head + '<p class="muted sm">Pick a starting amount and see where your account could go, built from the stats you have unlocked. The more you level up, the more accurate it gets.</p><button class="btn ghost" id="pro_stats">Unlock with Premium</button></div>';
+    const m = fcModel(J, lv);
+    if (!m) return '<div class="card">' + head + '<p class="muted sm">Take at least 10 trades (with these filters) and your forecast appears here.</p></div>';
+    const f = fcSet(), res = fcRun(m, f), end = res.mid[f.n];
+    return '<div class="card fc">' + head +
+      '<div class="grid2"><div><label>Starting amount ($)</label><input id="fc_amt" type="number" inputmode="decimal" min="1" step="100" value="' + f.amt + '"></div><div><label>Risk per trade %</label><input id="fc_risk" type="number" inputmode="decimal" min="0.1" max="20" step="0.5" value="' + f.risk + '"></div></div>' +
+      '<label>Number of trades</label><div class="chips">' + FC_TRADES.map((v) => '<button class="chip' + (v === f.n ? ' on' : '') + '" data-fcn="' + v + '">' + v + '</button>').join('') + '</div>' +
+      fcSvg(res, f) +
+      '<div class="sboxes"><div class="sbox"><i>Most likely after ' + f.n + ' trades</i><b class="' + (end >= f.amt ? 'up' : 'dn') + '">' + fmt(end) + '</b></div><div class="sbox"><i>Chance to end in profit</i><b>' + Math.round(res.up * 100) + '%</b></div>' +
+      '<div class="sbox"><i>Good run (top 10%)</i><b>' + fmt(res.hi[f.n]) + '</b></div><div class="sbox"><i>Bad run (bottom 10%)</i><b>' + fmt(res.lo[f.n]) + '</b></div></div>' +
+      '<p class="muted sm" style="margin-top:10px">Chance to drop to half the starting amount on the way: <b>' + Math.round(res.halved * 100) + '%</b></p>' +
+      '<p class="muted sm">Uses ' + m.uses + '.' + (m.next ? ' ' + m.next + '.' : '') + '</p>' +
+      '<p class="muted sm">A simulation of your practice results, not a promise. Real markets, fees and emotions change things.</p></div>';
+  }
+  function bindForecast() {
+    const f = () => fcSet(), redraw = () => { saveP(); setTimeout(renderStats, 0); }; // after the input's blur finishes
+    const a = $('#fc_amt'); if (a) a.onchange = () => { const v = +a.value; if (v > 0) f().amt = Math.min(1e9, v); redraw(); };
+    const r = $('#fc_risk'); if (r) r.onchange = () => { const v = +r.value; if (v > 0) f().risk = Math.min(20, v); redraw(); };
+    document.querySelectorAll('[data-fcn]').forEach((b) => (b.onclick = () => { f().n = +b.dataset.fcn; redraw(); }));
+  }
   let histAll = false;
   function tradeHistory(J) {
     if (!J.length) return '';
@@ -3384,13 +3459,14 @@
     const rr = (l, v, cls) => '<div class="srow"><span>' + l + '</span><b class="' + (cls || '') + '">' + v + '</b></div>';
     const sgn = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
     const sbox = (l, v, c) => '<div class="sbox"><i>' + l + '</i><b class="' + (c || '') + '">' + v + '</b></div>';
-    // Stats unlock with your level: 1 profit + win rate, 2 trade count, 3 average return, 4 profit factor, 5 everything else.
-    const pf = gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--'), nx = [[2, 'Number of trades'], [3, 'Average return'], [4, 'Profit factor'], [5, 'Edge, risk and all other stats']].find((x) => lv < x[0]);
-    h += '<div class="sboxes">' + sbox('Profit', fmt(net), sgn(net)) + sbox('Win rate', wr.toFixed(0) + '%') + (lv >= 2 ? sbox('Trades', n) : '') +
-      (lv >= 3 ? sbox('Avg return', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Avg return, wins only', (awR >= 0 ? '+' : '') + awR.toFixed(2) + 'R', sgn(awR)) : '') + (lv >= 4 ? sbox('Profit factor', pf) : '') + '</div>';
-    if (nx) return h + '<div class="card lockc">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>' + tradeHistory(J);
+    // Stats unlock with your level (Adrian 2026-12-18): 1 profit + win rate, 5 trade count, 10 average return, 15 profit factor,
+    // 20 everything else, breakdowns and CSV export included. All stats are free; Premium adds the growth forecast.
+    const pf = gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--'), nx = STAT_LV.find((x) => lv < x[0]);
+    h += '<div class="sboxes">' + sbox('Profit', fmt(net), sgn(net)) + sbox('Win rate', wr.toFixed(0) + '%') + (lv >= 5 ? sbox('Trades', n) : '') +
+      (lv >= 10 ? sbox('Avg return', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Avg return, wins only', (awR >= 0 ? '+' : '') + awR.toFixed(2) + 'R', sgn(awR)) : '') + (lv >= 15 ? sbox('Profit factor', pf) : '') + '</div>';
+    if (nx) return h + '<div class="card lockc">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>' + forecastCard(J, lv) + tradeHistory(J);
     h += '<button class="morebtn' + (dataMore ? ' open' : '') + '" id="dt_more">' + (dataMore ? 'Show less' : 'Show more') + '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
-    if (!dataMore) return h + tradeHistory(J);
+    if (!dataMore) return h + forecastCard(J, lv) + tradeHistory(J);
     h += '<div class="sboxes" style="margin-bottom:10px">' + sbox('Total R', tr.toFixed(2) + 'R', sgn(tr)) + sbox('Payoff ratio', payoff ? payoff.toFixed(2) : '--') + '</div>';
     h += '<div class="card"><b>Edge</b>' + rr('Net P&amp;L', fmt(net), sgn(net)) + rr('Total R', tr.toFixed(2) + 'R', sgn(tr)) + rr('Average win / loss', fmt(aw) + ' / ' + fmt(-al)) + rr('Average win / loss in R', awR.toFixed(2) + 'R / ' + alR.toFixed(2) + 'R') +
       rr('Payoff ratio (avg win / avg loss)', payoff ? payoff.toFixed(2) : '--') + rr('Win rate you need to break even', be ? be.toFixed(0) + '%' : '--', be ? (wr >= be ? 'up' : 'dn') : '') + rr('Best / worst trade', fmt(Math.max.apply(null, J.map((j) => j.pnl))) + ' / ' + fmt(Math.min.apply(null, J.map((j) => j.pnl)))) + '</div>';
@@ -3401,16 +3477,15 @@
       return '<div class="card"><b>' + title + '</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Avg Reward</th><th>Net</th></tr>' + keys.map((k) => { const a = m[k], r = sum(a, (j) => j.r) / a.length, p = sum(a, (j) => j.pnl); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + Math.round(a.filter((j) => j.pnl > 0).length / a.length * 100) + '%</td><td class="' + sgn(r) + '">' + r.toFixed(2) + '</td><td class="' + sgn(p) + '">' + fmt(p, 0) + '</td></tr>'; }).join('') + '</table></div>';
     };
     const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], NM = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by hand', BREACH: 'Account rules', WEEKEND: 'Weekend close', STOPOUT: 'Margin stop-out' };
-    if (!pro()) { h += '<div class="card"><b>' + LOCK + 'Breakdowns</b><p class="muted sm">See your results by session, weekday, direction, plan and result size, and export your trades.</p><button class="btn ghost" id="pro_stats">Unlock with Premium</button></div>'; return h + tradeHistory(J); }
     h += grp('By direction', (j) => (j.dir > 0 ? 'Long' : 'Short'), ['Long', 'Short']) + grp('By session (entry time)', (j) => sessName(j.t0), ['Asia', 'London', 'New York', 'Late']) +
       grp('By weekday', (j) => DOW[new Date(j.t0 * 60000).getUTCDay()], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sun', 'Sat']) + grp('By how it ended', (j) => NM[j.reason] || j.reason) +
       grp('By plan adherence', (j) => (!j.max ? 'Not scored' : j.level === 2 ? 'On plan' : 'Off plan'), ['On plan', 'Off plan', 'Not scored']) + grp('By result size', (j) => (j.r <= -1.05 ? 'Worse than -1R' : j.r < 0 ? '0 to -1R' : j.r < 1 ? '0 to 1R' : j.r < 2 ? '1R to 2R' : '2R or more'), ['Worse than -1R', '0 to -1R', '0 to 1R', '1R to 2R', '2R or more']);
     const sc = J.filter((j) => j.max); const scd = J.filter((j) => j.max), ad = scd.filter((j) => j.level === 2).length;
     const leaks = [['Skipped checklist items', J.filter((j) => j.flags && j.flags.incomplete).length], ['Risked more than plan', J.filter((j) => j.flags && j.flags.risk).length], ['Took below-minimum RR', J.filter((j) => j.flags && j.flags.rr).length], ['Broke daily limits', J.filter((j) => j.flags && j.flags.limits).length], ['Widened a stop', J.filter((j) => j.flags && j.flags.widened).length], ['Closed manually', J.filter((j) => j.flags && j.flags.manual).length], ['Overclaimed in review', J.filter((j) => j.verdict === 'overclaimed').length]].sort((a, b) => b[1] - a[1]);
     h += '<div class="card"><b>Discipline</b>' + rr('Fully on plan (scored trades: ' + scd.length + ')', scd.length ? Math.round(ad / scd.length * 100) + '%' : '--') + rr('Average process score', sc.length ? Math.round(sum(sc, (j) => j.score / j.max * 100) / sc.length) + '%' : '--') + '<h4>Where you leak</h4>' + leaks.map((l) => rr(l[0], l[1], l[1] ? 'dn' : 'up')).join('') + '</div>';
-    h += '<button class="btn ghost" id="dt_csv" style="margin:4px 0 12px">' + lockIf() + 'Export these trades (CSV)</button>';
+    h += '<button class="btn ghost" id="dt_csv" style="margin:4px 0 12px">Export these trades (CSV)</button>';
     const ses = P.sessLog || []; if (ses.length) { const sw = ses.filter((x) => x.st.net > 0).length; h += '<div class="card"><b>Sessions</b>' + rr('Sessions played', ses.length) + rr('Profitable sessions', Math.round(sw / ses.length * 100) + '%') + rr('Best / worst session', fmt(Math.max.apply(null, ses.map((x) => x.st.net))) + ' / ' + fmt(Math.min.apply(null, ses.map((x) => x.st.net)))) + '</div>'; }
-    return h + tradeHistory(J);
+    return h + forecastCard(J, lv) + tradeHistory(J);
   }
 
   // ---------- plan ----------
