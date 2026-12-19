@@ -15,11 +15,12 @@
   // Premium is on sale to this person: everyone once PREMIUM_TESTERS is empty, otherwise only the testers.
   // Paid launch switch (Adrian, 2026-12-15): turn on when Retest reaches about 50 weekly users. Until then Premium is free for everyone except testers.
   const PAID_LAUNCHED = false;
-  // Pricing (Adrian, 2026-12-19): regular price is \u20ac3.99/month. The first 100 paying subscribers lock \u20ac2.99/month while subscribed.
+  // Pricing (Adrian, 2026-12-19): regular \u20ac3.99/month or \u20ac29.99/year. The first 100 paying subscribers (founders) lock
+  // \u20ac2.99/month or \u20ac23.99/year while subscribed, and keep founder pricing if they switch monthly to yearly while subscribed.
   // While FOUNDING_OPEN is true the Polar monthly product must cost \u20ac2.99. After 100 paid subs: set the Polar price to \u20ac3.99
   // (Polar keeps existing subscribers on their old price) and set FOUNDING_OPEN = false. Never show a fake "was" price (EU rules).
   const FOUNDING_OPEN = true;
-  const PRICE_M = FOUNDING_OPEN ? '\u20ac2.99' : '\u20ac3.99', PRICE_REG = '\u20ac3.99', PRICE_Y = '\u20ac24.99';
+  const PRICE_M = FOUNDING_OPEN ? '\u20ac2.99' : '\u20ac3.99', PRICE_REG = '\u20ac3.99', PRICE_Y = FOUNDING_OPEN ? '\u20ac23.99' : '\u20ac29.99';
   // Owner accounts: always Premium, paid launch or not (Adrian, 2026-12-17).
   const PREMIUM_FREE = ['adrian.chanchev@gmail.com', 'dev@retest.example.com'];
   const comped = () => !!(user && PREMIUM_FREE.includes((user.email || '').toLowerCase()));
@@ -103,7 +104,7 @@
     location.href = d.url;
   }
   // Founding members: honest note on where the money goes, and the locked price for the first 100.
-  const FOUND = '<div class="found"><b>Founding members</b><p class="sm">Premium will cost ' + PRICE_REG + ' a month. The first 100 people who subscribe pay \u20ac2.99 a month instead, for as long as they stay subscribed.</p><p class="sm">Our goal is real market data. Premium income pays for the data licence, so every early member helps bring it to the app.</p></div>';
+  const FOUND = '<div class="found"><b>Founding members</b><p class="sm">Premium will cost ' + PRICE_REG + ' a month. The first 100 people who subscribe pay \u20ac2.99 a month instead, for as long as they stay subscribed. Or go yearly for \u20ac23.99, under \u20ac2 a month. Founders who switch from monthly to yearly keep their founder price.</p><p class="sm">Our goal is real market data. Premium income pays for the data licence, so every early member helps bring it to the app.</p></div>';
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
     // While Premium is not on sale yet, everyone gets the Premium features free (early access).
