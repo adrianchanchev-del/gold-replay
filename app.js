@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.56.1', BUILD = 'gr-v117';
+  const APP_VERSION = '0.56.2', BUILD = 'gr-v118';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -639,7 +639,7 @@
   }
   function acctClose(t) {
     const a = AC(); if (!a) return;
-    a.bal = S.balance; a.lastT = Math.max(a.lastT || 0, t.t1); a.lastDay = Math.max(a.lastDay || 0, Math.floor(t.t1 / 1440));
+    a.bal += t.pnl; a.lastT = Math.max(a.lastT || 0, t.t1); a.lastDay = Math.max(a.lastDay || 0, Math.floor(t.t1 / 1440));
     const dk = Math.floor(t.t1 / 1440), c = a.cfg || {}; let counted = t.pnl;
     if (a.type === 'funded' && c.minHold && t.t1 - t.t0 < c.minHold && t.pnl > 0) { counted = 0; t.voided = true; pushAlert({ kind: 'info', title: 'Profit not counted', html: '<p>This trade was held under ' + c.minHold + ' min, so its profit does not count toward your target or consistency.</p>' }); }
     a.days[dk] = (a.days[dk] || 0) + counted; a.hw = Math.max(a.hw || 0, a.bal);
@@ -960,6 +960,17 @@
       acctInit(a); P.accts.unshift(a);
     }
     if (!P.curAcct || !P.accts.some((x) => x.id === P.curAcct)) P.curAcct = 'practice';
+    // v0.53.0 to v0.56.1: closed trades never reached the account balance (and a delete prompt showed instead).
+    // Once per profile, add the profit of those trades back to the practice and live accounts they belong to.
+    if (!P.fixBal57) {
+      P.fixBal57 = 1; const from = Date.parse('2026-12-17T11:00:00Z'), L = P.tlog || [];
+      P.accts.forEach((a) => {
+        if (a.type === 'funded' || a.status !== 'active') return;
+        const ids = new Set((a.tr || []).map((x) => x.id)); let d = 0;
+        L.forEach((x) => { if (x.acct === a.id && x.at >= from && ids.has(x.id) && typeof x.pnl === 'number') d += x.pnl; });
+        if (d) { a.bal = Math.round((a.bal + d) * 100) / 100; a.hw = Math.max(a.hw || 0, a.bal); }
+      });
+    }
     saveP();
   }
 
@@ -1002,7 +1013,7 @@
     if (canPay && !a.demo) h += '<button class="btn ghost big dn" id="ap_del">' + (a.type === 'live' && a.status === 'active' ? 'Cash out and close account' : 'Delete account') + '</button>';
     modal(h + '<button class="btn ghost big" id="ap_x">Close</button>', 'tall');
     $('#ap_x').onclick = closeModal;
-    const ad = $('#ap_del'); if (ad) ad.onclick = () => acctClose(a);
+    const ad = $('#ap_del'); if (ad) ad.onclick = () => acctDelete(a);
     const pb = $('#ap_pay'); if (pb) pb.onclick = () => { const p = payoutCheck(a); doPayout(a); closeModal(); toast('Payout: ' + fmt(p.net) + ' = ' + Math.floor(p.net / COIN.pay) + ' coins'); renderStart(); };
   }
   function acctChip() {
@@ -1132,7 +1143,8 @@
       P.accts[P.accts.indexOf(a0)] = acctInit(k2); saveP(); closeModal(); renderStart(); toast('Practice account reset to ' + fmt(PRACTICE_BAL, 0));
     };
   }
-  function acctClose(a0) {
+  // Named acctDelete, not acctClose: a second acctClose (the one that books a closed trade) used to be overwritten by this one.
+  function acctDelete(a0) {
     const cash = a0.type === 'live' && a0.status === 'active' ? Math.floor(a0.bal / usdPerGold(a0)) : 0;
     if (confirm(cash ? 'Cash out this account for ' + cash + ' gold and close it?' : 'Delete this account and its progress? No gold comes back.')) { coinTx(cash, 'Cashed out ' + a0.name); P.accts = P.accts.filter((x) => x !== a0); P.curAcct = 'practice'; saveP(); closeModal(); renderStart(); }
   }
