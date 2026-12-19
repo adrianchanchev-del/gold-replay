@@ -15,6 +15,11 @@
   // Premium is on sale to this person: everyone once PREMIUM_TESTERS is empty, otherwise only the testers.
   // Paid launch switch (Adrian, 2026-12-15): turn on when Retest reaches about 50 weekly users. Until then Premium is free for everyone except testers.
   const PAID_LAUNCHED = false;
+  // Pricing (Adrian, 2026-12-19): regular price is \u20ac3.99/month. The first 100 paying subscribers lock \u20ac2.99/month while subscribed.
+  // While FOUNDING_OPEN is true the Polar monthly product must cost \u20ac2.99. After 100 paid subs: set the Polar price to \u20ac3.99
+  // (Polar keeps existing subscribers on their old price) and set FOUNDING_OPEN = false. Never show a fake "was" price (EU rules).
+  const FOUNDING_OPEN = true;
+  const PRICE_M = FOUNDING_OPEN ? '\u20ac2.99' : '\u20ac3.99', PRICE_REG = '\u20ac3.99', PRICE_Y = '\u20ac24.99';
   // Owner accounts: always Premium, paid launch or not (Adrian, 2026-12-17).
   const PREMIUM_FREE = ['adrian.chanchev@gmail.com', 'dev@retest.example.com'];
   const comped = () => !!(user && PREMIUM_FREE.includes((user.email || '').toLowerCase()));
@@ -98,7 +103,7 @@
     location.href = d.url;
   }
   // Founding members: honest note on where the money goes, and the locked price for the first 100.
-  const FOUND = '<div class="found"><b>Founding members</b><p class="sm">Our goal is real market data. Premium income pays for the data licence, so every early member helps bring it to the app.</p><p class="sm">The first 100 members keep \u20ac2.99 a month for as long as they stay subscribed, even if the price goes up later.</p></div>';
+  const FOUND = '<div class="found"><b>Founding members</b><p class="sm">Premium will cost ' + PRICE_REG + ' a month. The first 100 people who subscribe pay \u20ac2.99 a month instead, for as long as they stay subscribed.</p><p class="sm">Our goal is real market data. Premium income pays for the data licence, so every early member helps bring it to the app.</p></div>';
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
     // While Premium is not on sale yet, everyone gets the Premium features free (early access).
@@ -106,7 +111,7 @@
     const perks = H && H.perks ? H.perks() : '';
     if (!user) return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
     if (isPremium()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Active</span>' + perks + '<p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
-    return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">\u20ac2.99 / month</button><button class="btn ghost" id="pr_y">\u20ac24.99 / year <span class="muted">(save 30%)</span></button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' + FOUND + '</div>';
+    return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">' + PRICE_M + ' / month</button><button class="btn ghost" id="pr_y">' + PRICE_Y + ' / year</button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
   }
   function bindPremium($) {
     const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };
