@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.55.1', BUILD = 'gr-v115';
+  const APP_VERSION = '0.56.0', BUILD = 'gr-v116';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -21,6 +21,7 @@
 
   let P = null;           // profile
   let S = null;           // live session (alias of P.session)
+  let atStart = false;    // Replay tab shows the start screen even though a session is saved (fresh app open)
   let chart, series, lines = [], timer = null, speedI = 0, tab = 'replay';
   let W = null, wStep = 0; // wizard
   const STEPS = ['Basics', 'Entry steps', 'Confluences', 'Rules', 'Review']; // plan editor pages (numbered dots at the top)
@@ -159,6 +160,9 @@
     if (!P.plan) { startWizard(false); return; }
     if (P.session && P.session.dv !== DV) { P.session = null; saveP(); }
     S = P.session;
+    // Open on the Replay start screen, not inside a saved session. An unfinished session stays saved
+    // (S keeps pointing at it) and the start screen offers to continue it.
+    atStart = !!S;
     showTab('replay');
     setTimeout(() => moveNotice(0), 3500);
   }
@@ -419,14 +423,15 @@
   // ---------- shell ----------
   function showTab(t) {
     tab = t; pause();
+    const live = !!S && !atStart; // a session is on screen in the Replay tab
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
     if (t !== 'replay') destroyChart();
-    $('#app').innerHTML = '<div id="view"></div><div class="dock">' + (t === 'replay' && S ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
+    $('#app').innerHTML = '<div id="view"></div><div class="dock">' + (t === 'replay' && live ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
       [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Bounties']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
-      (t === 'replay' && S ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
+      (t === 'replay' && live ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
     document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (b.dataset.tab !== tab) showTab(b.dataset.tab); });
     { const fbb = $('#fb_btn'); if (fbb) fbb.onclick = () => feedbackSheet(); }
-    if (t === 'replay') (S ? renderReplay() : renderStart());
+    if (t === 'replay') (live ? renderReplay() : renderStart());
     else if (t === 'stats') renderStats();
     else if (t === 'settings') renderSettings();
     else if (t === 'board') renderBoard();
@@ -467,6 +472,27 @@
     return i;
   }
   let selDay = null, selSess = 1;
+  // Start screen card for a saved session that is not finished yet.
+  function resumeCard() {
+    const q = S; if (!q) return '';
+    const pnl = (q.balance || 0) - (q.startBal || 0), when = q.cur < E.n() ? E.t(q.cur) : q.startT;
+    return '<div class="card sessc"><b>Unfinished session</b><p class="sm">' + fmtDay(Math.floor(when / 1440)) + ' &middot; ' + plural(q.trades || 0, 'trade') +
+      ' &middot; <span class="' + (pnl >= 0 ? 'up' : 'dn') + '">' + fmt(pnl) + '</span>' + (q.open ? ' &middot; 1 trade open' : '') + '</p>' +
+      '<button class="btn" id="s_resume">Continue session</button></div>';
+  }
+  function resumeSess() { atStart = false; showTab('replay'); setTimeout(flushAlerts, 300); }
+  // Only one session at a time: an unfinished one must be continued or ended before a new one
+  // starts or its account is changed. Returns true (and asks) when a saved session is waiting.
+  function sessBusy() {
+    if (!S) return false;
+    modal('<h3>Unfinished session</h3><p>You already have a session going. Continue it, or end it first.</p>' +
+      '<button class="btn big" id="un_go">Continue session</button><button class="btn ghost big" id="un_end">End it</button><button class="btn ghost big" id="un_x">Cancel</button>');
+    tapOut();
+    $('#un_go').onclick = () => { closeModal(); resumeSess(); };
+    $('#un_end').onclick = () => { closeModal(); resumeSess(); setTimeout(endSession, 60); };
+    $('#un_x').onclick = closeModal;
+    return true;
+  }
   function renderStart() {
     ensureEcon();
     let days = dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0));
@@ -476,7 +502,7 @@
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
     $('#view').innerHTML = '<div class="page"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
-      '<div class="card" id="ac_box"></div>' +
+      resumeCard() + '<div class="card" id="ac_box"></div>' +
       '<div class="card sessc"><b>Backtesting session</b><div class="two">' +
       '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button></div></div></div>';
     $('#s_coin').onclick = coinHistory;
@@ -494,8 +520,10 @@
       $('#s_day').onchange = () => { selDay = +$('#s_day').value; drawSess(); };
       $('#s_go').onclick = begin; $('#s_x').onclick = closeModal;
     };
-    $('#s_pick').onclick = pickDay;
+    { const rc = $('#s_resume'); if (rc) rc.onclick = resumeSess; }
+    $('#s_pick').onclick = () => { if (!sessBusy()) pickDay(); };
     $('#s_rand').onclick = () => {
+      if (sessBusy()) return;
       const opts = []; days.forEach((d) => SESSIONS.forEach((s, i) => { if (startIdx(d, s[1]) >= 0) opts.push([d, i]); }));
       const pick = opts[Math.floor(Math.random() * opts.length)]; selDay = pick[0]; selSess = pick[1]; begin();
     };
@@ -514,7 +542,7 @@
         if (a1.dayKey !== S.dayKey) acctDay(); else { S.dayStartBal = a1.dayStart; S.dayTrades = a1.dTr || 0; }
         S.dayStartBal = a1.dayStart; a1.mcall = 0; a1.timeUp = false;
       }
-      saveP(); closeModal(); showTab('replay'); setTimeout(flushAlerts, 300);
+      atStart = false; saveP(); closeModal(); showTab('replay'); setTimeout(flushAlerts, 300);
     }
   }
 
@@ -1143,18 +1171,19 @@
         '<div class="tbtns"><button class="ghost2" id="ac_rules">Rules and progress</button>' + (a0.demo ? '<button class="ghost2" id="ac_reset">Reset (1 gold)</button>' : a0.status === 'active' ? '<button class="ghost2" id="ac_dw">' + (a0.type === 'live' ? 'Deposit / Withdraw' : 'Withdraw') + '</button>' : '') + '</div></div>';
     }
     box.innerHTML = h;
-    $('#ac_pick').onclick = acctPicker;
+    $('#ac_pick').onclick = () => { if (!sessBusy()) acctPicker(); };
     const af = $('#ac_first'); if (af) af.onclick = () => { AD = fundDraft('two'); acctForm(); };
     const mb = $('#ac_more'); if (mb) mb.onclick = () => { acMore = !acMore; bindAcctBox(a0); };
     if (a0) {
-      $('#ac_rules').onclick = () => openAcctPanel(a0, true);
-      const rs = $('#ac_reset'); if (rs) rs.onclick = () => practiceReset(a0);
+      $('#ac_rules').onclick = () => openAcctPanel(a0, !S);
+      const rs = $('#ac_reset'); if (rs) rs.onclick = () => { if (!sessBusy()) practiceReset(a0); };
       const dw = $('#ac_dw'); if (dw) dw.onclick = () => {
+        if (sessBusy()) return;
         if (a0.type === 'live') return dwForm(a0, 'dep', '');
         if (a0.stage === 'funded') return openAcctPanel(a0, true);
         toast('Withdrawals open once you pass the challenge');
       };
-      const ag = $('#ac_again'); if (ag) ag.onclick = () => { if (a0.demo) return practiceReset(a0); const fee = acctCost(a0); if (fee > coins()) { toast('Not enough gold: need ' + fee); return; } coinTx(-fee, 'New attempt: ' + a0.name); const keep = { id: a0.id, type: a0.type, name: a0.name, cfg: a0.cfg, cond: a0.cond, lev: a0.lev, gpr: a0.gpr, size0: a0.size0, demo: a0.demo, attempt: (a0.attempt || 1) + 1, payouts: a0.payouts || [], earned: a0.earned || 0 }; const i = P.accts.indexOf(a0); P.accts[i] = acctInit(keep); saveP(); renderStart(); toast('New attempt started'); };
+      const ag = $('#ac_again'); if (ag) ag.onclick = () => { if (sessBusy()) return; if (a0.demo) return practiceReset(a0); const fee = acctCost(a0); if (fee > coins()) { toast('Not enough gold: need ' + fee); return; } coinTx(-fee, 'New attempt: ' + a0.name); const keep = { id: a0.id, type: a0.type, name: a0.name, cfg: a0.cfg, cond: a0.cond, lev: a0.lev, gpr: a0.gpr, size0: a0.size0, demo: a0.demo, attempt: (a0.attempt || 1) + 1, payouts: a0.payouts || [], earned: a0.earned || 0 }; const i = P.accts.indexOf(a0); P.accts[i] = acctInit(keep); saveP(); renderStart(); toast('New attempt started'); };
     }
   }
 
