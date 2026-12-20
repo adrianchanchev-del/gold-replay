@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.57.0', BUILD = 'gr-v119';
+  const APP_VERSION = '0.58.0', BUILD = 'gr-v120';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -771,13 +771,113 @@
   const QPEN = { B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
   const QDAY = 864e5, QKEEP = 60 * QDAY, QSLOTS = 3;
   const acctMade = (a) => +String(a.id || '').slice(1) || 0; // account ids are 'a' + creation time
-  const QUESTS = [
-    { id: 'steady', rank: 'E', stars: 2, gold: 10, title: 'Steady Hand', task: 'Make 2% profit on your Practice account.',
-      rules: ['Trade on your Practice account.', 'Risk 1% or less on every trade.'], fail: 'You risk more than 1% on a trade.' },
-    { id: 'ground', rank: 'S', stars: 3, gold: 3000, title: 'From the Ground Up', task: 'Open a $100 live account. Through any means, get a 10% payout on a $200k funded account.',
-      rules: ['Open a new $100 live account after accepting.', 'Open a new funded prep account of $200k or more.', 'Take one payout of at least 10% of its size ($20,000 on $200k).'], fail: 'Your $200k funded account breaks a rule.' },
-  ];
+  // 6 categories x 6 ranks x 5 bounties. Each row: kind, params, title. Stars go 1,1,2,2,3 within a rank;
+  // gold comes from QGOLD. Task text and rules are written from the kind, so they always match how it is tracked.
+  const QCATS = [['disc', 'Discipline'], ['pat', 'Patience'], ['risk', 'Risk'], ['jour', 'Journal'], ['vari', 'Variety'], ['grind', 'Grind']];
+  const QGOLD = { E: [5, 10, 20], D: [12, 25, 50], C: [25, 60, 120], B: [60, 150, 300], A: [150, 400, 800], S: [400, 1000, 3000] };
+  const QSTAR = [1, 1, 2, 2, 3];
+  const QROWS = {
+    disc: {
+      E: [['plan', { n: 5 }, 'By the Book'], ['plan', { n: 3, row: 1 }, 'Clean Start'], ['limits', { n: 1 }, 'Inside the Lines'], ['widen', { n: 5 }, 'Stop Means Stop'], ['plan', { n: 5, row: 1 }, 'Five Clean']],
+      D: [['plan', { n: 10 }, 'Rulebook'], ['revenge', { n: 1, m: 3 }, 'Cool Head'], ['limits', { n: 3 }, 'Fenced In'], ['widen', { n: 10 }, 'Iron Stop'], ['plan', { n: 8, row: 1 }, 'Clean Eight']],
+      C: [['plan', { n: 20 }, 'Second Nature'], ['revenge', { n: 3, m: 3 }, 'No Payback'], ['limits', { n: 5 }, 'Limit Keeper'], ['widen', { n: 20 }, 'Unbending'], ['plan', { n: 12, row: 1 }, 'Twelve Clean']],
+      B: [['plan', { n: 35 }, 'Muscle Memory'], ['revenge', { n: 5, m: 4 }, 'Ice in the Veins'], ['limits', { n: 8, row: 1 }, 'Wall Builder'], ['widen', { n: 30 }, 'Line in the Sand'], ['plan', { n: 15, row: 1 }, 'Fifteen Flawless']],
+      A: [['plan', { n: 60 }, 'Machine'], ['revenge', { n: 8, m: 4 }, 'Stone Cold'], ['limits', { n: 12, row: 1 }, 'The Warden'], ['widen', { n: 50 }, 'Unmoved'], ['plan', { n: 25, row: 1 }, 'Twenty-Five Flawless']],
+      S: [['plan', { n: 100 }, 'Living Rulebook'], ['revenge', { n: 12, m: 5 }, 'Zero Tilt'], ['limits', { n: 20, row: 1 }, 'Iron Fence'], ['widen', { n: 80 }, 'Bedrock'], ['plan', { n: 40, row: 1 }, 'Perfect Forty']],
+    },
+    pat: {
+      E: [['calm', { n: 1, h: 4, m: 2 }, 'Wait For It'], ['note', { n: 1 }, 'Let It Pass'], ['news', { n: 1 }, 'Eye of the Storm'], ['tp', { n: 2 }, 'Let It Ride'], ['calm', { n: 1, h: 8, m: 1 }, 'One Shot']],
+      D: [['calm', { n: 2, h: 6, m: 2 }, 'Slow Hands'], ['note', { n: 3 }, 'Not My Setup'], ['news', { n: 3 }, 'Weather the Storm'], ['tp', { n: 5 }, 'Full Ride'], ['calm', { n: 2, h: 8, m: 1 }, 'Sniper']],
+      C: [['calm', { n: 3, h: 8, m: 2 }, 'The Long Wait'], ['note', { n: 6 }, 'Pass List'], ['news', { n: 6 }, 'Calm Waters'], ['tp', { n: 10 }, 'Target Practice'], ['calm', { n: 3, h: 12, m: 1 }, 'One and Done']],
+      B: [['calm', { n: 5, h: 8, m: 2 }, 'Hunter'], ['note', { n: 10 }, 'Selective'], ['news', { n: 10 }, 'Storm Chaser'], ['tp', { n: 15 }, 'Hold the Line'], ['calm', { n: 4, h: 16, m: 1 }, 'Deep Patience']],
+      A: [['calm', { n: 8, h: 8, m: 2 }, 'Ambush'], ['note', { n: 15 }, 'The Picky One'], ['news', { n: 15 }, 'Untouched'], ['tp', { n: 25 }, 'Diamond Hands'], ['calm', { n: 6, h: 24, m: 1 }, 'A Day for One']],
+      S: [['calm', { n: 12, h: 8, m: 2 }, 'Apex Predator'], ['note', { n: 25 }, 'Master of No'], ['news', { n: 25 }, 'Storm Proof'], ['tp', { n: 40 }, 'All the Way'], ['calm', { n: 10, h: 24, m: 1 }, 'The Monk']],
+    },
+    risk: {
+      E: [['cap', { n: 5, cap: 1 }, 'Small Bites'], ['sl', { n: 5 }, 'Seatbelt'], ['profit', { pct: 2, cap: 1, id: 'steady' }, 'Steady Hand'], ['rr', { n: 1, R: 2 }, 'Double Up'], ['profit', { pct: 3, cap: 1 }, 'Measured Climb']],
+      D: [['cap', { n: 10, cap: 1 }, 'One Percent'], ['sl', { n: 10 }, 'Safety Net'], ['rr', { n: 3, R: 2 }, 'Twice the Risk'], ['upsize', { n: 10 }, 'Same Size'], ['profit', { pct: 5, cap: 1 }, 'Five Up']],
+      C: [['cap', { n: 15, cap: 1 }, 'Risk Manager'], ['sl', { n: 20 }, 'Always Covered'], ['rr', { n: 5, R: 2.5 }, 'Big Payoff'], ['upsize', { n: 20 }, 'No Doubling Down'], ['profit', { pct: 8, cap: 1 }, 'Climber']],
+      B: [['cap', { n: 25, cap: 1 }, 'Capital Guard'], ['sl', { n: 30 }, 'Armored'], ['rr', { n: 8, R: 3 }, 'Triple Threat'], ['upsize', { n: 30 }, 'Steel Nerves'], ['profit', { pct: 10, cap: 1 }, 'Double Digits']],
+      A: [['cap', { n: 40, cap: 0.75 }, 'Featherweight'], ['sl', { n: 50 }, 'Fortress'], ['rr', { n: 12, R: 3 }, 'Asymmetric'], ['upsize', { n: 50 }, 'Unshaken'], ['profit', { pct: 15, cap: 1 }, 'The Grower']],
+      S: [['cap', { n: 60, cap: 0.5 }, 'Half a Percent'], ['sl', { n: 80 }, 'Untouchable'], ['rr', { n: 20, R: 3 }, 'Edge Hunter'], ['upsize', { n: 80 }, 'Ice Cold'], ['ground', { id: 'ground' }, 'From the Ground Up']],
+    },
+    jour: {
+      E: [['rnote', { n: 3, len: 20 }, 'First Pages'], ['refl', { n: 1 }, 'Look Back'], ['honest', { n: 3 }, 'Mirror'], ['snote', { n: 1 }, 'Session Diary'], ['snote', { n: 3 }, 'Three Sessions Down']],
+      D: [['rnote', { n: 8, len: 30 }, 'Paper Trail'], ['refl', { n: 3 }, 'Second Look'], ['honest', { n: 8 }, 'No Excuses'], ['snote', { n: 3 }, 'Logbook'], ['snote', { n: 5, row: 1 }, 'Five in a Row']],
+      C: [['rnote', { n: 15, len: 40 }, 'The Analyst'], ['refl', { n: 6 }, 'Hindsight'], ['honest', { n: 15 }, 'Straight Talk'], ['snote', { n: 6 }, 'Chronicle'], ['snote', { n: 8, row: 1 }, 'Eight Straight']],
+      B: [['rnote', { n: 25, len: 50 }, 'Case Files'], ['refl', { n: 10 }, 'The Reviewer'], ['honest', { n: 25 }, 'Glass House'], ['snote', { n: 10 }, 'Field Notes'], ['snote', { n: 12, row: 1 }, 'Unbroken Diary']],
+      A: [['rnote', { n: 40, len: 60 }, 'The Archive'], ['refl', { n: 15 }, 'Deep Review'], ['honest', { n: 40 }, 'Truth Teller'], ['snote', { n: 15 }, 'Memoir'], ['snote', { n: 18, row: 1 }, 'The Scribe']],
+      S: [['rnote', { n: 60, len: 80 }, 'Library'], ['refl', { n: 25 }, 'Master Reviewer'], ['honest', { n: 60 }, 'Radical Honesty'], ['snote', { n: 25 }, 'Life Story'], ['snote', { n: 25, row: 1 }, 'Never Missed a Page']],
+    },
+    vari: {
+      E: [['both', { n: 1 }, 'Both Ways'], ['tfs', { n: 2 }, 'Zoom Out'], ['inds', { n: 1 }, 'New Lens'], ['sess', { n: 1 }, 'Around the World'], ['own', { n: 3 }, 'Home Market']],
+      D: [['both', { n: 3 }, 'Two-Sided'], ['tfs', { n: 3 }, 'Timeframe Tourist'], ['inds', { n: 2 }, 'Toolbox'], ['sess', { n: 2 }, 'Jet Lag'], ['own', { n: 5 }, 'Your Own Charts']],
+      C: [['both', { n: 5 }, 'Bull and Bear'], ['tfs', { n: 4 }, 'Multi-Frame'], ['inds', { n: 3 }, 'Lab Work'], ['sess', { n: 3 }, 'Night Shift'], ['accts', { n: 1 }, 'Every Account']],
+      B: [['both', { n: 8 }, 'Ambidextrous'], ['tfs', { n: 5 }, 'Shape Shifter'], ['inds', { n: 4 }, 'Tinkerer'], ['sess', { n: 5 }, 'Globetrotter'], ['own', { n: 15 }, 'Real Data Regular']],
+      A: [['both', { n: 12 }, 'Any Direction'], ['tfs', { n: 6 }, 'All Frames'], ['inds', { n: 5 }, 'Inventor'], ['sess', { n: 8 }, 'Around the Clock'], ['accts', { n: 3 }, 'Account Master']],
+      S: [['both', { n: 20 }, 'Two Edges'], ['tfs', { n: 7 }, 'Time Lord'], ['inds', { n: 6 }, 'Mad Scientist'], ['sess', { n: 12 }, 'World Trader'], ['own', { n: 40 }, 'Own Market Veteran']],
+    },
+    grind: {
+      E: [['trades', { n: 5 }, 'First Steps'], ['bars', { n: 100 }, 'Candle by Candle'], ['sessions', { n: 1 }, 'Opening Bell'], ['active', { n: 2 }, 'Coming Back'], ['days', { n: 3 }, 'Three Day Streak']],
+      D: [['trades', { n: 15 }, 'Warming Up'], ['bars', { n: 300 }, 'Bar Walker'], ['sessions', { n: 3 }, 'Regular'], ['active', { n: 4 }, 'Habit Forming'], ['days', { n: 5 }, 'Five Day Streak']],
+      C: [['trades', { n: 30 }, 'Workhorse'], ['bars', { n: 600 }, 'Slow Burn'], ['sessions', { n: 6 }, 'Committed'], ['active', { n: 7 }, 'A Week of Work'], ['days', { n: 7 }, 'Full Week']],
+      B: [['trades', { n: 60 }, 'Grinder'], ['bars', { n: 1000 }, 'Thousand Candles'], ['sessions', { n: 10 }, 'Double Digits'], ['active', { n: 12 }, 'Dedicated'], ['days', { n: 10 }, 'Ten Day Streak']],
+      A: [['trades', { n: 100 }, 'Centurion'], ['bars', { n: 2000 }, 'Marathon'], ['sessions', { n: 20 }, 'Veteran'], ['active', { n: 20 }, 'Devoted'], ['days', { n: 14 }, 'Two Week Streak']],
+      S: [['trades', { n: 200 }, 'Legend'], ['bars', { n: 4000 }, 'Ultra'], ['sessions', { n: 40 }, 'Lifer'], ['active', { n: 40 }, 'Obsessed'], ['days', { n: 30 }, 'Thirty Day Streak']],
+    },
+  };
+  const QSES = ['Asia', 'London', 'New York'];
+  const QACC = [['practice', 'Practice'], ['live', 'Live'], ['funded', 'Funded prep']];
+  const plTxt = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const JT = 'Journal "After every trade" so your plan is checked.';
+  // What each kind asks for: task line, rules, and (when it can break) what breaks it.
+  function qText(k, p) {
+    const n = p.n;
+    switch (k) {
+      case 'plan': return p.row ? [plTxt(n, 'trade') + ' in a row that fully follow your plan.', [JT, 'A trade that does not follow your plan ' + 'resets the count.'], 'You take a trade that breaks your plan.']
+        : ['Take ' + plTxt(n, 'trade') + ' that fully follow your plan.', [JT, 'Off-plan trades do not count.']];
+      case 'revenge': return ['End ' + plTxt(n, 'session') + ' of ' + p.m + '+ trades with zero revenge trades.', ['A revenge trade is a new trade within 15 minutes (chart time) of a loss.', 'Sessions with fewer than ' + p.m + ' trades do not count.']];
+      case 'limits': return [p.row ? plTxt(n, 'session') + ' in a row without going past your daily limits.' : 'End ' + plTxt(n, 'session') + ' without going past your daily limits.', ['Stay within your plan\'s max trades and daily loss.', 'Only sessions with at least one trade count.'], 'You take a trade past your daily trade or loss limit.'];
+      case 'widen': return [plTxt(n, 'trade') + ' in a row without widening your stop.', ['Moving your stop further away resets the count.'], 'You widen a stop loss.'];
+      case 'calm': return ['Sit through ' + plTxt(n, 'session') + ' of ' + p.h + '+ hours (chart time) taking ' + (p.m === 1 ? 'only 1 trade' : '1 or ' + p.m + ' trades') + '.', ['Chart time from session start to end must be ' + p.h + ' hours or more.', 'More than ' + plTxt(p.m, 'trade') + ' in the session and it does not count.']];
+      case 'note': return ['Skip ' + plTxt(n, 'setup') + ' on purpose and write a quick note on why.', ['Use the note button on the chart during a session.']];
+      case 'news': return ['Stay flat through ' + plTxt(n, 'high-impact news release') + '.', ['Have no open trade while the release time passes on the chart.', 'Turn on news in Settings if you don\'t see it.']];
+      case 'tp': return ['Close ' + plTxt(n, 'trade') + ' at your take profit, not earlier.', ['Only trades closed by their take profit count.']];
+      case 'cap': return [plTxt(n, 'trade') + ' in a row risking ' + p.cap + '% or less.', ['Every trade must risk ' + p.cap + '% of the balance or less.'], 'You risk more than ' + p.cap + '% on a trade.'];
+      case 'sl': return [plTxt(n, 'trade') + ' in a row, each with a stop loss.', ['Every trade must close with a stop loss set.'], 'You close a trade with no stop loss.'];
+      case 'profit': return ['Make ' + p.pct + '% profit on your Practice account.', ['Trade on your Practice account.', 'Risk ' + p.cap + '% or less on every trade.'], 'You risk more than ' + p.cap + '% on a trade.'];
+      case 'ground': return ['Open a $100 live account. Through any means, get a 10% payout on a $200k funded account.', ['Open a new $100 live account after accepting.', 'Open a new funded prep account of $200k or more.', 'Take one payout of at least 10% of its size ($20,000 on $200k).'], 'Your $200k funded account breaks a rule.'];
+      case 'rr': return ['Win ' + plTxt(n, 'trade') + ' of ' + p.R + 'R or more.', ['R is the profit divided by what you risked.']];
+      case 'upsize': return [plTxt(n, 'trade') + ' in a row without raising your risk after a loss.', ['After a losing trade, the next trade risks the same % or less.'], 'You raise your risk right after a loss.'];
+      case 'rnote': return ['Write ' + plTxt(n, 'trade review') + ' of ' + p.len + '+ characters.', [JT, 'The "What did you do well?" box must have ' + p.len + ' characters or more.']];
+      case 'refl': return ['Add ' + plTxt(n, 'reflection') + ' to past trades or sessions.', ['Open a trade or session in Stats and add a reflection.']];
+      case 'honest': return ['Get "Fully honest" on ' + plTxt(n, 'trade review') + '.', [JT, 'Answer the honesty check truthfully.']];
+      case 'snote': return [p.row ? 'Write a session journal for ' + plTxt(n, 'session') + ' in a row.' : 'Write a session journal for ' + plTxt(n, 'session') + '.', ['Journal "Once, after the session" and answer at least one question.'].concat(p.row ? ['A session ended with no journal resets the count.'] : [])];
+      case 'both': return ['Close ' + n + ' long and ' + n + ' short ' + (n === 1 ? 'trade' : 'trades') + '.', ['Longs and shorts are counted apart.']];
+      case 'tfs': return ['Close trades on ' + n + ' different timeframes.', ['The chart timeframe when the trade closes counts.']];
+      case 'inds': return ['Close trades with ' + plTxt(n, 'different indicator') + ' on the chart.', ['Any indicator shown on the chart when a trade closes counts.']];
+      case 'sess': return ['Close ' + plTxt(n, 'trade') + ' in each session: Asia, London and New York.', ['Asia 00:00, London 07:00, New York 13:00 UTC start.']];
+      case 'own': return ['Close ' + plTxt(n, 'trade') + ' on your own imported market.', ['Import MetaTrader data in Settings, then trade on it.']];
+      case 'accts': return ['Close ' + plTxt(n, 'trade') + ' on each account type: Practice, Live and Funded prep.', ['All simulated accounts. No real money.']];
+      case 'trades': return ['Close ' + plTxt(n, 'trade') + '.', ['Any account, any market.']];
+      case 'bars': return ['Replay ' + n.toLocaleString('en-US') + ' candles without skipping ahead.', ['Next candle and play both count.', 'Using "Next session" resets the count.']];
+      case 'sessions': return ['Finish ' + plTxt(n, 'session') + ' with at least one trade.', ['End the session with the End button.']];
+      case 'active': return ['Backtest on ' + n + ' different days.', ['Finish a session with at least one trade on each day.']];
+      case 'days': return ['Backtest ' + n + ' days in a row.', ['Finish a session with at least one trade every day.', 'Missing a day resets the count.']];
+    }
+    return ['', []];
+  }
+  // Breaks that can fail a bounty: always for cap, sl, profit and ground; from rank B up for the "in a row" kinds.
+  const QHARD = { cap: 1, sl: 1, profit: 1, ground: 1 }, QROWK = { plan: 1, limits: 1, widen: 1, upsize: 1, snote: 1 };
+  const QUESTS = [];
+  QCATS.forEach(([c]) => QRANKS.forEach((r) => (QROWS[c][r] || []).forEach((row, i) => {
+    const [k, p, title] = row, tx = qText(k, p), stars = QSTAR[i];
+    const strict = QHARD[k] || (QROWK[k] && (k !== 'plan' && k !== 'limits' && k !== 'snote' || p.row) && 'BAS'.includes(r));
+    QUESTS.push({ id: p.id || c + r + i, cat: c, rank: r, stars, gold: QGOLD[r][stars - 1], title, k, p, task: tx[0], rules: tx[1], fail: strict && tx[2] ? tx[2] : '' });
+  })));
   const qDef = (id) => QUESTS.find((x) => x.id === id);
+  const qCatName = (c) => (QCATS.find((z) => z[0] === c) || [, ''])[1];
+  let qCat = 'all'; // board filter
   const qRi = (r) => QRANKS.indexOf(r);
   function QS() {
     const q = P.quest = P.quest || {};
@@ -790,13 +890,6 @@
   const qPts = (d) => (qRi(d.rank) > qRi(QS().rank) ? Math.ceil(d.stars * 1.5) : qRi(d.rank) < qRi(QS().rank) ? 0 : d.stars);
   const qFee = (d) => Math.min(coins(), Math.round(d.gold * 0.1 * 100) / 100);
   const STARS = (n) => '<span class="qstars">' + '&#9733;'.repeat(n) + '<i>' + '&#9733;'.repeat(3 - n) + '</i></span>';
-  // progress 0..1 and a line of text, per mission
-  function qProg(x) {
-    const d = qDef(x.id);
-    if (d.id === 'steady') { const f = x.base > 0 ? x.pnl / x.base * 100 : 0; return { f: Math.max(0, f / 2), txt: (f >= 0 ? '+' : '') + f.toFixed(2) + '% of +2%' }; }
-    if (d.id === 'ground') { const n = [x.live, x.fund, x.funded].filter(Boolean).length; return { f: n / 4, txt: n + ' of 4 steps' }; }
-    return { f: 0, txt: '' };
-  }
   function qNotify(title, html) {
     if (S) { pushAlert({ kind: 'info', title, html }); setTimeout(flushAlerts, 60); }
     else { modal('<h3>' + title + '</h3>' + html + '<button class="btn big" id="qn_ok">OK</button>'); $('#qn_ok').onclick = closeModal; }
@@ -822,32 +915,100 @@
     q.pts = Math.max(0, q.pts - pen[1]); saveP();
     qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p><p class="dn">' + esc(d.fail || '') + '</p>' + (pen[1] ? '<p>-' + g.toLocaleString('en-US') + ' gold &middot; -' + pen[1] + ' rank points</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board in 24 hours.</p>');
   }
-  // events from trading: 'trade' (closed trade), 'acct' (account opened), 'stage' (funded), 'payout', 'fail'
+  // progress 0..1 and a line of text, per bounty
+  function qProg(x) {
+    const d = qDef(x.id); if (!d) return { f: 0, txt: '' };
+    const p = d.p, n = p.n, c = x.c || 0, of = (v, w) => ({ f: Math.min(1, v / n), txt: v.toLocaleString('en-US') + ' of ' + n.toLocaleString('en-US') + (w ? ' ' + w : '') });
+    switch (d.k) {
+      case 'profit': { const f = x.base > 0 ? x.pnl / x.base * 100 : 0; return { f: Math.max(0, f / p.pct), txt: (f >= 0 ? '+' : '') + f.toFixed(2) + '% of +' + p.pct + '%' }; }
+      case 'ground': { const k = [x.live, x.fund, x.funded].filter(Boolean).length; return { f: k / 4, txt: k + ' of 4 steps' }; }
+      case 'both': { const l = Math.min(n, x.l || 0), s = Math.min(n, x.s || 0); return { f: (l + s) / (2 * n), txt: l + '/' + n + ' long, ' + s + '/' + n + ' short' }; }
+      case 'sess': { const m = x.m || {}, v = QSES.map((s) => Math.min(n, m[s] || 0)); return { f: v.reduce((a, b) => a + b, 0) / (3 * n), txt: 'Asia ' + v[0] + ', London ' + v[1] + ', NY ' + v[2] + ' of ' + n }; }
+      case 'accts': { const m = x.m || {}, v = QACC.map((a) => Math.min(n, m[a[0]] || 0)); return { f: v.reduce((a, b) => a + b, 0) / (3 * n), txt: v.join(' / ') + ' of ' + n + ' each' }; }
+      case 'tfs': case 'inds': return of((x.set || []).length);
+      case 'active': return of((x.set || []).length, 'days');
+      case 'days': return of(c, 'days');
+      case 'bars': return of(c, 'candles');
+    }
+    return of(c);
+  }
+  const qDayKey = () => { const t = new Date(); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); };
+  const qPrevDay = () => { const t = new Date(Date.now() - QDAY); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); };
+  const qAcctKind = (a) => (!a || a.demo ? 'practice' : a.type === 'funded' ? 'funded' : 'live');
+  const qAdd = (x, k) => { x.set = x.set || []; if (!x.set.includes(k)) x.set.push(k); };
+  // events: 'trade' (closed trade), 'review' (after-trade review), 'session' (session ended), 'note' (quick note),
+  // 'refl' (reflection added), 'bars' (new candles), 'skip' (next session), 'news' (flat through a release),
+  // 'acct' (account opened), 'stage' (funded), 'payout', 'fail'
   function qEvent(type, o) {
     if (!P || !P.quest || !P.quest.act || !P.quest.act.length) return;
+    o = o || {}; let ch = 0;
     QS().act.slice().forEach((x) => {
-      const a = o.a;
-      if (x.id === 'steady' && type === 'trade' && a && a.demo) {
-        if ((o.t.riskPct || 0) > 1 + 1e-9) { qFail(x); return; }
-        x.pnl += o.t.pnl;
-        if (x.base > 0 && x.pnl / x.base >= 0.02 - 1e-9) qComplete(x);
+      const d = qDef(x.id); if (!d) return;
+      const p = d.p, a = o.a, t = o.t, before = JSON.stringify(x);
+      const done = () => qComplete(x), brk = () => { if (d.fail) { qFail(x); return 1; } x.c = 0; return 0; };
+      const hit = (v) => { x.c = (x.c || 0) + (v == null ? 1 : v); if (x.c >= p.n) { done(); return 1; } return 0; };
+      if (type === 'trade' && t) {
+        if (d.k === 'profit' && a && a.demo) { if ((t.riskPct || 0) > p.cap + 1e-9) { qFail(x); return; } x.pnl += t.pnl; if (x.base > 0 && x.pnl / x.base >= p.pct / 100 - 1e-9) done(); }
+        else if (d.k === 'widen') { if (t.widened) brk(); else hit(); }
+        else if (d.k === 'cap') { if ((t.riskPct || 0) > p.cap + 1e-9) brk(); else hit(); }
+        else if (d.k === 'sl') { if (t.sl == null) brk(); else hit(); }
+        else if (d.k === 'upsize') { const up = x.lr != null && (t.riskPct || 0) > x.lr + 1e-9; if (up) { if (brk()) return; } else if (hit()) return; x.lr = t.pnl < 0 ? (t.riskPct || 0) : null; }
+        else if (d.k === 'tp') { if (t.reason === 'TP') hit(); }
+        else if (d.k === 'rr') { if (t.pnl > 0 && t.r >= p.R - 1e-9) hit(); }
+        else if (d.k === 'trades') hit();
+        else if (d.k === 'own') { if (DS && !DS.practice) hit(); }
+        else if (d.k === 'limits') { if (t.ctx && (t.ctx.overTrades || t.ctx.dailyBreach)) x.bad = S && S.vid; }
+        else if (d.k === 'both') { if (t.dir > 0) x.l = (x.l || 0) + 1; else x.s = (x.s || 0) + 1; if (x.l >= p.n && x.s >= p.n) done(); }
+        else if (d.k === 'sess') { const hr = Math.floor(((t.t0 % 1440) + 1440) % 1440 / 60), s = hr >= 13 ? 'New York' : hr >= 7 ? 'London' : 'Asia'; x.m = x.m || {}; x.m[s] = (x.m[s] || 0) + 1; if (QSES.every((k) => x.m[k] >= p.n)) done(); }
+        else if (d.k === 'accts') { const k = qAcctKind(a); x.m = x.m || {}; x.m[k] = (x.m[k] || 0) + 1; if (QACC.every((k2) => x.m[k2[0]] >= p.n)) done(); }
+        else if (d.k === 'tfs') { if (S) qAdd(x, S.tf); if (x.set.length >= p.n) done(); }
+        else if (d.k === 'inds') { (P.ind || []).filter((e) => e.on).forEach((e) => qAdd(x, e.type)); if ((x.set || []).length >= p.n) done(); }
       }
-      if (x.id === 'ground' && a && acctMade(a) >= x.at) {
+      if (type === 'review') {
+        if (d.k === 'plan') { if (o.onplan) hit(); else if (p.row) brk(); }
+        else if (d.k === 'rnote') { if ((o.note || '').length >= p.len) hit(); }
+        else if (d.k === 'honest') { if (o.honesty >= 2) hit(); }
+      }
+      if (type === 'session') {
+        const H = o.hist || [], nT = H.length;
+        if (d.k === 'snote') { const w = o.notes && Object.values(o.notes).some((v) => v && String(v).trim()); if (w) hit(); else if (p.row) brk(); }
+        else if (nT) {
+          if (d.k === 'sessions') hit();
+          else if (d.k === 'limits') { if (x.bad && x.bad === o.vid) brk(); else hit(); }
+          else if (d.k === 'calm') { if (nT <= p.m && o.mins >= p.h * 60) hit(); }
+          else if (d.k === 'revenge' && nT >= p.m) {
+            const L = H.slice().sort((u, v) => u.t0 - v.t0);
+            const rev = L.some((h, i) => L.slice(0, i).some((g) => g.pnl < 0 && g.t1 <= h.t0 && h.t0 - g.t1 < 15));
+            if (!rev) hit();
+          }
+          else if (d.k === 'active') { qAdd(x, qDayKey()); if (x.set.length >= p.n) done(); }
+          else if (d.k === 'days') { const k = qDayKey(); if (x.last !== k) { x.c = x.last === qPrevDay() ? (x.c || 0) + 1 : 1; x.last = k; if (x.c >= p.n) done(); } }
+        }
+      }
+      if (type === 'note' && d.k === 'note') hit();
+      if (type === 'refl' && d.k === 'refl') hit();
+      if (type === 'news' && d.k === 'news') hit(o.n || 1);
+      if (type === 'bars' && d.k === 'bars') hit(o.n || 0);
+      if (type === 'skip' && d.k === 'bars') x.c = 0;
+      if (d.k === 'ground' && a && acctMade(a) >= x.at) {
         const big = a.type === 'funded' && a.cfg && a.cfg.size >= 200000;
         if (type === 'acct' && a.type === 'live' && a.size0 <= 100) x.live = 1;
         if (type === 'acct' && big) { x.fund = 1; if (a.stage === 'funded') x.funded = 1; }
         if (type === 'stage' && big) x.funded = 1;
         if (type === 'fail' && big) qFail(x);
-        else if (type === 'payout' && big && x.live && o.gross >= a.cfg.size * 0.1 - 1e-6) qComplete(x);
+        else if (type === 'payout' && big && x.live && o.gross >= a.cfg.size * 0.1 - 1e-6) done();
       }
+      if (JSON.stringify(x) !== before) ch = 1;
     });
-    saveP(); qPins();
+    if (ch || type !== 'bars') { saveP(); qPins(); }
   }
+  // which kinds care about candles or news, so the replay loop only reports them when needed
+  const qWants = (kind) => !!(P && P.quest && P.quest.act && P.quest.act.some((x) => { const d = qDef(x.id); return d && d.k === kind; }));
   function qAccept(d) {
     const q = QS();
-    if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' missions at once'); return; }
-    const x = { id: d.id, at: Date.now(), pin: Date.now() };
-    if (d.id === 'steady') { const a = (P.accts || []).find((y) => y.demo); x.base = a ? a.bal : 1000; x.pnl = 0; }
+    if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' bounties at once'); return; }
+    const x = { id: d.id, at: Date.now(), pin: Date.now(), c: 0 };
+    if (d.k === 'profit') { const a = (P.accts || []).find((y) => y.demo); x.base = a ? a.bal : 1000; x.pnl = 0; }
     q.act.push(x); saveP(); closeModal(); toast('Bounty accepted'); if (tab === 'board') renderBoard(); qPins();
   }
   function qQuit(x) {
@@ -866,14 +1027,14 @@
   }
   function questSheet(d) {
     const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
-    let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">Rank ' + d.rank + ' mission</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
+    let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       '<p class="qtask">' + esc(d.task) + '</p><ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
       '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pts' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
       '<span><b>Penalties</b>' + (d.fail && QPEN[d.rank] ? Math.round(QPEN[d.rank][0] * 100) + '% of the reward in gold and ' + QPEN[d.rank][1] + ' rank points' : 'None') + '</span></div>';
     if (x) {
       const p = qProg(x);
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
-      if (d.id === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
+      if (d.k === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
     }
     h += '</div>';
     if (x) h += '<button class="btn big" id="q_pin">' + (x.pin ? 'Unpin from replay bar' : 'Pin to replay bar') + '</button><button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
@@ -892,26 +1053,30 @@
   function renderBoard() {
     if (!boardOn()) { showTab('settings'); return; }
     const q = QS(), ri = qRi(q.rank), need = QNEED[q.rank];
-    const vis = QUESTS.filter((d) => !q.done[d.id] && qRi(d.rank) <= ri + 1), sealed = QUESTS.filter((d) => !q.done[d.id] && qRi(d.rank) > ri + 1);
+    const cf = qCat, inCat = (d) => cf === 'all' || d.cat === cf;
+    const vis = QUESTS.filter((d) => inCat(d) && !q.done[d.id] && qRi(d.rank) <= ri + 1).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
+    const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && d.rank === r && !q.done[d.id]).length]).filter((z) => z[1]);
     const cleared = QUESTS.filter((d) => q.done[d.id]);
     const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
     const note = (d, i) => {
       const x = q.act.find((y) => y.id === d.id), cool = !x && q.cool[d.id] > Date.now(), p = x ? qProg(x) : null;
       return '<button class="qcard' + (x ? ' on' : '') + (cool ? ' cool' : '') + '" data-q="' + d.id + '" style="--tilt:' + tilt(i) + 'deg"><i class="qpin"></i>' +
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + '<span class="qtk">' + esc(d.task) + '</span>' +
-        '<span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
+        '<span class="qcat">' + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
     };
     let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; inactive') : '') + '</b>' +
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + new Date(q.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '. Clear a 3-star S mission to extend.' : 'Clear a 3-star S mission to make S active again.') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span></div>' +
+      '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
       '<div class="qwood"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
-      sealed.map((d) => '<button class="qcard sealed" data-seal="' + d.rank + '"><i class="qpin"></i><div class="qwax">' + d.rank + '</div><span class="qtk">Sealed</span></button>').join('') +
+      sealed.map((z) => '<button class="qcard sealed" data-seal="' + z[0] + '"><i class="qpin"></i><div class="qwax">' + z[0] + '</div><span class="qtk">' + z[1] + ' sealed</span></button>').join('') +
       (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div></div>' +
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
       '</div>';
     $('#view').innerHTML = h;
     document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
+    document.querySelectorAll('[data-qc]').forEach((b) => (b.onclick = () => { qCat = b.dataset.qc; renderBoard(); }));
     document.querySelectorAll('[data-seal]').forEach((b) => (b.onclick = () => toast('Reach rank ' + QRANKS[qRi(b.dataset.seal) - 1] + ' to break this seal')));
   }
   const coinIco = '<svg class="coinico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="#dcb45c"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#a8832f" stroke-width="1.4"/></svg>';
@@ -2520,14 +2685,14 @@
     $('#qn_c').onclick = closeModal;
     $('#qn_s').onclick = () => {
       const t = $('#qn_t').value.trim(); if (!t) { closeModal(); return; }
-      S.notes = S.notes || []; S.notes.push({ t: E.t(S.cur), px: E.close(S.cur), text: t, at: Date.now() }); saveP(); closeModal(); refreshMarkers(); toast('Note saved');
+      S.notes = S.notes || []; S.notes.push({ t: E.t(S.cur), px: E.close(S.cur), text: t, at: Date.now() }); saveP(); closeModal(); refreshMarkers(); toast('Note saved'); qEvent('note');
     };
   }
 
   function saveQNote(text) {
     const t = String(text || '').trim(); if (!t || !S) return false;
     const n = { t: E.t(S.cur), px: E.close(S.cur), text: t, at: Date.now(), vid: S.vid, g: 1 };
-    S.notes = S.notes || []; S.notes.push(n); P.qnotes = P.qnotes || []; P.qnotes.push(n); if (P.qnotes.length > 1000) P.qnotes.shift(); saveP(); return true;
+    S.notes = S.notes || []; S.notes.push(n); P.qnotes = P.qnotes || []; P.qnotes.push(n); if (P.qnotes.length > 1000) P.qnotes.shift(); saveP(); qEvent('note'); return true;
   }
   function closeNote() {
     const el = $('#qnote'); if (!el) return; const ta = $('#qn_ta');
@@ -2862,13 +3027,13 @@
     updateInd();
   }
   function advance(n) {
-    let crossed = false, stepped = 0, trimmed = false; const tA = E.t(S.cur);
+    let crossed = false, stepped = 0, trimmed = false, nb = 0; const tA = E.t(S.cur), wasOpen = !!S.open;
     for (let k = 0; k < n; k++) {
       if (S.cur >= E.n() - 1) { pause(); toast('End of loaded data'); break; }
       S.cur++; stepped++; applyEnv();
       S.run = E.mergeBar(S.run, S.tf, S.cur);
       const last = HIST[HIST.length - 1];
-      if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; if (HIST.length > 3000) { if (!trimView) trimView = captureView(); HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
+      if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; nb++; if (HIST.length > 3000) { if (!trimView) trimView = captureView(); HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
       if (series && !trimmed) mainUpd(S.run);
       dayRoll();
       if (S.open) {
@@ -2877,7 +3042,10 @@
       }
       { const f = acctForce(); if (f) { sync(crossed, stepped, trimmed); finishTrade(E.close(S.cur), E.t(S.cur), f); return; } }
     }
-    sync(crossed, stepped, trimmed); newsTick(tA); refreshHud(); flushAlerts();
+    sync(crossed, stepped, trimmed); newsTick(tA); refreshHud();
+    if (nb && qWants('bars')) qEvent('bars', { n: nb });
+    if (!wasOpen && !S.open && qWants('news')) { const tB = E.t(S.cur), k = tB > tA && tB - tA <= 2880 ? newsIn(tA + 1, tB, 'high').filter((e) => e.t > tA && e.t <= tB).length : 0; if (k) qEvent('news', { n: k }); }
+    flushAlerts();
   }
   function nextCandle() {
     const tf = S.tf, b = Math.floor(E.t(S.cur) / tf);
@@ -2893,6 +3061,7 @@
     const idx = E.find(target - 1) + 1;
     if (idx <= S.cur) { toast('No more data'); return; }
     advance(Math.min(idx, E.n() - 1) - S.cur);
+    if (qWants('bars')) qEvent('skip');
   }
   function play() {
     if (timer) return;
@@ -3150,6 +3319,7 @@
       flags: { incomplete: sc.adherence.comp < 1, risk: !sc.adherence.riskOk, rr: sc.adherence.rrOk === false, limits: !sc.adherence.limitsOk, widened: !sc.adherence.stopOk, manual: t.reason === 'MANUAL' }, note, why: t.note, comp: sc.adherence.comp,
       at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t), tf: S.tf, dv: DV });
     if (P.journal.length > 600) P.journal.shift();
+    qEvent('review', { onplan: !sc.mistake, honesty: sc.honesty, note });
     { const tl = (P.tlog || []).find((x) => x.id === t.id); if (tl) { const jj = P.journal[P.journal.length - 1]; Object.assign(tl, { score: jj.score, max: jj.max, level: jj.level, flags: jj.flags, verdict: jj.verdict, honesty: jj.honesty, mode: 'trade' }); } }
     P.sessionsDone = P.sessionsDone || 0; saveP();
     const lvAfter = E.levelFor(P.xp);
@@ -3179,6 +3349,7 @@
       const fin = (notes) => statsModal(st, prev, () => {
         if (S.endCoins && S.endCoins.total > 0) coinTx(S.endCoins.total, 'Session wins (' + S.endCoins.n + ')');
         P.sessLog = P.sessLog || []; P.sessLog.push({ st, notes, at: Date.now(), t0: S.startT, t1: E.t(S.cur), vid: S.vid, acct: S.acct || null, mode: S.jmode || 'trade' }); if (P.sessLog.length > 100) P.sessLog.shift();
+        qEvent('session', { hist: S.hist || [], notes, vid: S.vid, mins: E.t(S.cur) - (S.startT || E.t(S.cur)) });
         P.sessionsDone++; P.session = null; S = null; saveP(); closeModal(); showTab('replay');
       });
       if (S.jmode === 'end') reflectModal(fin); else fin(null);
@@ -3299,7 +3470,7 @@
     tapOut(() => { const t = $('#rf_new'); return t && t.value.trim(); });
     if (R) $('#rf_add').onclick = () => {
       const v = $('#rf_new').value.trim(); if (!v) { $('#rf_new').focus(); return; }
-      (o.obj.refl = o.obj.refl || []).push({ at: Date.now(), text: v }); saveP(); renderStats(); o.again(); toast('Reflection added');
+      (o.obj.refl = o.obj.refl || []).push({ at: Date.now(), text: v }); saveP(); qEvent('refl'); renderStats(); o.again(); toast('Reflection added');
       const sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = sh.scrollHeight;
     };
     if (o.del) $('#dv_del').onclick = o.del;
