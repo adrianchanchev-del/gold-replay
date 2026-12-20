@@ -103,23 +103,39 @@
     if (!r.ok || !d.url) throw new Error(d.error || ('Error ' + r.status));
     location.href = d.url;
   }
-  // Founding members: honest note on where the money goes, and the locked price for the first 100.
-  const FOUND = '<div class="found"><b>Founding members</b><p class="sm">Premium will cost ' + PRICE_REG + ' a month. The first 100 people who subscribe pay \u20ac2.99 a month instead, for as long as they stay subscribed. Or go yearly for \u20ac23.99, under \u20ac2 a month. Founders who switch from monthly to yearly keep their founder price.</p><p class="sm">Our goal is real market data. Premium income pays for the data licence, so every early member helps bring it to the app.</p></div>';
+  // Premium page (Adrian 2026-12-20): hero, perks, then big plan cards, each with its own punchline. Yearly is preselected.
+  // live=false shows the same cards as a preview while Premium is "Free now" (not tappable).
+  const PLANS = () => FOUNDING_OPEN
+    ? [{ id: 'yearly', name: 'Yearly', price: PRICE_Y, per: '/ year', tag: 'Best value', line: 'Founding price \u00b7 under \u20ac2 a month' },
+       { id: 'monthly', name: 'Monthly', price: PRICE_M, per: '/ month', tag: 'Founding price', line: 'Kept while you stay subscribed' }]
+    : [{ id: 'yearly', name: 'Yearly', price: PRICE_Y, per: '/ year', tag: 'Save 37%', line: 'About \u20ac2.50 a month' },
+       { id: 'monthly', name: 'Monthly', price: PRICE_M, per: '/ month', tag: '', line: 'Cancel anytime' }];
+  let planSel = 'yearly';
+  const planCards = (live) => '<div class="plans' + (live ? '' : ' preview') + '">' + PLANS().map((p) =>
+    '<button class="plan' + (live && p.id === planSel ? ' on' : '') + '" data-plan="' + p.id + '"' + (live ? '' : ' disabled') + '>' +
+    '<span class="pl_top"><span class="pl_nm">' + p.name + '</span>' + (p.tag ? '<span class="pl_tag">' + p.tag + '</span>' : '') + '</span>' +
+    '<span class="pl_pr"><b>' + p.price + '</b><em>' + p.per + '</em></span>' +
+    '<span class="pl_ln">' + p.line + '</span>' + (live ? '<span class="pl_rd"></span>' : '') + '</button>').join('') + '</div>';
+  const HERO = (badge, sub) => '<div class="phero"><div class="pcrown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg></div><b>Retest Premium</b>' + (badge ? '<span class="pbadge">' + badge + '</span>' : '') + '<p class="sm">' + sub + '</p></div>';
+  // Founding members: the locked price for the first 100, and where the money goes.
+  const FOUND = '<div class="found"><b>Founding members</b><p class="sm">The first 100 subscribers keep their founding price for as long as they stay subscribed, even when switching from monthly to yearly. After that, Premium costs ' + PRICE_REG + ' a month or \u20ac29.99 a year.</p><p class="muted sm">Premium income pays for a real market data licence, so every early member helps bring it to the app.</p></div>';
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
-    // While Premium is not on sale yet, everyone gets the Premium features free (early access).
-    if (!onSale()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Free now</span>' + (H && H.perks ? H.perks() : '') + '<p class="sm">Early users get all Premium features free while we launch.</p><p class="muted sm">Nothing to pay and nothing to cancel. We will tell you in the app before paid Premium starts.</p>' + FOUND + '</div>';
     const perks = H && H.perks ? H.perks() : '';
-    if (!user) return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
-    if (isPremium()) return '<div class="card prem"><b>Retest Premium</b> <span class="pbadge">Active</span>' + perks + '<p class="sm">' + (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Active, renews ') + new Date(ent.until).toLocaleDateString() + '.</p><p class="sm" id="pr_st"></p><button class="btn ghost" id="pr_manage">Manage subscription</button></div>';
-    return '<div class="card prem"><b>Retest Premium</b>' + perks + '<p class="sm" id="pr_st"></p><div class="acbtns"><button class="btn" id="pr_m">' + PRICE_M + ' / month</button><button class="btn ghost" id="pr_y">' + PRICE_Y + ' / year</button></div><p class="muted sm">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
+    // While Premium is not on sale yet, everyone gets the Premium features free (early access).
+    if (!onSale()) return '<div class="card prem">' + HERO('Free now', 'All Premium features are free for early users while we launch. Nothing to pay, nothing to cancel.') + perks +
+      '<div class="plh">Prices when paid Premium starts</div>' + planCards(false) + '<p class="muted sm">We will tell you in the app before paid Premium starts.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
+    if (!user) return '<div class="card prem">' + HERO('', 'Go further with your practice.') + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
+    if (isPremium()) return '<div class="card prem">' + HERO('Active', (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Renews ') + new Date(ent.until).toLocaleDateString() + '.') + perks + '<p class="sm" id="pr_st"></p><button class="btn ghost big" id="pr_manage">Manage subscription</button></div>';
+    return '<div class="card prem">' + HERO('', 'Go further with your practice.') + perks + '<div class="plh">Choose your plan</div>' + planCards(true) +
+      '<button class="btn big pgo" id="pr_go">Continue</button><p class="sm" id="pr_st"></p><p class="muted sm pfine">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
   }
   function bindPremium($) {
     const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };
     const go = (path, body) => async () => { say('Opening secure checkout\u2026'); try { await premiumCall(path, body); } catch (e) { console.warn('checkout', e); say('Checkout could not open. Please try again in a minute.'); } };
-    const m = $('#pr_m'), y = $('#pr_y'), mg = $('#pr_manage');
-    if (m) m.onclick = go('/checkout', { plan: 'monthly' });
-    if (y) y.onclick = go('/checkout', { plan: 'yearly' });
+    document.querySelectorAll('.plans:not(.preview) .plan').forEach((b) => { b.onclick = () => { planSel = b.dataset.plan; document.querySelectorAll('.plans .plan').forEach((x) => x.classList.toggle('on', x === b)); }; });
+    const gb = $('#pr_go'), mg = $('#pr_manage');
+    if (gb) gb.onclick = () => go('/checkout', { plan: planSel })();
     if (mg) mg.onclick = go('/portal');
   }
   function refresh() { const e = document.querySelector('#sy_st'); if (e) e.textContent = status; if (H && H.refresh) H.refresh(); }
