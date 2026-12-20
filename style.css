@@ -993,3 +993,5 @@ body.fschart #tradebar{padding-top:2px}
 .plan.on .pl_rd{border-color:var(--gold);background:radial-gradient(circle,var(--gold) 0 5px,transparent 6px)}
 .btn.pgo{margin-top:12px;background:var(--gold);color:var(--on-acc);font-weight:600}
 .pfine{text-align:center;margin-top:6px}
+.qcats{margin:2px 0 12px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.qcats::-webkit-scrollbar{display:none}.qcats .chip{flex:none}
+.qcat{font:700 10.5px/1 -apple-system,system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#7b6240;margin-top:4px}
