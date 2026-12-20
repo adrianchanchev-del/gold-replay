@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.58.0', BUILD = 'gr-v120';
+  const APP_VERSION = '0.59.0', BUILD = 'gr-v121';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1050,11 +1050,32 @@
       $('#qq_no').onclick = () => questSheet(d); $('#qq_go').onclick = () => qQuit(x);
     };
   }
+  // Daily notices: every local midnight the board shows a fresh random pick, 2 per category per rank,
+  // with at least one 3-star per rank whenever that rank still has one left. Same pick all day (seeded by date).
+  const QPER = 2;
+  function qRand(seed) { let h = 2166136261; for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+  function qToday() {
+    const q = QS(); if (!q.salt) { q.salt = Math.random().toString(36).slice(2, 8); saveP(); }
+    // The shuffle ignores progress, so accepting a bounty never reshuffles the day. Only cleared ones step aside.
+    const rnd = qRand(q.salt + qDayKey()), out = new Set(), held = (d) => !!q.done[d.id];
+    const shuffle = (L) => { L = L.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; };
+    QRANKS.forEach((r) => {
+      const pick = [];
+      QCATS.forEach(([c]) => shuffle(QUESTS.filter((d) => d.rank === r && d.cat === c)).filter((d) => !held(d)).slice(0, QPER).forEach((d) => pick.push(d)));
+      const hard = shuffle(QUESTS.filter((d) => d.rank === r && d.stars === 3)).filter((d) => !held(d));
+      if (hard.length && !pick.some((d) => d.stars === 3)) {
+        const h = hard[0], k = pick.findIndex((d) => d.cat === h.cat); if (k >= 0) pick[k] = h; else pick.push(h);
+      }
+      pick.forEach((d) => out.add(d.id));
+    });
+    return out;
+  }
+  function qUntilMidnight() { const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const mins = Math.max(1, Math.round((m - n) / 6e4)); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; }
   function renderBoard() {
     if (!boardOn()) { showTab('settings'); return; }
     const q = QS(), ri = qRi(q.rank), need = QNEED[q.rank];
     const cf = qCat, inCat = (d) => cf === 'all' || d.cat === cf;
-    const vis = QUESTS.filter((d) => inCat(d) && !q.done[d.id] && qRi(d.rank) <= ri + 1).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
+    const today = qToday(), vis = QUESTS.filter((d) => inCat(d) && !q.done[d.id] && qRi(d.rank) <= ri + 1 && (today.has(d.id) || q.act.some((y) => y.id === d.id))).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
     const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && d.rank === r && !q.done[d.id]).length]).filter((z) => z[1]);
     const cleared = QUESTS.filter((d) => q.done[d.id]);
     const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
@@ -1069,7 +1090,7 @@
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + new Date(q.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '. Clear a 3-star S mission to extend.' : 'Clear a 3-star S mission to make S active again.') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span></div>' +
       '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
-      '<div class="qwood"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
+      '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
       sealed.map((z) => '<button class="qcard sealed" data-seal="' + z[0] + '"><i class="qpin"></i><div class="qwax">' + z[0] + '</div><span class="qtk">' + z[1] + ' sealed</span></button>').join('') +
       (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div></div>' +
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
