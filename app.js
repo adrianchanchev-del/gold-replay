@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.60.0', BUILD = 'gr-v122';
+  const APP_VERSION = '0.61.0', BUILD = 'gr-v123';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2904,55 +2904,70 @@
       pf: gl > 0 ? gw / gl : (gw > 0 ? 99 : null), score: sc.length ? sc.reduce((a, h) => a + h.score / h.max * 100, 0) / sc.length : null,
       best: n ? Math.max.apply(null, H.map((h) => h.pnl)) : null, worst: n ? Math.min.apply(null, H.map((h) => h.pnl)) : null, mode: S.jmode || 'trade' };
   }
-  // Session recap, "Wrapped" style (Adrian 2026-12-21): a big headline, then only the stats the player has unlocked
+  // Shared "Wrapped" card (Adrian 2026-12-21): emoji, title, one headline line, a big number that counts up, then tiles.
+  // Used by the end-of-session recap and the Journal & Data detail sheets.
+  function wrapHTML(o) {
+    let h = '<div class="rcap">' + (o.emo ? '<div class="rcemo">' + o.emo + '</div>' : '') + '<h2 class="rctitle">' + o.title + '</h2>' + (o.sub ? '<p class="rcsub">' + o.sub + '</p>' : '');
+    if (o.big != null) h += '<div class="rcbig ' + (o.bigCls || '') + '" style="--d:.2s"><u' + (o.bigTo != null && isFinite(o.bigTo) ? ' data-cu="' + o.bigTo + '"' : '') + '>' + o.big + '</u>' + (o.bigSub ? '<span>' + o.bigSub + '</span>' : '') + '</div>';
+    if (o.extra) h += o.extra;
+    if (o.tiles && o.tiles.length) h += (o.lbl ? '<div class="rclbl">' + o.lbl + '</div>' : '') + '<div class="rctiles">' + o.tiles.map((t, i) => '<div class="rctile' + (t.hot ? ' hot' : '') + '" style="--d:' + (0.35 + i * 0.08).toFixed(2) + 's"><i>' + t.l + '</i><b class="' + (t.cls || '') + '">' + t.v + '</b>' + (t.chip || '') + '</div>').join('') + '</div>';
+    return h + (o.foot || '') + '</div>';
+  }
+  // Count the big number up from zero, like a scoreboard. f formats the value.
+  function countUp(f) {
+    const el = document.querySelector('#modal [data-cu]'); if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = +el.dataset.cu, t0 = performance.now() + 200;
+    const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)); el.innerHTML = f(to * (1 - Math.pow(1 - k, 3))); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+    el.innerHTML = f(0); requestAnimationFrame(step);
+  }
+  const pct2 = (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%', rr2 = (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R';
+  // Session recap, "Wrapped" style: a big headline, then only the stats the player has unlocked
   // (same level gates as Journal & Data), each compared with their AVERAGE past session, not just the last one.
   const SMET = [
-    ['net', 'Profit', (v) => fmt(v), 1, 1], ['ret', 'Return', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%', 1, 1], ['wr', 'Win rate', (v) => Math.round(v) + '%', 1, 1],
-    ['n', 'Trades', (v) => String(v), 0, 5], ['totR', 'Total R', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1, 10], ['avgR', 'Avg win', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1, 10],
+    ['net', 'Profit', (v) => fmt(v), 1, 1], ['ret', 'Return', pct2, 1, 1], ['wr', 'Win rate', (v) => Math.round(v) + '%', 1, 1],
+    ['n', 'Trades', (v) => String(v), 0, 5], ['totR', 'Total R', rr2, 1, 10], ['avgR', 'Avg win', rr2, 1, 10],
     ['pf', 'Profit factor', (v) => (v >= 99 ? '&infin;' : v.toFixed(2)), 1, 15], ['score', 'Plan score', (v) => Math.round(v) + '%', 1, 20], ['best', 'Best trade', (v) => fmt(v), 1, 20], ['worst', 'Worst trade', (v) => fmt(v), 1, 20],
   ];
   // How each stat's "better than usual" reads as a sentence. d = difference vs average, already formatted.
   const SHEAD = { wr: (d) => 'Your win rate was <em>' + d + '</em> higher than your average', ret: (d) => 'You made <em>' + d + '</em> more return than your average session',
     net: (d) => 'You made <em>' + d + '</em> more than your average session', totR: (d) => 'You banked <em>' + d + '</em> more than usual', avgR: (d) => 'Your wins were <em>' + d + '</em> bigger than usual',
     pf: (d) => 'Your profit factor beat your average by <em>' + d + '</em>', score: (d) => 'You followed your plan <em>' + d + '</em> better than usual', best: (d) => 'Your best trade beat your usual best by <em>' + d + '</em>' };
-  function sessAvg(log) {
-    const L = (log || []).map((x) => x.st).filter((s) => s && s.n), o = {};
+  function sessAvg(log, skip) {
+    const L = (log || []).filter((x) => x !== skip).map((x) => x.st).filter((s) => s && s.n), o = {};
     if (!L.length) return null;
     SMET.forEach((m) => { const v = L.map((s) => s[m[0]]).filter((v) => v != null && isFinite(v) && v < 99); if (v.length) o[m[0]] = v.reduce((a, b) => a + b, 0) / v.length; });
     o.count = L.length; return o;
   }
-  function statsModal(st, avg, done) {
+  // The Wrapped card for one session's stats vs the average of the others. done = true once the session is over.
+  function sessWrap(st, avg, live) {
     const has = (v) => v != null && isFinite(v), lv = E.levelFor(P.xp || 0);
     const M = SMET.filter((m) => lv >= m[4] && has(st[m[0]]) && (st.n || m[0] === 'n' || m[0] === 'net'));
     const dfmt = (m, d) => (m[0] === 'wr' || m[0] === 'score' ? Math.round(Math.abs(d)) + '%' : m[0] === 'ret' ? Math.abs(d).toFixed(2) + '%' : m[0] === 'pf' ? Math.abs(d).toFixed(2) : m[0] === 'totR' || m[0] === 'avgR' ? Math.abs(d).toFixed(2) + 'R' : m[2](Math.abs(d)));
     const delta = (m) => (avg && has(avg[m[0]]) && st[m[0]] < 99 ? st[m[0]] - avg[m[0]] : null);
-    // Headline: the stat that beat the average by the most (relative), if any.
+    // Headline: a better win rate if there is one, else the stat that beat the average by the most (relative).
     let top = null, topRel = 0;
     if (st.n && avg) M.forEach((m) => { const d = delta(m); if (!SHEAD[m[0]] || d == null || d <= 0.005) return; const rel = d / Math.max(Math.abs(avg[m[0]]), 1); if (rel > topRel) { topRel = rel; top = m; } });
-    { const w = M.find((m) => m[0] === 'wr'), d = w && delta(w); if (d > 0.5) top = w; } // a better win rate is the headline whenever there is one
+    { const w = M.find((m) => m[0] === 'wr'), d = w && delta(w); if (d > 0.5) top = w; }
     const win = st.n && st.net > 0;
-    const title = !st.n ? 'Session done' : win ? 'Congrats on this session!' : top ? 'Nice work this session' : 'Session done. You showed up.';
-    const emo = !st.n ? '&#9749;' : win ? '&#127881;' : top ? '&#128170;' : '&#127793;';
-    const sub = !st.n ? 'No trades this time. Sitting on your hands is a skill too.' : top ? SHEAD[top[0]](dfmt(top, delta(top))) + '.' :
+    const title = live ? 'Session in progress' : !st.n ? 'Session done' : win ? 'Congrats on this session!' : top ? 'Nice work this session' : 'Session done. You showed up.';
+    const emo = live ? '&#9201;' : !st.n ? '&#9749;' : win ? '&#127881;' : top ? '&#128170;' : '&#127793;';
+    const sub = !st.n ? (live ? 'No trades yet. Wait for your setup.' : 'No trades this time. Sitting on your hands is a skill too.') : top ? SHEAD[top[0]](dfmt(top, delta(top))) + '.' :
       !avg ? 'Your first recorded session. Next time you\'ll see how you compare.' : win ? 'A green session. Keep stacking them.' : 'Red sessions teach the most. Review, then go again.';
-    const tile = (m, i) => {
+    const tiles = M.filter((m) => m[0] !== 'ret' && m[0] !== 'net').map((m) => {
       const v = st[m[0]], d = delta(m), sg = m[3] && v !== 0 ? (v > 0 || m[0] === 'wr' || m[0] === 'pf' || m[0] === 'score' ? 'up' : 'dn') : '';
-      const chip = d == null || Math.abs(d) < 0.005 ? '' : '<span class="wchip ' + (m[3] ? (d > 0 ? 'up' : 'dn') : '') + '">' + (d > 0 ? '&#9650; ' : '&#9660; ') + dfmt(m, d) + '</span>';
-      return '<div class="wtile' + (top === m ? ' hot' : '') + '" style="--d:' + (0.35 + i * 0.08).toFixed(2) + 's"><i>' + m[1] + '</i><b class="' + sg + '">' + m[2](v) + '</b>' + chip + '</div>';
-    };
-    const tiles = M.filter((m) => m[0] !== 'ret' && m[0] !== 'net'); // profit + return are the big number already
-    let h = '<div class="wrap"><div class="wemo">' + emo + '</div><h2 class="wtitle">' + title + '</h2><p class="wsub">' + sub + '</p>';
-    if (st.n) h += '<div class="wbig ' + (st.net >= 0 ? 'up' : 'dn') + '" style="--d:.2s"><u id="w_ret">' + (st.ret >= 0 ? '+' : '') + st.ret.toFixed(2) + '%</u><span>' + fmt(st.net) + '</span></div>';
-    if (S && S.endCoins && S.endCoins.total > 0) h += '<div class="wgold" style="--d:.3s">+' + S.endCoins.total.toFixed(2) + ' gold</div>';
-    if (st.n && tiles.length) h += '<div class="wlbl">You also had</div><div class="wtiles">' + tiles.map(tile).join('') + '</div>' + (avg ? '<p class="wfoot">Arrows compare with your average of ' + plural(avg.count, 'session') + '.</p>' : '');
-    const nx = STAT_LV.find((x) => lv < x[0]);
-    if (st.n && nx) h += '<p class="wfoot">Level ' + nx[0] + ' unlocks ' + nx[1].toLowerCase() + '.</p>';
-    h += '</div><button class="btn big" id="st_done">Done</button>';
-    modal(h, 'wsheet nodismiss'); $('#st_done').onclick = done;
-    // Count the big return up from zero, like a scoreboard.
-    const el = $('#w_ret'); if (el && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const t0 = performance.now() + 200, to = st.ret;
-      const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)), e = 1 - Math.pow(1 - k, 3), v = to * e; el.textContent = (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; if (k < 1 && el.isConnected) requestAnimationFrame(step); };
-      el.textContent = '+0.00%'; requestAnimationFrame(step); }
+      return { l: m[1], v: m[2](v), cls: sg, hot: top === m, chip: d == null || Math.abs(d) < 0.005 ? '' : '<span class="rcchip ' + (m[3] ? (d > 0 ? 'up' : 'dn') : '') + '">' + (d > 0 ? '&#9650; ' : '&#9660; ') + dfmt(m, d) + '</span>' };
+    });
+    const nx = STAT_LV.find((x) => lv < x[0]), hasRet = has(st.ret);
+    let foot = st.n && tiles.length && avg ? '<p class="rcfoot">Arrows compare with your average of ' + plural(avg.count, 'session') + '.</p>' : '';
+    if (st.n && nx) foot += '<p class="rcfoot">Level ' + nx[0] + ' unlocks ' + nx[1].toLowerCase() + '.</p>';
+    return { html: wrapHTML({ emo, title, sub, big: st.n ? (hasRet ? pct2(st.ret) : fmt(st.net)) : null, bigTo: hasRet ? st.ret : st.net, bigSub: hasRet ? fmt(st.net) : null, bigCls: st.net >= 0 ? 'up' : 'dn',
+      extra: S && !live && S.endCoins && S.endCoins.total > 0 ? '<div class="rcgold" style="--d:.3s">+' + S.endCoins.total.toFixed(2) + ' gold</div>' : '', lbl: st.n ? 'You also had' : '', tiles: st.n ? tiles : [], foot }),
+      fmt: hasRet ? pct2 : (v) => fmt(v) };
+  }
+  function statsModal(st, avg, done) {
+    const w = sessWrap(st, avg, false);
+    modal(w.html + '<button class="btn big" id="st_done">Done</button>', 'rcsheet nodismiss'); $('#st_done').onclick = done;
+    countUp(w.fmt);
   }
   function reflectModal(next) {
     modal('<h3>Session journal</h3><p class="muted sm">Anything to try next session?</p>' +
@@ -3474,10 +3489,10 @@
     if (!items.length) return '<div class="card muted">' + empty + '</div>';
     const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i), g = []; let cur = null;
     L.forEach((x) => { const k = x.at ? dayKey(x.at) : 'old'; if (!cur || cur.k !== k) g.push(cur = { k, h: [] }); cur.h.push(x.html); });
-    return g.map((x) => '<div class="wday"><h4>' + dayLabel(x.k) + '</h4><div class="wgrid">' + x.h.join('') + '</div></div>').join('');
+    return g.map((x) => '<div class="wday"><h4>' + dayLabel(x.k) + '</h4><div class="wgrid">' + x.h.map((hh, i) => hh.replace('<button ', '<button style="--i:' + i + '" ')).join('') + '</div></div>').join('');
   }
   const nRefl = (o) => (o && o.refl && o.refl.length ? UI.note + o.refl.length : '');
-  const wg = (attr, top, big, bigCls, bot, badge) => '<button class="wg" ' + attr + '><span class="wtop">' + top + '</span><b class="wbig ' + (bigCls || '') + '">' + big + '</b><span class="wbot">' + bot + '</span>' + (badge ? '<i class="wbadge">' + badge + '</i>' : '') + '</button>';
+  const wg = (attr, top, big, bigCls, bot, badge) => '<button class="wg ' + (bigCls || '') + '" ' + attr + '><span class="wtop">' + top + '</span><b class="wbig ' + (bigCls || '') + '">' + big + '</b><span class="wbot">' + bot + '</span>' + (badge ? '<i class="wbadge">' + badge + '</i>' : '') + '</button>';
   const sgnc = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
   const RSN = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by you', BREACH: 'Account rules', WEEKEND: 'Weekend close', STOPOUT: 'Margin stop-out' };
   const acctName = (id) => { const a = (P.accts || []).find((x) => x.id === id); return a ? a.name : 'Practice'; };
@@ -3510,7 +3525,7 @@
   const dvtx = (title, t) => (t ? '<div class="dvsec"><h4>' + title + '</h4><p class="dvtx">' + esc(t) + '</p></div>' : '');
   function detailSheet(o) {
     const R = o.obj ? o.obj.refl || [] : null;
-    modal('<div class="ihead"><h3>' + o.title + '</h3><button class="ib" id="dv_x" title="Close">' + UI.close + '</button></div>' + (o.sub ? '<div class="muted sm">' + o.sub + '</div>' : '') + o.body +
+    modal('<div class="ihead"><h3>' + (o.title || '') + '</h3><button class="ib" id="dv_x" title="Close">' + UI.close + '</button></div>' + (o.sub ? '<div class="muted sm">' + o.sub + '</div>' : '') + o.body +
       (R ? '<div class="dvsec"><h4>Reflections</h4>' + R.map((r) => '<div class="rfl"><i>' + whenIrl(r.at) + '</i><p>' + esc(r.text) + '</p></div>').join('') +
         '<textarea id="rf_new" rows="3" placeholder="' + (R.length ? 'Add another reflection' : 'Looking back, what do you see? Anything to add?') + '"></textarea><button class="btn big" id="rf_add">Add reflection</button></div>' : '') +
       (o.del ? '<button class="linkb dvdel" id="dv_del">' + o.delLabel + '</button>' : ''), 'tall dv');
@@ -3522,6 +3537,7 @@
       const sh = document.querySelector('#modal .sheet'); if (sh) sh.scrollTop = sh.scrollHeight;
     };
     if (o.del) $('#dv_del').onclick = o.del;
+    if (o.cu) countUp(o.cu);
   }
   // ----- trade replay: the market around a closed trade, drawn like the trade is still on the chart -----
   // Candles come from the loaded market, so this only works when the entry's market is the one loaded now.
@@ -3589,7 +3605,15 @@
     const rsn = { SL: 'Stopped out', TP: 'Target hit', MANUAL: 'Closed by you', BREACH: 'Closed by account rules', WEEKEND: 'Closed for the weekend', STOPOUT: 'Margin stop-out' }[j.reason] || RSN[j.reason] || '';
     // 1. the trade on the chart
     const d = tradeCandles(j);
-    let b = '<div class="resbig ' + sgnc(j.pnl) + '">' + fmt(j.pnl) + ' <span class="muted">(' + (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R)</span></div>' + 
+    // Wrapped card: what happened, compared with your average trade
+    const oth = (P.journal || []).filter((x) => x !== j && isFinite(x.r)), avgR = oth.length ? oth.reduce((a, x) => a + x.r, 0) / oth.length : null, full = j.max && j.score >= j.max;
+    const emo = j.reason === 'TP' ? '&#127919;' : j.pnl > 0 ? '&#128176;' : full || j.said === 'yes' ? '&#128737;&#65039;' : '&#129521;';
+    const sub = avgR != null && j.r - avgR > 0.05 ? 'This trade made <em>' + (j.r - avgR).toFixed(2) + 'R</em> more than your average trade.' : full ? 'You followed your plan to the letter.' :
+      j.pnl < 0 && j.said === 'yes' ? 'A loss with the plan followed is still a good trade.' : j.pnl > 0 ? 'Money in the bank. Was it by the plan?' : 'Every trade is data. Read it back below.';
+    const tiles = [j.max ? { l: 'Plan score', v: j.score + '/' + j.max, cls: full ? 'up' : 'dn', hot: full } : null, j.honesty != null ? { l: 'Honesty', v: ['None', 'Accountable', 'Fully honest'][j.honesty], cls: j.honesty === 2 ? 'up' : j.honesty === 0 ? 'dn' : '' } : null,
+      j.said ? { l: 'Followed plan', v: { yes: 'Yes', partly: 'Partly', no: 'No' }[j.said], cls: j.said === 'yes' ? 'up' : j.said === 'no' ? 'dn' : '' } : null,
+      avgR != null ? { l: 'Your avg trade', v: rr2(avgR), chip: '<span class="rcchip ' + (j.r >= avgR ? 'up' : 'dn') + '">' + (j.r >= avgR ? '&#9650; ' : '&#9660; ') + Math.abs(j.r - avgR).toFixed(2) + 'R</span>' } : null].filter(Boolean);
+    let b = wrapHTML({ emo, title: esc(rsn || ((j.dir > 0 ? 'Long' : 'Short') + ' trade')), sub, big: rr2(j.r), bigTo: j.r, bigSub: fmt(j.pnl), bigCls: sgnc(j.r), tiles }) + 
       '<div class="tmeta muted sm">' + (d.tf ? '<span class="tf on">' + tfLabel(d.tf) + '</span>' : '') + esc(rsn) + ' &middot; ' + fdate(j.t0).slice(0, 16) + ' to ' + (fdate(j.t1).slice(0, 10) === fdate(j.t0).slice(0, 10) ? fdate(j.t1).slice(11, 16) : fdate(j.t1).slice(0, 16)) + ' &middot; ' + esc(sessName(j.t0)) + ' &middot; ' + esc(acctName(acct)) + '</div>' + tradeChart(j, d);
     // 2. the checklist exactly as it was ticked when the trade closed
     const C = j.checks || [], grp = (g, h, lab) => { const r = C.filter((c) => c.g === g); return r.length ? '<h4>' + h + '</h4>' + r.map((c) => '<div class="inl ro"><i class="rbox' + (c.ok ? ' on' : '') + '">' + (c.ok ? '&#10003;' : '') + '</i><span>' + esc(lab ? lab(c.l) : c.l) + '</span></div>').join('') : ''; };
@@ -3598,28 +3622,30 @@
     // 3. the review: what was answered, then the result screen
     if (j.said) b += '<div class="dvsec"><h4 class="dvh">Did you follow your plan?</h4><div class="seg ro">' + [['yes', 'Yes, fully'], ['partly', 'Partly'], ['no', 'No']].map((o) => '<button disabled class="' + (j.said === o[0] ? 'sel' : '') + '">' + o[1] + '</button>').join('') + '</div></div>';
     if (j.note) b += '<div class="dvsec"><h4>What you did well, what you would change</h4><p class="dvtx">' + esc(j.note) + '</p></div>';
-    if (j.max || j.verdict) b += '<div class="dvsec tscore">' + (j.max ? '<div class="srow"><span>Score</span><b class="' + (j.score >= j.max ? 'up' : 'dn') + '">' + j.score + '/' + j.max + (j.bonus ? ' <span class="up">+' + j.bonus + '</span>' : '') + '</b></div>' : '') +
-      (j.honesty != null ? '<div class="srow"><span>Honesty &middot; ' + ['No honesty', 'Accountable', 'Fully honest'][j.honesty] + '</span><b class="' + (j.honesty === 2 ? 'up' : j.honesty === 0 ? 'dn' : '') + '">' + j.honesty + '/2</b></div>' : '') +
+    if (offs.length || VTXT[j.verdict]) b += '<div class="dvsec tscore">' +
       (offs.length ? offs.map((x) => '<div class="ckrow no"><span>&#10005;</span>' + x[0] + '</div>').join('') : '') + (VTXT[j.verdict] ? '<p class="vt">' + VTXT[j.verdict] + '</p>' : '') + '</div>';
-    detailSheet({ title: (j.dir > 0 ? 'Long' : 'Short') + ' trade', sub: j.at ? whenIrl(j.at) : null, body: b, obj: j, again: () => tradeSheet(i), delLabel: 'Delete entry',
+    detailSheet({ title: '', sub: (j.dir > 0 ? 'Long' : 'Short') + ' trade' + (j.at ? ' &middot; ' + whenIrl(j.at) : ''), body: b, obj: j, again: () => tradeSheet(i), delLabel: 'Delete entry', cu: rr2,
       del: () => { if (confirm('Delete this entry? XP stays.')) { P.journal.splice(i, 1); saveP(); closeModal(); renderStats(); } } });
   }
   function sessSheet(key) {
     const x = sessList().find((s) => String(s.key) === String(key)); if (!x) return;
     const T = sessTrades(x), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length, l = x.l, nt = l && l.notes;
-    let b = '<div class="resbig ' + sgnc(net) + '">' + fmt(net) + '</div>';
+    // Wrapped card: the saved session stats (or live ones), compared with the average of your other sessions
+    const st = x.live ? sessStats() : l && l.st ? l.st : { n: T.length, net, ret: null, wr: T.length ? w / T.length * 100 : null, totR: T.length ? T.reduce((a, t) => a + t.r, 0) : null,
+      best: T.length ? Math.max.apply(null, T.map((t) => t.pnl)) : null, worst: T.length ? Math.min.apply(null, T.map((t) => t.pnl)) : null };
+    const wr = sessWrap(st, sessAvg(P.sessLog, l), x.live);
+    let b = wr.html;
     b += '<div class="dvsec"><h4>Session</h4>' + dvr('Market time', fdate(x.t0).slice(0, 16) + ' to ' + fdate(x.t1).slice(11)) + dvr('Market session', sessName(x.t0)) + dvr('Account', esc(acctName(x.acct))) +
-      dvr('Journaling', x.mode === 'end' ? 'Once, after the session' : 'After every trade') + dvr('Trades', T.length) + dvr('Win rate', T.length ? Math.round(w / T.length * 100) + '%' : null) +
-      dvr('Best / worst trade', T.length ? fmt(Math.max.apply(null, T.map((t) => t.pnl))) + ' / ' + fmt(Math.min.apply(null, T.map((t) => t.pnl))) : null) + '</div>';
+      dvr('Journaling', x.mode === 'end' ? 'Once, after the session' : 'After every trade') + '</div>';
     if (nt) b += dvtx('What you learned', nt.learned) + dvtx('Changes / ideas', nt.changes) + dvtx('Next time', nt.other);
     if (T.length) b += '<div class="dvsec"><h4>Trades</h4>' + T.slice().sort((a, c) => a.t1 - c.t1).map((t) => { const ji = (P.journal || []).findIndex((j) => j.t0 === t.t0 && j.t1 === t.t1);
       return '<div class="chrow' + (ji >= 0 ? ' tap" data-tj="' + ji : '') + '"><span><b>' + (t.dir > 0 ? 'Long' : 'Short') + ' &middot; ' + esc(RSN[t.reason] || t.reason || '') + '</b><i>' + fdate(t.t1).slice(11, 16) + ' market time' + (ji >= 0 ? ' &middot; tap for journal' : '') + '</i></span><em class="' + sgnc(t.r) + '">' + (t.r >= 0 ? '+' : '') + t.r.toFixed(2) + 'R</em></div>'; }).join('') + '</div>';
-    detailSheet({ title: x.live ? 'Current session' : 'Session', sub: x.live ? 'In progress' : x.at ? whenIrl(x.at) : null, body: b, obj: l, again: () => sessSheet(key) });
+    detailSheet({ title: '', sub: x.live ? 'Current session' : x.at ? 'Session &middot; ' + whenIrl(x.at) : 'Session', body: b, obj: l, again: () => sessSheet(key), cu: wr.fmt });
     document.querySelectorAll('#modal [data-tj]').forEach((el) => (el.onclick = () => tradeSheet(+el.dataset.tj)));
   }
   function noteSheet(k) {
     const n = (P.qnotes || [])[k]; if (!n) return;
-    detailSheet({ title: 'Quick note', sub: n.at ? whenIrl(n.at) : null, body: '<div class="dvsec">' + dvr('Chart time', fdate(n.t)) + dvr('Price', fmt(n.px)) + '</div>' + dvtx('Note', n.text), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
+    detailSheet({ title: '', sub: 'Quick note' + (n.at ? ' &middot; ' + whenIrl(n.at) : ''), body: wrapHTML({ emo: '&#128221;', title: 'Note to self', sub: 'Written at <em>' + fmt(n.px) + '</em>, chart time ' + fdate(n.t).slice(0, 16) + '.', extra: '<div class="dvnote">' + esc(n.text) + '</div>' }), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
       del: () => { if (confirm('Delete this note?')) { P.qnotes.splice(k, 1); if (S && S.notes) S.notes = S.notes.filter((x) => x !== n && x.at !== n.at); saveP(); closeModal(); renderStats(); } } });
   }
   // Level gates for Journal & Data stats (Adrian 2026-12-18): the next locked one is shown as a hint.
@@ -3709,6 +3735,12 @@
     const n = J.length, lv = E.levelFor(P.xp), lo = E.xpForLevel(lv), hi = E.xpForLevel(lv + 1);
     let h = '<div class="card lvl"><div class="lvn">Level ' + lv + '</div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div><div class="muted sm">' + P.xp + ' XP</div></div>';
     if (!n) return h + '<div class="card muted">No trades match these filters.</div>';
+    { // Wrapped-style headline: your last 10 trades vs your average (Adrian 2026-12-21)
+      const wAll = J.filter((j) => j.pnl > 0).length / n * 100, L10 = J.slice(-10), w10 = L10.filter((j) => j.pnl > 0).length / L10.length * 100, d = w10 - wAll;
+      h += '<div class="card sthero"><div class="rcemo">' + (n < 15 ? '&#127793;' : d >= 1 ? '&#128293;' : d <= -1 ? '&#129482;' : '&#128200;') + '</div><p>' +
+        (n < 15 ? plural(n, 'trade') + ' logged. At 15 you\'ll see how your recent form compares.' : d >= 1 ? 'Your last 10 trades won <em>' + Math.round(w10) + '%</em>, ' + Math.round(d) + '% above your average.' :
+          d <= -1 ? 'Your last 10 trades won <em class="dn">' + Math.round(w10) + '%</em>, ' + Math.round(-d) + '% below your average. Time to slow down?' : 'Your last 10 trades match your average win rate of <em>' + Math.round(wAll) + '%</em>.') + '</p></div>';
+    }
     const sum = (a, f) => a.reduce((x, y) => x + f(y), 0), W = J.filter((j) => j.pnl > 0), Lo = J.filter((j) => j.pnl < 0);
     const gw = sum(W, (j) => j.pnl), gl = Math.abs(sum(Lo, (j) => j.pnl)), net = sum(J, (j) => j.pnl), tr = sum(J, (j) => j.r);
     const aw = W.length ? gw / W.length : 0, al = Lo.length ? gl / Lo.length : 0, awR = W.length ? sum(W, (j) => j.r) / W.length : 0, alR = Lo.length ? sum(Lo, (j) => j.r) / Lo.length : 0;
