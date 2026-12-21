@@ -1,0 +1,32 @@
+# Retest
+
+> Retest is a free trading backtesting app and trading journal that runs in the browser and on phones (iPhone and Android, added to the home screen). Traders replay charts candle by candle, practice trading with simulated money, follow a written trading plan, and journal every trade or session. Website: https://retest.fly
+
+Retest is a practice and learning tool. It is not a broker, it never places real trades, and it gives no financial advice or profit promises. Its mission: a trader hub where traders learn, practice and evolve.
+
+## What Retest does
+- Backtesting / chart replay: prices play forward candle by candle so you can practice entries, exits, stop losses and take profits without seeing the future.
+- Built-in practice market: generated (made-up) price data ready to trade instantly, no setup.
+- Your own market data: import candle history exported from MetaTrader 5 or any CSV file, for forex, gold (XAUUSD), indices, crypto or any instrument you have data for. Imported files stay on your device.
+- Simulated accounts: a practice account, plus prop firm style challenge and funded account stages, all with simulated money.
+- Trading journal: journal after every trade or once after a session, with notes, reflections and screenshots. Add trades from a screenshot (read on the device).
+- Trading plan and rules: write your plan; Retest checks each trade against it and tracks plan adherence and discipline.
+- Stats: win rate, profit factor, drawdown, risk and more in the Journal & Data tab, unlocked by levels as you practice.
+- Charts: candlestick and other chart types, many timeframes, indicators, drawing tools (trend lines, levels, shapes), and an economic news calendar on the chart.
+- Accounts and sync: use it without an account, or sign in with email or Google to sync across devices.
+
+## Who it is for
+New and intermediate traders who want to practice a strategy, prepare for a prop firm challenge, build discipline and keep a trading journal, on their phone or computer.
+
+## Price
+- Core practice features are free.
+- Retest Premium (progress and status extras, such as deeper stats and a mission board) is free for early users right now. Later it will cost €3.99 per month; the first 100 subscribers keep €2.99 per month while subscribed.
+
+## Key pages
+- App: https://retest.fly/
+- About, features and FAQ: https://retest.fly/about.html
+- Privacy policy: https://retest.fly/privacy.html
+- Terms: https://retest.fly/terms.html
+
+## Contact
+Made by Adrian Chanchev (Bulgaria). Email: adrian.chanchev@gmail.com. Feedback can also be sent from the Feedback button inside the app.
