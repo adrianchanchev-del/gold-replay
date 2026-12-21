@@ -1126,3 +1126,23 @@ html.sa #mmx{padding-top:40px}
 .mmdot{width:14px;height:14px;border-radius:50%;background:var(--dn);animation:mmblink 1s infinite}
 @keyframes mmblink{50%{opacity:.25}}
 .mmsel[hidden],.mmhint[hidden]{display:none}
+/* ---- v0.65 trades in spaces ---- */
+.mmtrade{width:270px;overflow:hidden}
+.mmtrade .mmmd{border-radius:16px 16px 0 0;max-height:170px}
+.mmtrb{padding:11px 13px 12px}
+.mmtrh{display:flex;align-items:center;gap:7px}.mmtrh b{font-size:15px}.mmtrh i{margin-left:auto;font-style:normal;font-size:11px;color:var(--mu)}
+.mmdir{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px}.mmdir.up{background:rgba(38,166,154,.18);color:var(--up)}.mmdir.dn{background:rgba(239,83,80,.16);color:var(--dn)}
+.mmtrb p{margin:7px 0 9px;font-size:13px;line-height:1.4;color:var(--tx2)}
+.mmtrs{display:flex;flex-wrap:wrap;gap:6px}
+.mmtrs span{background:var(--raise);border-radius:10px;padding:5px 9px;min-width:0}.mmtrs i{display:block;font-style:normal;font-size:10px;color:var(--mu)}.mmtrs b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.mmtrl{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11px;color:var(--mu)}.mmtrl .lockic{width:12px;height:12px}
+.mmtrade .mmcap{padding:8px 0 0}
+.mmdemo{position:relative;margin:10px 0 12px;border-radius:14px;overflow:hidden;background:#0f1115}.mmdemo img{display:block;width:100%}
+.mmdemo span{position:absolute;top:8px;right:8px;font-size:11px;background:rgba(0,0,0,.6);color:var(--tx2);padding:3px 8px;border-radius:99px}
+.mmtrimg{display:block;width:100%;max-height:180px;object-fit:contain;background:#0f1115;border-radius:14px;margin:6px 0 10px}.mmtrimg.big{max-height:55vh}
+.sheet.mmtrf .grid2{gap:8px 10px}.sheet.mmtrf .chips{margin:0}.sheet.mmtrf .chip{flex:1}
+.mmspin{width:34px;height:34px;border-radius:50%;border:3px solid var(--raise);border-top-color:var(--acc);animation:mmspin .8s linear infinite;margin-bottom:6px}
+@keyframes mmspin{to{transform:rotate(360deg)}}
+.acrow small{display:block;color:var(--mu);font-size:12px;font-weight:400;margin-top:2px}
+.mmadd button{max-width:120px}
+.sheet.mmtrf .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sheet.mmtrf .grid2>div{min-width:0}.sheet.mmtrf input{min-width:0;width:100%}.sheet.mmtrf input[type=datetime-local]{font-size:14px;padding:10px 8px}
