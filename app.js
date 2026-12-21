@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.64.0', BUILD = 'gr-v126';
+  const APP_VERSION = '0.65.0', BUILD = 'gr-v127';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -3652,7 +3652,7 @@
         return (n.m ? '<div class="mmmd" style="aspect-ratio:' + (n.ar || 1.6) + '"><span class="muted sm">Loading&hellip;</span></div>' : '') +
           '<div class="mmtrb"><div class="mmtrh"><b>' + esc(tr.sym || 'Trade') + '</b>' + (tr.dir ? '<span class="mmdir ' + (tr.dir > 0 ? 'up' : 'dn') + '">' + (tr.dir > 0 ? 'Long' : 'Short') + (tr.lots ? ' ' + tr.lots : '') + '</span>' : '') + (tr.open ? '<i>' + dayLabel(dayKey(tr.open)) + '</i>' : '') + '</div>' +
           '<p>' + trDesc(tr) + '</p><div class="mmtrs">' + st.rows.map((r) => '<span><i>' + r[0] + '</i><b class="' + (r[2] || '') + '">' + r[1] + '</b></span>').join('') + '</div>' +
-          (st.next ? '<div class="mmtrl">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + 'Level ' + st.next[0] + ': ' + st.next[1].toLowerCase() + '</div>' : '') +
+          (st.next ? '<div class="mmtrl">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + 'Level ' + st.next[0] + ' shows ' + st.next[1] + '</div>' : '') +
           (tr.note ? '<div class="mmcap">' + esc(tr.note) + '</div>' : '') + '</div>';
       }
       if (n.t === 'text') return '<div class="mmtx">' + (esc(n.text) || '<i class="muted">Empty note</i>') + '</div>';
@@ -3822,7 +3822,7 @@
         (u ? '<img class="mmtrimg big" src="' + u + '" alt="">' : n.m ? '<p class="muted sm">The screenshot is saved on another device.</p>' : '') +
         '<p class="dvtx" style="margin-top:10px">' + trDesc(tr) + (tr.open ? ' Opened ' + whenIrl(tr.open) + (tr.close ? ', closed ' + whenIrl(tr.close) : '') + '.' : '') + '</p>' +
         '<div class="sboxes">' + st.rows.map((r) => '<div class="sbox"><i>' + r[0] + '</i><b class="' + (r[2] || '') + '">' + r[1] + '</b></div>').join('') + '</div>' +
-        (st.next ? '<div class="card lockc" style="margin-top:10px">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + st.next[0] + ' shows <b>' + st.next[1].toLowerCase() + '</b></span></div>' : '') +
+        (st.next ? '<div class="card lockc" style="margin-top:10px">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + st.next[0] + ' shows <b>' + st.next[1] + '</b></span></div>' : '') +
         (tr.note ? '<div class="dvsec"><h4>Your note</h4><p class="dvtx">' + esc(tr.note) + '</p></div>' : '') +
         '<button class="btn ghost" id="tv_e" style="width:100%;margin-top:12px">Edit</button>', 'dv mmsheet');
       tapOut(); $('#tv_x').onclick = closeModal; $('#tv_e').onclick = () => tradeForm(tr, n);
