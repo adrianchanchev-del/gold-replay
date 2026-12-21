@@ -3567,13 +3567,46 @@
   async function mDel(id) { try { const db = await mdb(); db.transaction('m', 'readwrite').objectStore('m').delete(id); } catch (e) {} }
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const MMC = ['#24272d', '#3b3421', '#1d3631', '#3d2427', '#212f47', '#34263f']; // note colours: plain, gold, green, red, blue, purple
+  // ---- Trades in a space (Adrian 2026-12-21): a screenshot of a real trade, read on the device, written up with the stats
+  // the user has unlocked. n.tr = { sym, dir 1|-1, lots, entry, exit, sl, tp, pnl, open, close (ms), note }.
+  // Per-trade facts unlock with the same levels as Journal & Data stats.
+  const TR_LV = [[1, 'Result'], [5, 'Time in the trade'], [10, 'Return in R'], [15, 'Planned reward to risk'], [20, 'How it ended']];
+  const pxs = (v) => (v == null || v === '' ? '' : String(+v));
+  const money = (v) => (v == null ? '' : (v < 0 ? '-$' : '+$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const hmin = (m) => (m >= 1440 ? Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h' : m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm');
+  function trCalc(tr) {
+    const c = {}, risk = tr.entry && tr.sl ? Math.abs(tr.entry - tr.sl) : 0;
+    if (risk && tr.exit && tr.dir) c.r = (tr.exit - tr.entry) * tr.dir / risk;
+    if (risk && tr.tp) c.rr = Math.abs(tr.tp - tr.entry) / risk;
+    if (tr.open && tr.close && tr.close > tr.open) c.hold = Math.round((tr.close - tr.open) / 60000);
+    if (tr.entry && tr.exit) { const near = (v) => v && Math.abs(tr.exit - v) <= Math.max(Math.abs(tr.entry - v) * 0.05, tr.entry * 0.0002); c.ended = near(tr.tp) ? 'Target hit' : near(tr.sl) ? 'Stopped out' : 'Closed by hand'; }
+    c.win = tr.pnl != null ? tr.pnl > 0 : c.r != null ? c.r > 0 : tr.entry && tr.exit && tr.dir ? (tr.exit - tr.entry) * tr.dir > 0 : null;
+    return c;
+  }
+  function trDesc(tr) {
+    const l = tr.lots ? ' ' + tr.lots + ' lot' + (tr.lots === 1 ? '' : 's') + ' of' : '';
+    let d = (tr.dir < 0 ? 'Sold' : tr.dir > 0 ? 'Bought' : 'Traded') + l + ' ' + esc(tr.sym || 'this market') + (tr.entry ? ' at ' + pxs(tr.entry) : '') + (tr.exit ? ' and closed at ' + pxs(tr.exit) : '') + '.';
+    const st = [tr.sl ? 'stop ' + pxs(tr.sl) : '', tr.tp ? 'target ' + pxs(tr.tp) : ''].filter(Boolean).join(', ');
+    if (st) d += ' ' + st[0].toUpperCase() + st.slice(1) + '.';
+    return d;
+  }
+  // [label, value, class] for every fact this level shows, plus the next locked one.
+  function trStats(tr, lv) {
+    const c = trCalc(tr), o = [];
+    o.push(['Result', tr.pnl != null ? money(tr.pnl) : c.win == null ? '--' : c.win ? 'Win' : 'Loss', c.win ? 'up' : c.win === false ? 'dn' : '']);
+    if (lv >= 5 && c.hold != null) o.push(['Held', hmin(c.hold)]);
+    if (lv >= 10 && c.r != null) o.push(['Return', (c.r >= 0 ? '+' : '') + c.r.toFixed(2) + 'R', c.r > 0 ? 'up' : c.r < 0 ? 'dn' : '']);
+    if (lv >= 15 && c.rr != null) o.push(['Planned', '1:' + c.rr.toFixed(1)]);
+    if (lv >= 20 && c.ended) o.push(['Ended', c.ended]);
+    return { rows: o, next: TR_LV.find((x) => lv < x[0]) };
+  }
   function spaceMini(s) { // tiny map of where things sit, for the space's tile
     const N = s.nodes || []; if (!N.length) return '';
     const xs = N.map((n) => n.x), ys = N.map((n) => n.y), x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), w = Math.max(1, Math.max.apply(null, xs) - x0 + 220), hh = Math.max(1, Math.max.apply(null, ys) - y0 + 140);
     const id = (k) => N.find((n) => n.id === k), cx = (n) => n.x - x0 + 110, cy = (n) => n.y - y0 + 60;
     return '<svg class="spmini" viewBox="0 0 ' + w + ' ' + hh + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
       (s.links || []).map((l) => { const a = id(l[0]), b = id(l[1]); return a && b ? '<line x1="' + cx(a) + '" y1="' + cy(a) + '" x2="' + cx(b) + '" y2="' + cy(b) + '" stroke="#5c6370" stroke-width="' + Math.max(4, w / 60) + '"/>' : ''; }).join('') +
-      N.map((n) => '<rect x="' + (n.x - x0) + '" y="' + (n.y - y0) + '" width="220" height="120" rx="24" fill="' + (n.t === 'text' ? MMC[n.c || 0] : '#2e3440') + '" stroke="#3a3f48" stroke-width="' + Math.max(3, w / 90) + '"/>').join('') + '</svg>';
+      N.map((n) => '<rect x="' + (n.x - x0) + '" y="' + (n.y - y0) + '" width="220" height="120" rx="24" fill="' + (n.t === 'text' ? MMC[n.c || 0] : n.t === 'trade' ? (trCalc(n.tr || {}).win ? '#1d3631' : '#3d2427') : '#2e3440') + '" stroke="#3a3f48" stroke-width="' + Math.max(3, w / 90) + '"/>').join('') + '</svg>';
   }
   function spaceTiles(all) {
     const L = (P.spaces || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)), top = all ? L : L.slice(0, 12);
@@ -3605,8 +3638,8 @@
     ov.innerHTML = '<div class="mmbar"><button class="ib" id="mm_back" aria-label="Back">' + UI.back + '</button><button class="mmname" id="mm_name"></button><button class="ib" id="mm_menu" aria-label="Space menu">' + UI.menu + '</button></div>' +
       '<div class="mmvp" id="mm_vp"><div class="mmw" id="mm_w"><svg class="mmlk" id="mm_lk"></svg></div></div>' +
       '<div class="mmsel" id="mm_sel" hidden></div><div class="mmhint" id="mm_hint" hidden></div>' +
-      '<div class="mmadd"><button id="mm_txt">' + UI.note + '<span>Note</span></button><button id="mm_pic">' + svg(Pa('M4 6H20V18H4Z') + Pa('M4 15L9 11L13 14L16 12L20 15') + Dt(15.5, 9)) + '<span>Picture or video</span></button><button id="mm_mic">' + svg(Pa('M12 4a3 3 0 0 1 3 3V12a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Z') + Pa('M6 11a6 6 0 0 0 12 0M12 17V20')) + '<span>Voice memo</span></button><button id="mm_fit">' + UI.expand + '<span>Fit</span></button></div>' +
-      '<input type="file" id="mm_file" accept="image/*,video/*" hidden>';
+      '<div class="mmadd"><button id="mm_txt">' + UI.note + '<span>Note</span></button><button id="mm_pic">' + svg(Pa('M4 6H20V18H4Z') + Pa('M4 15L9 11L13 14L16 12L20 15') + Dt(15.5, 9)) + '<span>Picture or video</span></button><button id="mm_mic">' + svg(Pa('M12 4a3 3 0 0 1 3 3V12a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Z') + Pa('M6 11a6 6 0 0 0 12 0M12 17V20')) + '<span>Voice memo</span></button><button id="mm_trd">' + svg(Pa('M4 19L9 13L13 16L20 7') + Pa('M15 7H20V12')) + '<span>Trade</span></button><button id="mm_fit">' + UI.expand + '<span>Fit</span></button></div>' +
+      '<input type="file" id="mm_file" accept="image/*,video/*" hidden><input type="file" id="mm_tfile" accept="image/*" hidden>';
     const vp = $('#mm_vp'), W = $('#mm_w'), LK = $('#mm_lk');
     const touch = () => { s.at = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveP, 400); };
     const node = (k) => s.nodes.find((n) => n.id === k);
@@ -3614,6 +3647,14 @@
     const dur = (t) => (isFinite(t) && t > 0 ? Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0') : '');
     async function mediaUrl(n) { if (urls[n.m]) return urls[n.m]; const b = await mGet(n.m); return b ? (urls[n.m] = URL.createObjectURL(b)) : null; }
     function nodeHTML(n) {
+      if (n.t === 'trade') {
+        const tr = n.tr || {}, st = trStats(tr, E.levelFor(P.xp)), c = trCalc(tr);
+        return (n.m ? '<div class="mmmd" style="aspect-ratio:' + (n.ar || 1.6) + '"><span class="muted sm">Loading&hellip;</span></div>' : '') +
+          '<div class="mmtrb"><div class="mmtrh"><b>' + esc(tr.sym || 'Trade') + '</b>' + (tr.dir ? '<span class="mmdir ' + (tr.dir > 0 ? 'up' : 'dn') + '">' + (tr.dir > 0 ? 'Long' : 'Short') + (tr.lots ? ' ' + tr.lots : '') + '</span>' : '') + (tr.open ? '<i>' + dayLabel(dayKey(tr.open)) + '</i>' : '') + '</div>' +
+          '<p>' + trDesc(tr) + '</p><div class="mmtrs">' + st.rows.map((r) => '<span><i>' + r[0] + '</i><b class="' + (r[2] || '') + '">' + r[1] + '</b></span>').join('') + '</div>' +
+          (st.next ? '<div class="mmtrl">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + 'Level ' + st.next[0] + ': ' + st.next[1].toLowerCase() + '</div>' : '') +
+          (tr.note ? '<div class="mmcap">' + esc(tr.note) + '</div>' : '') + '</div>';
+      }
       if (n.t === 'text') return '<div class="mmtx">' + (esc(n.text) || '<i class="muted">Empty note</i>') + '</div>';
       if (n.t === 'audio') return '<div class="mmau"><button class="mmplay" data-play="' + n.id + '" aria-label="Play">' + UI.play + '</button><span>Voice memo</span><em>' + dur(n.d) + '</em></div>' + (n.cap ? '<div class="mmcap">' + esc(n.cap) + '</div>' : '');
       return '<div class="mmmd" style="aspect-ratio:' + (n.ar || 1.5) + '"><span class="muted sm">Loading&hellip;</span></div>' + (n.cap ? '<div class="mmcap">' + esc(n.cap) + '</div>' : '');
@@ -3625,10 +3666,10 @@
         const el = document.createElement('div'); el.className = 'mmn mm' + n.t + (sel === n.id ? ' sel' : '') + (linking === n.id ? ' lnk' : ''); el.dataset.n = n.id;
         el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; if (n.t === 'text') el.style.background = MMC[n.c || 0];
         el.innerHTML = nodeHTML(n); W.appendChild(el);
-        if (n.t === 'img' || n.t === 'video') mediaUrl(n).then((u) => {
+        if ((n.t === 'img' || n.t === 'video' || n.t === 'trade') && n.m) mediaUrl(n).then((u) => {
           const box = el.querySelector('.mmmd'); if (!box) return;
           if (!u) { box.innerHTML = '<span class="muted sm">Saved on another device</span>'; return; }
-          box.innerHTML = n.t === 'img' ? '<img src="' + u + '" alt="" draggable="false">' : '<video src="' + u + '#t=0.1" muted playsinline preload="metadata"></video><span class="mmvbadge">' + UI.play + '</span>';
+          box.innerHTML = n.t !== 'video' ? '<img src="' + u + '" alt="" draggable="false">' : '<video src="' + u + '#t=0.1" muted playsinline preload="metadata"></video><span class="mmvbadge">' + UI.play + '</span>';
         });
       });
       lines(); bar();
@@ -3643,17 +3684,18 @@
       hint.hidden = !linking; if (linking) hint.textContent = 'Tap another item to connect it (tap a connected one to remove the line)';
       if (!n) { b.hidden = true; return; }
       b.hidden = false;
-      b.innerHTML = (n.t === 'text' ? '<button data-a="edit">Edit</button>' : '<button data-a="open">Open</button><button data-a="cap">Caption</button>') +
+      b.innerHTML = (n.t === 'text' ? '<button data-a="edit">Edit</button>' : n.t === 'trade' ? '<button data-a="open">Open</button><button data-a="tedit">Edit</button>' : '<button data-a="open">Open</button><button data-a="cap">Caption</button>') +
         '<button data-a="link"' + (linking ? ' class="on"' : '') + '>Connect</button><button data-a="del" class="dn">Delete</button>';
       b.querySelectorAll('[data-a]').forEach((x) => (x.onclick = () => act(x.dataset.a, n)));
     }
     function act(a, n) {
       if (a === 'edit') editText(n);
       else if (a === 'cap') editText(n, true);
-      else if (a === 'open') openMedia(n);
+      else if (a === 'open') (n.t === 'trade' ? tradeView(n) : openMedia(n));
+      else if (a === 'tedit') tradeForm(n.tr || {}, n);
       else if (a === 'link') { linking = linking ? null : n.id; draw(); }
       else if (a === 'del') {
-        if (n.t !== 'text' && !confirm('Delete this ' + (n.t === 'audio' ? 'voice memo' : n.t === 'video' ? 'video' : 'picture') + '?')) return;
+        if (n.t !== 'text' && !confirm('Delete this ' + (n.t === 'audio' ? 'voice memo' : n.t === 'video' ? 'video' : n.t === 'trade' ? 'trade' : 'picture') + '?')) return;
         s.nodes = s.nodes.filter((x) => x !== n); s.links = s.links.filter((l) => l[0] !== n.id && l[1] !== n.id);
         if (n.m) { mDel(n.m); if (urls[n.m]) URL.revokeObjectURL(urls[n.m]); }
         sel = linking = null; touch(); draw();
@@ -3679,7 +3721,7 @@
     // They slide down until they don't cover anything.
     const size = (n) => { const el = W.querySelector('[data-n="' + n.id + '"]'); return el ? [el.offsetWidth, el.offsetHeight] : [n.t === 'text' ? 220 : 240, n.t === 'audio' ? 60 : 160]; };
     function add(n) {
-      const par = sel && node(sel), c = center(), nw = n.t === 'text' ? 220 : 240, nh = n.t === 'audio' ? 60 : n.t === 'text' ? 90 : Math.round(240 / (n.ar || 1.5));
+      const par = sel && node(sel), c = center(), nw = n.t === 'text' ? 220 : n.t === 'trade' ? 270 : 240, nh = n.t === 'audio' ? 60 : n.t === 'text' ? 90 : n.t === 'trade' ? 340 : Math.round(240 / (n.ar || 1.5));
       let x = par ? par.x + size(par)[0] + 60 : Math.round(c[0] - nw / 2), y = par ? par.y : Math.round(c[1] - nh / 2);
       const hit = () => s.nodes.some((o) => { const z = size(o); return x < o.x + z[0] + 16 && x + nw + 16 > o.x && y < o.y + z[1] + 16 && y + nh + 16 > o.y; });
       for (let i = 0; i < 60 && hit(); i++) y += 40;
@@ -3704,11 +3746,8 @@
       try {
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
         if (/^image\//.test(f.type)) {
-          const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(f); });
-          const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
-          cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(img.src);
-          const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85)), m = newId();
-          await mPut(m, blob); add({ t: 'img', m, ar: +(cv.width / cv.height).toFixed(3) });
+          const sh = await shrink(f), m = newId();
+          await mPut(m, sh.blob); add({ t: 'img', m, ar: sh.ar });
         } else if (/^video\//.test(f.type)) {
           if (f.size > 300 * 1024 * 1024) { toast('That video is too big (300 MB max)'); return; }
           const ar = await new Promise((ok) => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { ok(v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 1.78); URL.revokeObjectURL(v.src); }; v.onerror = () => ok(1.78); v.src = URL.createObjectURL(f); });
@@ -3716,6 +3755,103 @@
         } else toast('Pick a picture or a video');
       } catch (err) { toast('Could not add that file. Your device may be out of space.'); }
     };
+    async function shrink(blob) { // any picture -> JPEG at most 1600px, kept on this device
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(blob); });
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(img.src);
+      return { blob: await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85)), ar: +(cv.width / cv.height).toFixed(3) };
+    }
+    // ---- trades: screenshot -> read on the device -> check the form -> card on the map ----
+    $('#mm_trd').onclick = () => {
+      modal('<h3>Add a trade</h3><p class="muted sm">Pick a screenshot of a trade you took, from MetaTrader, TradingView or your broker\'s app. Retest reads it on this device (nothing is uploaded) and writes it up with the stats you have unlocked.</p>' +
+        '<div class="mmdemo"><img src="ocr/demo-trade.png" alt="Example of a trade screenshot"><span>Example</span></div>' +
+        '<div class="ibtns"><button class="btn ghost" id="tr_demo">Try the example</button><button class="btn" id="tr_pick">Choose screenshot</button></div><button class="morebtn" id="tr_hand">No screenshot? Type it in</button>');
+      tapOut();
+      if (window.TradeOCR) TradeOCR.warm();
+      $('#tr_pick').onclick = () => $('#mm_tfile').click();
+      $('#tr_demo').onclick = async () => { try { readShot(await (await fetch('ocr/demo-trade.png')).blob()); } catch (e) { toast('Could not load the example'); } };
+      $('#tr_hand').onclick = () => tradeForm({}, null, null);
+    };
+    $('#mm_tfile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readShot(f); };
+    async function readShot(blob) {
+      modal('<div class="mmrec"><div class="mmspin"></div><b style="font-size:18px">Reading your screenshot</b><p class="muted sm" id="tr_prog">Getting the reader ready&hellip;</p></div>');
+      let shot = null, tr = {};
+      try { shot = await shrink(blob); } catch (e) { closeModal(); toast('That file is not a picture'); return; }
+      try {
+        if (!window.TradeOCR) throw new Error('no reader');
+        const r = await TradeOCR.read(blob, (m) => { const el = $('#tr_prog'); if (!el) return; el.textContent = m.status === 'recognizing text' ? 'Reading the numbers ' + Math.round((m.progress || 0) * 100) + '%' : /load/.test(m.status || '') ? 'Getting the reader ready (only slow the first time)' : 'Working on it'; });
+        tr = r.trade || {};
+      } catch (e) { tr = {}; }
+      tradeForm(tr, null, shot);
+    }
+    // Check-and-fix form. n = existing trade node (edit), shot = { blob, ar } for a new one.
+    function tradeForm(tr, n, shot) {
+      const f = Object.assign({}, tr), isNew = !n, found = Object.keys(tr).filter((k) => k !== 'note').length;
+      const dt = (ms) => { if (!ms) return ''; const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+      const inp = (k, label, type, ph) => '<div><label>' + label + '</label><input data-tf="' + k + '" type="' + (type || 'number') + '"' + (type ? '' : ' inputmode="decimal" step="any"') + ' value="' + esc(type === 'datetime-local' ? dt(f[k]) : f[k] == null ? '' : f[k]) + '" placeholder="' + (ph || '') + '"></div>';
+      const prev = shot ? URL.createObjectURL(shot.blob) : null;
+      modal('<h3>' + (isNew ? 'Check your trade' : 'Edit trade') + '</h3>' +
+        (isNew && shot ? '<p class="muted sm">' + (found >= 4 ? 'Here is what Retest read. Fix anything that is off.' : found ? 'Retest could only read part of it. Fill in the rest.' : 'Retest couldn\'t read this one. Type in what you know.') + '</p>' : '') +
+        (prev ? '<img class="mmtrimg" src="' + prev + '" alt="">' : '') +
+        '<div class="grid2">' + inp('sym', 'Market', 'text', 'XAUUSD') + '<div><label>Direction</label><div class="chips"><button class="chip' + (f.dir > 0 ? ' on' : '') + '" data-tdir="1">Buy</button><button class="chip' + (f.dir < 0 ? ' on' : '') + '" data-tdir="-1">Sell</button></div></div>' +
+        inp('entry', 'Entry price') + inp('exit', 'Exit price') + inp('sl', 'Stop loss') + inp('tp', 'Take profit') + inp('lots', 'Lots') + inp('pnl', 'Profit ($)', null, '-50 for a loss') +
+        inp('open', 'Opened', 'datetime-local') + inp('close', 'Closed', 'datetime-local') + '</div>' +
+        '<label>Your note</label><textarea data-tf="note" rows="3" placeholder="Why you took it, how it felt">' + esc(f.note || '') + '</textarea>' +
+        '<div class="ibtns"><button class="btn ghost" id="tf_x">Cancel</button><button class="btn" id="tf_ok">' + (isNew ? 'Add to space' : 'Save') + '</button></div>', 'mmtrf');
+      document.querySelectorAll('[data-tdir]').forEach((b) => (b.onclick = () => { f.dir = +b.dataset.tdir; document.querySelectorAll('[data-tdir]').forEach((x) => x.classList.toggle('on', x === b)); }));
+      $('#tf_x').onclick = () => { if (prev) URL.revokeObjectURL(prev); closeModal(); };
+      $('#tf_ok').onclick = async () => {
+        const o = { dir: f.dir || 0 };
+        document.querySelectorAll('[data-tf]').forEach((el) => {
+          const k = el.dataset.tf, v = el.value.trim(); if (!v) return;
+          if (k === 'sym') o.sym = v.toUpperCase().slice(0, 16); else if (k === 'note') o.note = v.slice(0, 2000);
+          else if (k === 'open' || k === 'close') { const t = new Date(v).getTime(); if (isFinite(t)) o[k] = t; }
+          else { const x = parseFloat(v.replace(',', '.')); if (isFinite(x)) o[k] = x; }
+        });
+        if (!o.dir) delete o.dir;
+        if (prev) URL.revokeObjectURL(prev);
+        if (n) { n.tr = o; touch(); closeModal(); draw(); return; }
+        const t = { t: 'trade', tr: o };
+        if (shot) { try { t.m = newId(); await mPut(t.m, shot.blob); t.ar = shot.ar; } catch (e) { delete t.m; toast('Could not keep the screenshot, the trade is saved'); } }
+        closeModal(); add(t);
+      };
+    }
+    async function tradeView(n) {
+      const tr = n.tr || {}, st = trStats(tr, E.levelFor(P.xp)), u = n.m ? await mediaUrl(n) : null;
+      modal('<div class="ihead"><h3>' + esc(tr.sym || 'Trade') + (tr.dir ? ' &middot; ' + (tr.dir > 0 ? 'Long' : 'Short') : '') + '</h3><button class="ib" id="tv_x" aria-label="Close">' + UI.close + '</button></div>' +
+        (u ? '<img class="mmtrimg big" src="' + u + '" alt="">' : n.m ? '<p class="muted sm">The screenshot is saved on another device.</p>' : '') +
+        '<p class="dvtx" style="margin-top:10px">' + trDesc(tr) + (tr.open ? ' Opened ' + whenIrl(tr.open) + (tr.close ? ', closed ' + whenIrl(tr.close) : '') + '.' : '') + '</p>' +
+        '<div class="sboxes">' + st.rows.map((r) => '<div class="sbox"><i>' + r[0] + '</i><b class="' + (r[2] || '') + '">' + r[1] + '</b></div>').join('') + '</div>' +
+        (st.next ? '<div class="card lockc" style="margin-top:10px">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + st.next[0] + ' shows <b>' + st.next[1].toLowerCase() + '</b></span></div>' : '') +
+        (tr.note ? '<div class="dvsec"><h4>Your note</h4><p class="dvtx">' + esc(tr.note) + '</p></div>' : '') +
+        '<button class="btn ghost" id="tv_e" style="width:100%;margin-top:12px">Edit</button>', 'dv mmsheet');
+      tapOut(); $('#tv_x').onclick = closeModal; $('#tv_e').onclick = () => tradeForm(tr, n);
+    }
+    // Stats for this space's trades only (from the space menu). Same level gates as Journal & Data.
+    function spaceStats() {
+      const lv = E.levelFor(P.xp), T = s.nodes.filter((x) => x.t === 'trade').map((x) => Object.assign({ c: trCalc(x.tr || {}) }, x.tr || {}));
+      const box = (l, v, c) => '<div class="sbox"><i>' + l + '</i><b class="' + (c || '') + '">' + v + '</b></div>', sg = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
+      let h = '<div class="ihead"><h3>' + esc(s.name) + ' stats</h3><button class="ib" id="ss_x" aria-label="Close">' + UI.close + '</button></div>';
+      if (!T.length) h += '<p class="muted">Add trades to this space (the Trade button at the bottom) and their stats show up here.</p>';
+      else {
+        const P$ = T.filter((t) => t.pnl != null), net = P$.reduce((a, t) => a + t.pnl, 0), dec = T.filter((t) => t.c.win != null), w = dec.filter((t) => t.c.win).length;
+        const R = T.filter((t) => t.c.r != null), avgR = R.length ? R.reduce((a, t) => a + t.c.r, 0) / R.length : null;
+        const gw = P$.filter((t) => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -P$.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
+        h += '<div class="sboxes">' + box('Profit', P$.length ? money(net) : '--', sg(net)) + box('Win rate', dec.length ? Math.round(w / dec.length * 100) + '%' : '--') +
+          (lv >= 5 ? box('Trades', T.length) : '') + (lv >= 10 ? box('Avg return', avgR == null ? '--' : (avgR >= 0 ? '+' : '') + avgR.toFixed(2) + 'R', sg(avgR)) : '') +
+          (lv >= 15 ? box('Profit factor', gl ? (gw / gl).toFixed(2) : gw ? '99+' : '--') : '') + '</div>';
+        if (lv >= 20) {
+          const H = T.filter((t) => t.c.hold != null), grp = {}; T.forEach((t) => { const k = t.sym || 'Other'; (grp[k] = grp[k] || []).push(t); });
+          const side = (d) => { const a = dec.filter((t) => t.dir === d); return a.length ? Math.round(a.filter((t) => t.c.win).length / a.length * 100) + '% of ' + a.length : '--'; };
+          h += '<div class="card" style="margin-top:10px">' + [['Best / worst trade', P$.length ? money(Math.max.apply(null, P$.map((t) => t.pnl))) + ' / ' + money(Math.min.apply(null, P$.map((t) => t.pnl))) : '--'], ['Average time in a trade', H.length ? hmin(Math.round(H.reduce((a, t) => a + t.c.hold, 0) / H.length)) : '--'], ['Longs won', side(1)], ['Shorts won', side(-1)]].map((r) => '<div class="srow"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('') + '</div>' +
+            '<div class="card"><b>By market</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Net</th></tr>' + Object.keys(grp).map((k) => { const a = grp[k], d = a.filter((t) => t.c.win != null), p = a.filter((t) => t.pnl != null).reduce((x, t) => x + t.pnl, 0); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + (d.length ? Math.round(d.filter((t) => t.c.win).length / d.length * 100) + '%' : '--') + '</td><td class="' + sg(p) + '">' + fmt(p, 0) + '</td></tr>'; }).join('') + '</table></div>';
+        }
+        const nx = STAT_LV.find((x) => lv < x[0]);
+        if (nx) h += '<div class="card lockc" style="margin-top:10px">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>';
+        h += '<p class="muted sm">Only the trades in this space count. Your Retest practice stats stay separate.</p>';
+      }
+      modal(h, 'dv'); tapOut(); $('#ss_x').onclick = closeModal;
+    }
     $('#mm_mic').onclick = async () => {
       if (!window.MediaRecorder || !navigator.mediaDevices) { toast('Voice memos are not supported in this browser'); return; }
       let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { toast('Microphone access was blocked'); return; }
@@ -3742,11 +3878,11 @@
     };
     $('#mm_name').onclick = rename;
     $('#mm_menu').onclick = () => {
-      modal('<h3>' + esc(s.name) + '</h3><div class="aclist"><button class="acrow" data-m="ren"><span><b>Rename</b></span></button><button class="acrow" data-m="fit"><span><b>Fit everything on screen</b></span></button><button class="acrow" data-m="del"><span><b class="dn">Delete this space</b></span></button></div><p class="muted sm">Notes and lines sync with your account. Pictures, videos and voice memos are kept on this device.</p>');
+      modal('<h3>' + esc(s.name) + '</h3><div class="aclist"><button class="acrow" data-m="stats"><span><b>Stats</b><small>From the trades in this space</small></span></button><button class="acrow" data-m="ren"><span><b>Rename</b></span></button><button class="acrow" data-m="fit"><span><b>Fit everything on screen</b></span></button><button class="acrow" data-m="del"><span><b class="dn">Delete this space</b></span></button></div><p class="muted sm">Notes and lines sync with your account. Pictures, videos and voice memos are kept on this device.</p>');
       tapOut();
       document.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
         const m = b.dataset.m; closeModal();
-        if (m === 'ren') rename(); else if (m === 'fit') fit();
+        if (m === 'stats') spaceStats(); else if (m === 'ren') rename(); else if (m === 'fit') fit();
         else if (confirm('Delete "' + s.name + '" and everything in it? This can\'t be undone.')) { s.nodes.forEach((n) => n.m && mDel(n.m)); P.spaces = P.spaces.filter((x) => x !== s); saveP(); close(); }
       }));
     };
@@ -3782,7 +3918,7 @@
       if (g.moved) { if (g.n) touch(); }
       else if (g.n) {
         if (linking && linking !== g.n.id) { const a = linking, b = g.n.id, i = s.links.findIndex((l) => (l[0] === a && l[1] === b) || (l[0] === b && l[1] === a)); if (i >= 0) s.links.splice(i, 1); else s.links.push([a, b]); linking = null; sel = b; touch(); }
-        else if (sel === g.n.id && !linking) { if (g.n.t === 'text') editText(g.n); else openMedia(g.n); }
+        else if (sel === g.n.id && !linking) { if (g.n.t === 'text') editText(g.n); else if (g.n.t === 'trade') tradeView(g.n); else openMedia(g.n); }
         else sel = g.n.id;
         draw();
       } else if (sel || linking) { sel = linking = null; draw(); }
