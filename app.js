@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.62.0', BUILD = 'gr-v124';
+  const APP_VERSION = '0.63.0', BUILD = 'gr-v125';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1053,14 +1053,15 @@
       $('#qq_no').onclick = () => questSheet(d); $('#qq_go').onclick = () => qQuit(x);
     };
   }
-  // Daily notices: every local midnight the board shows a fresh random pick, 2 per category per rank,
-  // with at least one 3-star per rank whenever that rank still has one left. Same pick all day (seeded by date).
-  const QPER = 2;
+  // Daily notices (Adrian): every local midnight each rank gets 6 notices, 1 per category, random difficulty,
+  // with at least one 3-star per rank whenever that rank still has one left. The pick is saved for the day
+  // (P.quest.day), so clearing a bounty does not bring in another one from that category until midnight.
+  const QPER = 1;
   function qRand(seed) { let h = 2166136261; for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
   function qToday() {
-    const q = QS(); if (!q.salt) { q.salt = Math.random().toString(36).slice(2, 8); saveP(); }
-    // The shuffle ignores progress, so accepting a bounty never reshuffles the day. Only cleared ones step aside.
-    const rnd = qRand(q.salt + qDayKey()), out = new Set(), held = (d) => !!q.done[d.id];
+    const q = QS(), dk = qDayKey(); if (!q.salt) q.salt = Math.random().toString(36).slice(2, 8);
+    if (q.day && q.day.k === dk && Array.isArray(q.day.ids)) return new Set(q.day.ids);
+    const rnd = qRand(q.salt + dk), out = new Set(), held = (d) => !!q.done[d.id];
     const shuffle = (L) => { L = L.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; };
     QRANKS.forEach((r) => {
       const pick = [];
@@ -1071,6 +1072,7 @@
       }
       pick.forEach((d) => out.add(d.id));
     });
+    q.day = { k: dk, ids: [...out] }; saveP();
     return out;
   }
   function qUntilMidnight() { const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const mins = Math.max(1, Math.round((m - n) / 6e4)); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; }
