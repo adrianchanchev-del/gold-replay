@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.63.0', BUILD = 'gr-v125';
+  const APP_VERSION = '0.64.0', BUILD = 'gr-v126';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -150,7 +150,7 @@
       getP: () => P, getImgs: loadImgs, perks: () => perksHtml(),
       refresh: () => { if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
       applyRemote: (p, imgs, m) => { frozen = true; p._m = m; localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(IKEY, JSON.stringify(imgs || [])); localStorage.setItem('retest.sync.m', String(m)); location.reload(); },
-      wipe: () => { frozen = true; goldDrop(); localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
+      wipe: () => { frozen = true; goldDrop(); try { indexedDB.deleteDatabase('retest.media'); } catch (e) {} localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
       fresh: () => freshStart(),
       authChanged: () => goldGuard(),
       ask: (html, onDev, onCloud) => { modal(html); $('#sy_dev').onclick = () => { closeModal(); onDev(); }; $('#sy_cl').onclick = () => { closeModal(); onCloud(); }; }
@@ -3425,8 +3425,11 @@
   }
 
   // ---------- stats ----------
-  const STT = [['data', 'Stats'], ['journal', 'Journal'], ['sessions', 'Sessions'], ['quick', 'Quick notes']];
-  let dataMore = false;
+  // Journal & Data is one overview page (Adrian 2026-12-21): level, then stats on the left and the growth forecast on the right
+  // (stacked on phones), then side-scrolling rows for Journal, Sessions, Quick notes and the user's own Spaces.
+  // The last tile of a row ("Show more") opens the full list below; jdSub = which full list is open (null = overview).
+  const STT = [['journal', 'Journal'], ['sessions', 'Sessions'], ['quick', 'Quick notes'], ['spaces', 'Your spaces'], ['history', 'Trade history']];
+  let dataMore = false, jdSub = null;
   function ensureTlog() {
     P.tlog = P.tlog || [];
     if (!P.tlogInit) { P.tlogInit = 1; (P.journal || []).forEach((j) => { if (!P.tlog.some((x) => x.t0 === j.t0 && x.t1 === j.t1)) P.tlog.push(Object.assign({}, j, { id: 'j' + j.t0 + '_' + j.t1, acct: null, mode: 'trade' })); }); P.tlog.sort((a, b) => a.t1 - b.t1); }
@@ -3457,16 +3460,18 @@
   }
   function renderStats() {
     if (S && S.notes) { P.qnotes = P.qnotes || []; S.notes.forEach((n) => { if (!n.g) { n.g = 1; n.at = n.at || Date.now(); n.vid = S.vid; P.qnotes.push(n); } }); }
-    let st = (P.set && P.set.stTab2) || 'data'; if (st === 'reviews') st = 'journal'; // Reviews now live inside Journal
-    const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    let h = '<div class="page"><div class="phead"><button class="acsel" id="stt_pick"><span class="acn">' + (STT.find((x) => x[0] === st) || STT[0])[1] + '</span>' + chev + '</button></div>';
-    if (st === 'journal') h += statsJournal(); else if (st === 'quick') h += statsQuick(); else if (st === 'sessions') h += jFilter() + statsSessions(); else h += filterBar() + statsData(filteredTrades());
+    const sub = STT.find((x) => x[0] === jdSub);
+    let h = '<div class="page jd">';
+    if (sub) {
+      h += '<div class="phead jdhead"><button class="ib" id="jd_back" aria-label="Back to Journal &amp; Data">' + UI.back + '</button><h2>' + sub[1] + '</h2>' + (jdSub === 'spaces' ? '<button class="btn sm" data-spnew>New space</button>' : '<span></span>') + '</div>';
+      if (jdSub === 'journal') h += statsJournal(); else if (jdSub === 'quick') h += statsQuick(); else if (jdSub === 'sessions') h += jFilter() + statsSessions();
+      else if (jdSub === 'spaces') h += '<div class="wgrid">' + spaceTiles(true) + '</div>';
+      else { const J = filteredTrades(); h += filterBar() + (tradeHistory(J) || '<div class="card muted">No trades match these filters.</div>'); }
+    } else h += '<div class="phead"><h2>Journal &amp; Data</h2></div>' + jdHome();
     $('#view').innerHTML = h + '</div>';
-    $('#stt_pick').onclick = () => {
-      modal('<h3>Journal &amp; Data</h3><div class="aclist">' + STT.map((x) => '<button class="acrow' + (st === x[0] ? ' on' : '') + '" data-stt="' + x[0] + '"><span><b>' + x[1] + '</b></span></button>').join('') + '</div>');
-      document.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { P.set.stTab2 = b.dataset.stt; saveP(); closeModal(); renderStats(); }));
-      tapOut();
-    };
+    const top = () => { $('#view').scrollTop = 0; window.scrollTo(0, 0); };
+    const bk = $('#jd_back'); if (bk) bk.onclick = () => { jdSub = null; renderStats(); top(); };
+    document.querySelectorAll('#view [data-jsub]').forEach((b) => (b.onclick = () => { jdSub = b.dataset.jsub; renderStats(); top(); }));
     const dm = $('#dt_more'); if (dm) dm.onclick = () => { dataMore = !dataMore; renderStats(); };
     const ps = $('#pro_stats'); if (ps) ps.onclick = () => needPro('Growth forecast');
     bindForecast();
@@ -3477,6 +3482,25 @@
     document.querySelectorAll('#view [data-ji]').forEach((el) => (el.onclick = () => tradeSheet(+el.dataset.ji)));
     document.querySelectorAll('#view [data-ss]').forEach((el) => (el.onclick = () => sessSheet(el.dataset.ss)));
     document.querySelectorAll('#view [data-qn]').forEach((el) => (el.onclick = () => noteSheet(+el.dataset.qn)));
+    document.querySelectorAll('#view [data-sp]').forEach((el) => (el.onclick = () => openSpace(el.dataset.sp)));
+    document.querySelectorAll('#view [data-spnew]').forEach((el) => (el.onclick = () => newSpace()));
+  }
+  function jdHome() {
+    const J = filteredTrades(), lv = E.levelFor(P.xp), lo = E.xpForLevel(lv), hi = E.xpForLevel(lv + 1);
+    let h = '<div class="card lvl"><div class="lvrow"><span class="lvn">Level ' + lv + '</span><span class="muted sm">' + P.xp + ' / ' + hi + ' XP</span></div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div></div>';
+    h += '<div class="jdtop"><section class="jdl"><h3 class="jdh">Your stats</h3>' + filterBar() + statsData(J, lv) + '</section><section class="jdr">' + forecastCard(J, lv) + '</section></div>';
+    h += jdRow('Journal', 'journal', jItems(true), 'No journal entries yet. They appear after each reviewed trade.');
+    h += jdRow('Sessions', 'sessions', sItems('all', true), 'No sessions yet.');
+    h += jdRow('Quick notes', 'quick', qItems(true), 'No quick notes yet. Tap the note button on the chart to write one.');
+    h += '<section class="jdsec"><div class="jdsh"><h3 class="jdh">Your spaces</h3></div><p class="muted sm jdtx">Free-form journals for anything: a real trading account, a strategy, an idea. Add notes, pictures, videos and voice memos and connect them like a mind map.</p><div class="jdrow">' + spaceTiles(false) + '</div></section>';
+    return h;
+  }
+  // One side-scrolling row, newest first. The last tile opens the full list.
+  function jdRow(title, key, items, empty) {
+    const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i), top = L.slice(0, 12);
+    return '<section class="jdsec"><div class="jdsh"><h3 class="jdh">' + title + '</h3></div>' +
+      (L.length ? '<div class="jdrow">' + top.map((x, i) => x.html.replace('<button ', '<button style="--i:' + i + '" ')).join('') +
+        '<button class="wg wmore" data-jsub="' + key + '" style="--i:' + top.length + '"><b>Show more</b><span class="wbot">' + L.length + ' in total</span></button></div>' : '<div class="card muted sm">' + empty + '</div>') + '</section>';
   }
 
   // ----- journal-style lists: grouped by the real-life day, shown as widgets -----
@@ -3507,22 +3531,272 @@
     return '<div class="fbar"><select data-jm>' + [['all', 'All modes'], ['trade', 'Journal every trade'], ['end', 'Journal after session']].map((o) => '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
   }
   // Journal = per-trade entries (the "journal after every trade" mode). Sessions of both modes live in Sessions.
-  function statsJournal() {
-    return byDay((P.journal || []).map((j, i) => ({ at: j.at, html: wg('data-ji="' + i + '"', (j.dir > 0 ? 'Long' : 'Short') + (j.at ? ' &middot; ' + clock(j.at) : ''), (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R', sgnc(j.r), esc(RSN[j.reason] || j.reason || '') + (j.max ? ' &middot; ' + j.score + '/' + j.max : ''), nRefl(j)) })), 'No journal entries yet. They appear after each reviewed trade.');
+  // row = the tile sits in a side-scrolling row on the overview, so it also names the day.
+  const dayTag = (at, row) => (row && at ? dayLabel(dayKey(at)) + ' &middot; ' : '');
+  function jItems(row) {
+    return (P.journal || []).map((j, i) => ({ at: j.at, html: wg('data-ji="' + i + '"', row ? (j.at ? dayLabel(dayKey(j.at)) : 'Earlier') : (j.dir > 0 ? 'Long' : 'Short') + (j.at ? ' &middot; ' + clock(j.at) : ''), (j.r >= 0 ? '+' : '') + j.r.toFixed(2) + 'R', sgnc(j.r), (row ? (j.dir > 0 ? 'Long' : 'Short') + ' &middot; ' : '') + esc(RSN[j.reason] || j.reason || '') + (j.max && !row ? ' &middot; ' + j.score + '/' + j.max : ''), nRefl(j)) }));
   }
+  function statsJournal() { return byDay(jItems(false), 'No journal entries yet. They appear after each reviewed trade.'); }
   function sessList() {
     ensureTlog(); const out = (P.sessLog || []).map((l) => ({ key: sessKey(l), t0: l.t0, t1: l.t1, at: l.at, acct: l.acct || null, mode: l.mode || 'trade', live: false, l }));
     if (S) out.push({ key: S.vid, t0: S.startT, t1: E.t(S.cur), at: Date.now(), acct: S.acct || null, mode: S.jmode || 'trade', live: true, l: null });
     return out;
   }
   const sessTrades = (x) => (P.tlog || []).filter((t) => String(t.sid) === String(x.key));
+  function sItems(f, row) {
+    return sessList().filter((x) => f === 'all' || x.mode === f).map((x) => { const T = sessTrades(x), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length;
+      return { at: x.at, html: wg('data-ss="' + esc(x.key) + '"', row ? (x.at ? dayLabel(dayKey(x.at)) : 'Earlier') : esc(sessName(x.t0)) + ' &middot; ' + esc(acctName(x.acct)), fmt(net, 0), sgnc(net), (row ? esc(sessName(x.t0)) + ' &middot; ' : '') + plural(T.length, 'trade') + (T.length ? ' &middot; ' + Math.round(w / T.length * 100) + '% WR' : ''), x.live ? 'Now' : nRefl(x.l)) }; });
+  }
   function statsSessions() {
     const f = (P.set && P.set.jmodeF) || 'all';
-    return byDay(sessList().filter((x) => f === 'all' || x.mode === f).map((x) => { const T = sessTrades(x), net = T.reduce((a, t) => a + t.pnl, 0), w = T.filter((t) => t.pnl > 0).length;
-      return { at: x.at, html: wg('data-ss="' + esc(x.key) + '"', esc(sessName(x.t0)) + ' &middot; ' + esc(acctName(x.acct)), fmt(net, 0), sgnc(net), plural(T.length, 'trade') + (T.length ? ' &middot; ' + Math.round(w / T.length * 100) + '% WR' : ''), x.live ? 'Now' : nRefl(x.l)) }; }), f === 'all' ? 'No sessions yet.' : 'No sessions in this mode yet.');
+    return byDay(sItems(f, false), f === 'all' ? 'No sessions yet.' : 'No sessions in this mode yet.');
   }
-  function statsQuick() {
-    return byDay((P.qnotes || []).map((n, k) => ({ at: n.at, html: '<button class="wg wnote" data-qn="' + k + '"><span class="wtop">' + (n.at ? clock(n.at) + ' &middot; ' : '') + fmt(n.px) + '</span><span class="wtxt">' + esc(n.text) + '</span>' + (nRefl(n) ? '<i class="wbadge">' + nRefl(n) + '</i>' : '') + '</button>' })), 'No quick notes yet. Tap the note button on the chart to write one.');
+  function qItems(row) {
+    return (P.qnotes || []).map((n, k) => ({ at: n.at, html: '<button class="wg wnote" data-qn="' + k + '"><span class="wtop">' + (row ? dayTag(n.at, row) : n.at ? clock(n.at) + ' &middot; ' : '') + fmt(n.px) + '</span><span class="wtxt">' + esc(n.text) + '</span>' + (nRefl(n) ? '<i class="wbadge">' + nRefl(n) + '</i>' : '') + '</button>' }));
+  }
+  function statsQuick() { return byDay(qItems(false), 'No quick notes yet. Tap the note button on the chart to write one.'); }
+
+  // ----- Spaces: the user's own free-form journals (Adrian 2026-12-21) -----
+  // A space is a mind map: notes, pictures, videos and voice memos placed anywhere and connected with lines.
+  // The layout and the text live in P.spaces (synced like the rest of the profile). Pictures, videos and voice memos are
+  // too big for that, so they stay on this device in IndexedDB ('retest.media'); other devices show a placeholder.
+  let mediaDB = null;
+  function mdb() { return mediaDB || (mediaDB = new Promise((ok, no) => { const r = indexedDB.open('retest.media', 1); r.onupgradeneeded = () => r.result.createObjectStore('m'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); }
+  async function mPut(id, blob) { const db = await mdb(); return new Promise((ok, no) => { const t = db.transaction('m', 'readwrite'); t.objectStore('m').put(blob, id); t.oncomplete = () => ok(); t.onerror = () => no(t.error); }); }
+  async function mGet(id) { try { const db = await mdb(); return await new Promise((ok) => { const r = db.transaction('m').objectStore('m').get(id); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+  async function mDel(id) { try { const db = await mdb(); db.transaction('m', 'readwrite').objectStore('m').delete(id); } catch (e) {} }
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const MMC = ['#24272d', '#3b3421', '#1d3631', '#3d2427', '#212f47', '#34263f']; // note colours: plain, gold, green, red, blue, purple
+  function spaceMini(s) { // tiny map of where things sit, for the space's tile
+    const N = s.nodes || []; if (!N.length) return '';
+    const xs = N.map((n) => n.x), ys = N.map((n) => n.y), x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), w = Math.max(1, Math.max.apply(null, xs) - x0 + 220), hh = Math.max(1, Math.max.apply(null, ys) - y0 + 140);
+    const id = (k) => N.find((n) => n.id === k), cx = (n) => n.x - x0 + 110, cy = (n) => n.y - y0 + 60;
+    return '<svg class="spmini" viewBox="0 0 ' + w + ' ' + hh + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+      (s.links || []).map((l) => { const a = id(l[0]), b = id(l[1]); return a && b ? '<line x1="' + cx(a) + '" y1="' + cy(a) + '" x2="' + cx(b) + '" y2="' + cy(b) + '" stroke="#5c6370" stroke-width="' + Math.max(4, w / 60) + '"/>' : ''; }).join('') +
+      N.map((n) => '<rect x="' + (n.x - x0) + '" y="' + (n.y - y0) + '" width="220" height="120" rx="24" fill="' + (n.t === 'text' ? MMC[n.c || 0] : '#2e3440') + '" stroke="#3a3f48" stroke-width="' + Math.max(3, w / 90) + '"/>').join('') + '</svg>';
+  }
+  function spaceTiles(all) {
+    const L = (P.spaces || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)), top = all ? L : L.slice(0, 12);
+    return '<button class="wg spnew" data-spnew style="--i:0"><span class="spplus">+</span><b>New space</b></button>' +
+      top.map((s, i) => '<button class="wg sptile" data-sp="' + esc(s.id) + '" style="--i:' + (i + 1) + '">' + spaceMini(s) + '<b class="spn">' + esc(s.name) + '</b><span class="wbot">' + plural((s.nodes || []).length, 'item') + (s.at ? ' &middot; ' + dayLabel(dayKey(s.at)) : '') + '</span></button>').join('') +
+      (!all && L.length > 12 ? '<button class="wg wmore" data-jsub="spaces"><b>Show more</b><span class="wbot">' + L.length + ' in total</span></button>' : '');
+  }
+  function newSpace() {
+    modal('<h3>New space</h3><p class="muted sm">A blank page for anything you want to keep: a real trading account, a strategy, a mistake you keep making.</p><label>Name</label><input id="sp_nm" maxlength="60" placeholder="e.g. FTMO 100k account"><div class="ibtns"><button class="btn ghost" id="sp_x">Cancel</button><button class="btn" id="sp_ok">Create</button></div>');
+    tapOut(() => !!$('#sp_nm').value.trim());
+    const go = () => {
+      const name = $('#sp_nm').value.trim() || 'My space';
+      P.spaces = P.spaces || [];
+      const s = { id: newId(), name, at: Date.now(), nodes: [{ id: newId(), t: 'text', x: -110, y: -60, c: 1, text: name + '\n\nTap + below to add notes, pictures, videos or voice memos. Drag things around, and connect them with lines.' }], links: [] };
+      P.spaces.push(s); saveP(); closeModal(); openSpace(s.id);
+    };
+    $('#sp_x').onclick = closeModal; $('#sp_ok').onclick = go;
+    $('#sp_nm').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    setTimeout(() => $('#sp_nm').focus(), 60);
+  }
+  // The space editor: a full-screen canvas. Drag empty space to move around, pinch or ctrl+scroll to zoom,
+  // drag an item to move it, tap it to select (then Edit / Open / Connect / Delete).
+  function openSpace(id) {
+    const s = (P.spaces || []).find((x) => x.id === id); if (!s) return;
+    s.nodes = s.nodes || []; s.links = s.links || [];
+    const urls = {}; let sel = null, linking = null, saveT = 0;
+    const cam = { x: 0, y: 0, z: 1 };
+    const ov = document.createElement('div'); ov.id = 'mmx'; document.body.appendChild(ov); document.body.classList.add('mmopen');
+    ov.innerHTML = '<div class="mmbar"><button class="ib" id="mm_back" aria-label="Back">' + UI.back + '</button><button class="mmname" id="mm_name"></button><button class="ib" id="mm_menu" aria-label="Space menu">' + UI.menu + '</button></div>' +
+      '<div class="mmvp" id="mm_vp"><div class="mmw" id="mm_w"><svg class="mmlk" id="mm_lk"></svg></div></div>' +
+      '<div class="mmsel" id="mm_sel" hidden></div><div class="mmhint" id="mm_hint" hidden></div>' +
+      '<div class="mmadd"><button id="mm_txt">' + UI.note + '<span>Note</span></button><button id="mm_pic">' + svg(Pa('M4 6H20V18H4Z') + Pa('M4 15L9 11L13 14L16 12L20 15') + Dt(15.5, 9)) + '<span>Picture or video</span></button><button id="mm_mic">' + svg(Pa('M12 4a3 3 0 0 1 3 3V12a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Z') + Pa('M6 11a6 6 0 0 0 12 0M12 17V20')) + '<span>Voice memo</span></button><button id="mm_fit">' + UI.expand + '<span>Fit</span></button></div>' +
+      '<input type="file" id="mm_file" accept="image/*,video/*" hidden>';
+    const vp = $('#mm_vp'), W = $('#mm_w'), LK = $('#mm_lk');
+    const touch = () => { s.at = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveP, 400); };
+    const node = (k) => s.nodes.find((n) => n.id === k);
+    const applyCam = () => { W.style.transform = 'translate(' + cam.x + 'px,' + cam.y + 'px) scale(' + cam.z + ')'; };
+    const dur = (t) => (isFinite(t) && t > 0 ? Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0') : '');
+    async function mediaUrl(n) { if (urls[n.m]) return urls[n.m]; const b = await mGet(n.m); return b ? (urls[n.m] = URL.createObjectURL(b)) : null; }
+    function nodeHTML(n) {
+      if (n.t === 'text') return '<div class="mmtx">' + (esc(n.text) || '<i class="muted">Empty note</i>') + '</div>';
+      if (n.t === 'audio') return '<div class="mmau"><button class="mmplay" data-play="' + n.id + '" aria-label="Play">' + UI.play + '</button><span>Voice memo</span><em>' + dur(n.d) + '</em></div>' + (n.cap ? '<div class="mmcap">' + esc(n.cap) + '</div>' : '');
+      return '<div class="mmmd" style="aspect-ratio:' + (n.ar || 1.5) + '"><span class="muted sm">Loading&hellip;</span></div>' + (n.cap ? '<div class="mmcap">' + esc(n.cap) + '</div>' : '');
+    }
+    function draw() {
+      $('#mm_name').textContent = s.name;
+      W.querySelectorAll('.mmn').forEach((el) => el.remove());
+      s.nodes.forEach((n) => {
+        const el = document.createElement('div'); el.className = 'mmn mm' + n.t + (sel === n.id ? ' sel' : '') + (linking === n.id ? ' lnk' : ''); el.dataset.n = n.id;
+        el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; if (n.t === 'text') el.style.background = MMC[n.c || 0];
+        el.innerHTML = nodeHTML(n); W.appendChild(el);
+        if (n.t === 'img' || n.t === 'video') mediaUrl(n).then((u) => {
+          const box = el.querySelector('.mmmd'); if (!box) return;
+          if (!u) { box.innerHTML = '<span class="muted sm">Saved on another device</span>'; return; }
+          box.innerHTML = n.t === 'img' ? '<img src="' + u + '" alt="" draggable="false">' : '<video src="' + u + '#t=0.1" muted playsinline preload="metadata"></video><span class="mmvbadge">' + UI.play + '</span>';
+        });
+      });
+      lines(); bar();
+    }
+    function lines() {
+      const c = (n) => { const el = W.querySelector('[data-n="' + n.id + '"]'); return el ? [n.x + el.offsetWidth / 2, n.y + el.offsetHeight / 2] : [n.x, n.y]; };
+      LK.innerHTML = s.links.map((l) => { const a = node(l[0]), b = node(l[1]); if (!a || !b) return ''; const p = c(a), q = c(b), mx = (p[0] + q[0]) / 2;
+        return '<path d="M' + p[0] + ' ' + p[1] + ' C' + mx + ' ' + p[1] + ' ' + mx + ' ' + q[1] + ' ' + q[0] + ' ' + q[1] + '"/>'; }).join('');
+    }
+    function bar() {
+      const b = $('#mm_sel'), n = sel && node(sel), hint = $('#mm_hint');
+      hint.hidden = !linking; if (linking) hint.textContent = 'Tap another item to connect it (tap a connected one to remove the line)';
+      if (!n) { b.hidden = true; return; }
+      b.hidden = false;
+      b.innerHTML = (n.t === 'text' ? '<button data-a="edit">Edit</button>' : '<button data-a="open">Open</button><button data-a="cap">Caption</button>') +
+        '<button data-a="link"' + (linking ? ' class="on"' : '') + '>Connect</button><button data-a="del" class="dn">Delete</button>';
+      b.querySelectorAll('[data-a]').forEach((x) => (x.onclick = () => act(x.dataset.a, n)));
+    }
+    function act(a, n) {
+      if (a === 'edit') editText(n);
+      else if (a === 'cap') editText(n, true);
+      else if (a === 'open') openMedia(n);
+      else if (a === 'link') { linking = linking ? null : n.id; draw(); }
+      else if (a === 'del') {
+        if (n.t !== 'text' && !confirm('Delete this ' + (n.t === 'audio' ? 'voice memo' : n.t === 'video' ? 'video' : 'picture') + '?')) return;
+        s.nodes = s.nodes.filter((x) => x !== n); s.links = s.links.filter((l) => l[0] !== n.id && l[1] !== n.id);
+        if (n.m) { mDel(n.m); if (urls[n.m]) URL.revokeObjectURL(urls[n.m]); }
+        sel = linking = null; touch(); draw();
+      }
+    }
+    function editText(n, cap) {
+      modal('<h3>' + (cap ? 'Caption' : 'Note') + '</h3><textarea id="mm_ta" rows="' + (cap ? 3 : 7) + '" placeholder="' + (cap ? 'What is this?' : 'Write anything') + '">' + esc(cap ? n.cap || '' : n.text || '') + '</textarea>' +
+        (cap ? '' : '<label>Colour</label><div class="mmcols">' + MMC.map((c, i) => '<button class="mmcol' + ((n.c || 0) === i ? ' on' : '') + '" data-c="' + i + '" style="background:' + c + '" aria-label="Colour ' + (i + 1) + '"></button>').join('') + '</div>') +
+        '<div class="ibtns"><button class="btn ghost" id="mm_cx">Cancel</button><button class="btn" id="mm_ok">Save</button></div>');
+      let col = n.c || 0;
+      document.querySelectorAll('.mmcol').forEach((b) => (b.onclick = () => { col = +b.dataset.c; document.querySelectorAll('.mmcol').forEach((x) => x.classList.toggle('on', x === b)); }));
+      $('#mm_cx').onclick = closeModal;
+      $('#mm_ok').onclick = () => { const v = $('#mm_ta').value.slice(0, 4000); if (cap) n.cap = v.trim(); else { n.text = v; n.c = col; } touch(); closeModal(); draw(); };
+      setTimeout(() => $('#mm_ta').focus(), 60);
+    }
+    async function openMedia(n) {
+      const u = await mediaUrl(n); if (!u) { toast('This file is saved on another device'); return; }
+      modal('<div class="mmview">' + (n.t === 'img' ? '<img src="' + u + '" alt="">' : n.t === 'video' ? '<video src="' + u + '" controls playsinline autoplay></video>' : '<audio src="' + u + '" controls autoplay></audio>') + '</div>' + (n.cap ? '<p class="dvtx" style="margin-top:10px">' + esc(n.cap) + '</p>' : '') + '<button class="btn ghost" id="mm_vx" style="width:100%;margin-top:10px">Close</button>', 'mmsheet');
+      tapOut(); $('#mm_vx').onclick = closeModal;
+    }
+    const center = () => { const r = vp.getBoundingClientRect(); return [(r.width / 2 - cam.x) / cam.z, (r.height / 2 - cam.y) / cam.z]; };
+    // New things go next to the selected item (and get connected to it, like a mind map), otherwise in the middle of the view.
+    // They slide down until they don't cover anything.
+    const size = (n) => { const el = W.querySelector('[data-n="' + n.id + '"]'); return el ? [el.offsetWidth, el.offsetHeight] : [n.t === 'text' ? 220 : 240, n.t === 'audio' ? 60 : 160]; };
+    function add(n) {
+      const par = sel && node(sel), c = center(), nw = n.t === 'text' ? 220 : 240, nh = n.t === 'audio' ? 60 : n.t === 'text' ? 90 : Math.round(240 / (n.ar || 1.5));
+      let x = par ? par.x + size(par)[0] + 60 : Math.round(c[0] - nw / 2), y = par ? par.y : Math.round(c[1] - nh / 2);
+      const hit = () => s.nodes.some((o) => { const z = size(o); return x < o.x + z[0] + 16 && x + nw + 16 > o.x && y < o.y + z[1] + 16 && y + nh + 16 > o.y; });
+      for (let i = 0; i < 60 && hit(); i++) y += 40;
+      n.id = newId(); n.x = Math.round(x); n.y = Math.round(y); s.nodes.push(n);
+      if (par) s.links.push([par.id, n.id]);
+      sel = n.id; linking = null; touch(); draw();
+      requestAnimationFrame(() => { const r = vp.getBoundingClientRect(), sx = n.x * cam.z + cam.x, sy = n.y * cam.z + cam.y; if (sx < 0 || sy < 0 || sx + nw * cam.z > r.width || sy + nh * cam.z > r.height) { cam.x = r.width / 2 - (n.x + nw / 2) * cam.z; cam.y = r.height / 2 - (n.y + nh / 2) * cam.z; applyCam(); } });
+      return n;
+    }
+    function fit() {
+      const r = vp.getBoundingClientRect(); if (!s.nodes.length) { cam.x = r.width / 2; cam.y = r.height / 2; cam.z = 1; applyCam(); return; }
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      s.nodes.forEach((n) => { const el = W.querySelector('[data-n="' + n.id + '"]'), w = el ? el.offsetWidth : 220, h = el ? el.offsetHeight : 120; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + w); y1 = Math.max(y1, n.y + h); });
+      cam.z = Math.max(0.2, Math.min(1.2, Math.min((r.width - 48) / (x1 - x0), (r.height - 48) / (y1 - y0))));
+      cam.x = r.width / 2 - (x0 + x1) / 2 * cam.z; cam.y = r.height / 2 - (y0 + y1) / 2 * cam.z; applyCam();
+    }
+    // ---- adding things ----
+    $('#mm_txt').onclick = () => editText(add({ t: 'text', text: '', c: 0 }));
+    $('#mm_pic').onclick = () => $('#mm_file').click();
+    $('#mm_file').onchange = async (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+      try {
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+        if (/^image\//.test(f.type)) {
+          const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(f); });
+          const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+          cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(img.src);
+          const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85)), m = newId();
+          await mPut(m, blob); add({ t: 'img', m, ar: +(cv.width / cv.height).toFixed(3) });
+        } else if (/^video\//.test(f.type)) {
+          if (f.size > 300 * 1024 * 1024) { toast('That video is too big (300 MB max)'); return; }
+          const ar = await new Promise((ok) => { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { ok(v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 1.78); URL.revokeObjectURL(v.src); }; v.onerror = () => ok(1.78); v.src = URL.createObjectURL(f); });
+          const m = newId(); await mPut(m, f); add({ t: 'video', m, ar: +ar.toFixed(3) });
+        } else toast('Pick a picture or a video');
+      } catch (err) { toast('Could not add that file. Your device may be out of space.'); }
+    };
+    $('#mm_mic').onclick = async () => {
+      if (!window.MediaRecorder || !navigator.mediaDevices) { toast('Voice memos are not supported in this browser'); return; }
+      let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { toast('Microphone access was blocked'); return; }
+      const rec = new MediaRecorder(stream), parts = [], t0 = Date.now(); let keep = true, tick = 0;
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop()); clearInterval(tick); if (!keep || !parts.length) return;
+        const blob = new Blob(parts, { type: rec.mimeType || 'audio/mp4' }), m = newId();
+        try { await mPut(m, blob); add({ t: 'audio', m, d: Math.round((Date.now() - t0) / 1000) }); } catch (e) { toast('Could not save the memo'); }
+      };
+      rec.start();
+      modal('<div class="mmrec"><span class="mmdot"></span><b id="mm_rt">0:00</b><p class="muted sm">Recording&hellip;</p></div><div class="ibtns"><button class="btn ghost" id="mm_rc">Cancel</button><button class="btn" id="mm_rs">Stop and save</button></div>');
+      tick = setInterval(() => { const e = $('#mm_rt'); if (e) e.textContent = dur((Date.now() - t0) / 1000) || '0:00'; if (Date.now() - t0 > 600000) $('#mm_rs').click(); }, 250);
+      $('#mm_rc').onclick = () => { keep = false; rec.stop(); closeModal(); };
+      $('#mm_rs').onclick = () => { rec.stop(); closeModal(); };
+    };
+    $('#mm_fit').onclick = fit;
+    // ---- header ----
+    const close = () => { clearTimeout(saveT); saveP(); Object.values(urls).forEach((u) => URL.revokeObjectURL(u)); document.removeEventListener('keydown', key); ov.remove(); document.body.classList.remove('mmopen'); if (tab === 'stats') renderStats(); };
+    $('#mm_back').onclick = close;
+    const rename = () => {
+      modal('<h3>Rename space</h3><input id="mm_nm" maxlength="60" value="' + esc(s.name) + '"><div class="ibtns"><button class="btn ghost" id="mm_nx">Cancel</button><button class="btn" id="mm_ny">Save</button></div>');
+      $('#mm_nx').onclick = closeModal; $('#mm_ny').onclick = () => { s.name = $('#mm_nm').value.trim() || s.name; touch(); closeModal(); draw(); };
+    };
+    $('#mm_name').onclick = rename;
+    $('#mm_menu').onclick = () => {
+      modal('<h3>' + esc(s.name) + '</h3><div class="aclist"><button class="acrow" data-m="ren"><span><b>Rename</b></span></button><button class="acrow" data-m="fit"><span><b>Fit everything on screen</b></span></button><button class="acrow" data-m="del"><span><b class="dn">Delete this space</b></span></button></div><p class="muted sm">Notes and lines sync with your account. Pictures, videos and voice memos are kept on this device.</p>');
+      tapOut();
+      document.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
+        const m = b.dataset.m; closeModal();
+        if (m === 'ren') rename(); else if (m === 'fit') fit();
+        else if (confirm('Delete "' + s.name + '" and everything in it? This can\'t be undone.')) { s.nodes.forEach((n) => n.m && mDel(n.m)); P.spaces = P.spaces.filter((x) => x !== s); saveP(); close(); }
+      }));
+    };
+    const key = (e) => {
+      if ($('#modal').classList.contains('on') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) return;
+      if (e.key === 'Escape') { if (sel || linking) { sel = linking = null; draw(); } else close(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) act('del', node(sel));
+    };
+    document.addEventListener('keydown', key);
+    // ---- moving around: pan, pinch-zoom, drag items, tap to select ----
+    const pts = new Map(); let g = null;
+    const zoomAt = (px, py, z) => { z = Math.max(0.2, Math.min(3, z)); cam.x = px - (px - cam.x) * z / cam.z; cam.y = py - (py - cam.y) * z / cam.z; cam.z = z; applyCam(); };
+    vp.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.mmplay')) return;
+      vp.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { const p = [...pts.values()]; g = { pinch: true, d: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), z: cam.z }; return; }
+      const el = e.target.closest('.mmn');
+      g = { sx: e.clientX, sy: e.clientY, moved: false, n: el ? node(el.dataset.n) : null, el, ox: cam.x, oy: cam.y };
+      if (g.n) { g.nx = g.n.x; g.ny = g.n.y; }
+    });
+    vp.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId) || !g) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+      const r = vp.getBoundingClientRect();
+      if (g.pinch) { const p = [...pts.values()]; if (p.length < 2) return; const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); zoomAt((p[0][0] + p[1][0]) / 2 - r.left, (p[0][1] + p[1][1]) / 2 - r.top, g.z * d / g.d); return; }
+      const dx = e.clientX - g.sx, dy = e.clientY - g.sy; if (!g.moved && Math.hypot(dx, dy) < 5) return; g.moved = true;
+      if (g.n) { g.n.x = Math.round(g.nx + dx / cam.z); g.n.y = Math.round(g.ny + dy / cam.z); g.el.style.left = g.n.x + 'px'; g.el.style.top = g.n.y + 'px'; lines(); }
+      else { cam.x = g.ox + dx; cam.y = g.oy + dy; applyCam(); }
+    });
+    const up = (e) => {
+      if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+      if (!g) return;
+      if (g.pinch) { if (!pts.size) g = null; return; }
+      if (g.moved) { if (g.n) touch(); }
+      else if (g.n) {
+        if (linking && linking !== g.n.id) { const a = linking, b = g.n.id, i = s.links.findIndex((l) => (l[0] === a && l[1] === b) || (l[0] === b && l[1] === a)); if (i >= 0) s.links.splice(i, 1); else s.links.push([a, b]); linking = null; sel = b; touch(); }
+        else if (sel === g.n.id && !linking) { if (g.n.t === 'text') editText(g.n); else openMedia(g.n); }
+        else sel = g.n.id;
+        draw();
+      } else if (sel || linking) { sel = linking = null; draw(); }
+      g = null;
+    };
+    vp.addEventListener('pointerup', up); vp.addEventListener('pointercancel', up);
+    vp.addEventListener('wheel', (e) => { e.preventDefault(); const r = vp.getBoundingClientRect(); if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, cam.z * Math.exp(-e.deltaY / 300)); else { cam.x -= e.deltaX; cam.y -= e.deltaY; applyCam(); } }, { passive: false });
+    vp.addEventListener('click', async (e) => {
+      const b = e.target.closest('.mmplay'); if (!b) return; e.stopPropagation();
+      const n = node(b.dataset.play), u = n && await mediaUrl(n); if (!u) { toast('This memo is saved on another device'); return; }
+      const cur = openSpace._au; if (cur && cur.src === u && !cur.paused) { cur.pause(); b.innerHTML = UI.play; return; }
+      if (cur) cur.pause(); const a = openSpace._au = new Audio(u); a.play().catch(() => {}); b.innerHTML = UI.pause; a.onended = () => (b.innerHTML = UI.play);
+    });
+    draw(); requestAnimationFrame(() => { fit(); lines(); });
   }
 
   // ----- detail sheets: everything that was entered, read-only, plus reflections added later -----
@@ -3705,21 +3979,30 @@
       '<polyline points="' + line(res.mid) + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>' +
       '<div class="fcax muted sm">Dashed line = starting amount &middot; shaded = 80% of runs &middot; range ' + fmt(bot, 0) + ' to ' + fmt(top, 0) + '</div>';
   }
-  function forecastCard(J, lv) {
-    const head = '<b>' + CROWN + 'Growth forecast</b>';
-    if (!pro()) return '<div class="card">' + head + '<p class="muted sm">Pick a starting amount and see where your account could go, built from the stats you have unlocked. The more you level up, the more accurate it gets.</p><button class="btn ghost" id="pro_stats">Unlock with Premium</button></div>';
-    const m = fcModel(J, lv);
-    if (!m) return '<div class="card">' + head + '<p class="muted sm">Take at least 10 trades (with these filters) and your forecast appears here.</p></div>';
-    const f = fcSet(), res = fcRun(m, f), end = res.mid[f.n];
-    return '<div class="card fc">' + head +
-      '<div class="grid2"><div><label>Starting amount ($)</label><input id="fc_amt" type="number" inputmode="decimal" min="1" step="100" value="' + f.amt + '"></div><div><label>Risk per trade %</label><input id="fc_risk" type="number" inputmode="decimal" min="0.1" max="20" step="0.5" value="' + f.risk + '"></div></div>' +
-      '<label>Number of trades</label><div class="chips">' + FC_TRADES.map((v) => '<button class="chip' + (v === f.n ? ' on' : '') + '" data-fcn="' + v + '">' + v + '</button>').join('') + '</div>' +
+  function fcBody(res, f, m, demo) {
+    const end = res.mid[f.n], dis = demo ? ' disabled' : '';
+    return '<div class="grid2"><div><label>Starting amount ($)</label><input id="fc_amt" type="number" inputmode="decimal" min="1" step="100" value="' + f.amt + '"' + dis + '></div><div><label>Risk per trade %</label><input id="fc_risk" type="number" inputmode="decimal" min="0.1" max="20" step="0.5" value="' + f.risk + '"' + dis + '></div></div>' +
+      '<label>Number of trades</label><div class="chips">' + FC_TRADES.map((v) => '<button class="chip' + (v === f.n ? ' on' : '') + '"' + (demo ? ' tabindex="-1"' : ' data-fcn="' + v + '"') + '>' + v + '</button>').join('') + '</div>' +
       fcSvg(res, f) +
       '<div class="sboxes"><div class="sbox"><i>Most likely after ' + f.n + ' trades</i><b class="' + (end >= f.amt ? 'up' : 'dn') + '">' + fmt(end) + '</b></div><div class="sbox"><i>Chance to end in profit</i><b>' + Math.round(res.up * 100) + '%</b></div>' +
       '<div class="sbox"><i>Good run (top 10%)</i><b>' + fmt(res.hi[f.n]) + '</b></div><div class="sbox"><i>Bad run (bottom 10%)</i><b>' + fmt(res.lo[f.n]) + '</b></div></div>' +
-      '<p class="muted sm" style="margin-top:10px">Chance to drop to half the starting amount on the way: <b>' + Math.round(res.halved * 100) + '%</b></p>' +
-      '<p class="muted sm">Uses ' + m.uses + '.' + (m.next ? ' ' + m.next + '.' : '') + '</p>' +
-      '<p class="muted sm">A simulation of your practice results, not a promise. Real markets, fees and emotions change things.</p></div>';
+      (demo ? '' : '<p class="muted sm" style="margin-top:10px">Chance to drop to half the starting amount on the way: <b>' + Math.round(res.halved * 100) + '%</b></p>' +
+      '<p class="muted sm">Uses ' + m.uses + '.' + (m.next ? ' ' + m.next + '.' : '') + '</p>') +
+      '<p class="muted sm">A simulation of your practice results, not a promise. Real markets, fees and emotions change things.</p>';
+  }
+  // Locked forecast: a sample chart (made-up trader, not the user's data) shown blurred behind a note and a button.
+  function fcLocked(head, title, text, btn) {
+    const f = { amt: 1000, risk: 1, n: 100 }, demo = { pick: (u) => (u < 0.47 ? 1.8 : -1) };
+    return '<div class="card fc fclock">' + head + '<div class="fcwrap"><div class="fcblur" aria-hidden="true" inert>' + fcBody(fcRun(demo, f), f, demo, true) + '</div>' +
+      '<div class="fcgate"><span class="fcgl">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + title + '</span><p>' + text + '</p>' + (btn || '') + '</div></div></div>';
+  }
+  function forecastCard(J, lv) {
+    const head = '<b>' + CROWN + 'Growth forecast</b>';
+    if (!pro()) return fcLocked(head, 'Premium users only', 'A simulated look at where your account could go, built from your own trades. The more you level up, the more accurate it gets.', '<button class="btn" id="pro_stats">See where you\'re heading</button>');
+    const m = fcModel(J, lv);
+    if (!m) return fcLocked(head, 'Almost there', 'Take at least 10 trades (with these filters) and your own forecast appears here.');
+    const f = fcSet(), res = fcRun(m, f);
+    return '<div class="card fc">' + head + fcBody(res, f, m, false) + '</div>';
   }
   function bindForecast() {
     const f = () => fcSet(), redraw = () => { saveP(); setTimeout(renderStats, 0); }; // after the input's blur finishes
@@ -3736,10 +4019,10 @@
       shown.map((j) => '<tr><td>' + fdate(j.t1).slice(5, 16) + '</td><td>' + (j.dir > 0 ? 'Long' : 'Short') + '</td><td>' + px(j.entry) + '</td><td>' + px(j.exit) + '</td><td>' + esc(NM[j.reason] || j.reason || '--') + '</td><td class="' + (j.r > 0 ? 'up' : j.r < 0 ? 'dn' : '') + '">' + (j.r == null ? '--' : j.r.toFixed(2)) + '</td><td class="' + (j.pnl > 0 ? 'up' : j.pnl < 0 ? 'dn' : '') + '">' + fmt(j.pnl, 0) + '</td></tr>').join('') + '</table></div>' +
       (rows.length > 25 ? '<button class="btn ghost" id="th_more" style="margin-top:8px">' + (histAll ? 'Show latest 25' : 'Show all ' + rows.length) + '</button>' : '') + '</div>';
   }
-  function statsData(J) {
-    const n = J.length, lv = E.levelFor(P.xp), lo = E.xpForLevel(lv), hi = E.xpForLevel(lv + 1);
-    let h = '<div class="card lvl"><div class="lvn">Level ' + lv + '</div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div><div class="muted sm">' + P.xp + ' XP</div></div>';
-    if (!n) return h + '<div class="card muted">No trades match these filters.</div>';
+  function statsData(J, lv) {
+    const n = J.length; let h = '';
+    if (!n) return '<div class="card muted">No trades match these filters.</div>';
+    const histBtn = '<button class="linkrow" data-jsub="history"><span>Trade history</span><em>' + plural(n, 'trade') + '</em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     { // Wrapped-style headline: your last 10 trades vs your average (Adrian 2026-12-21)
       const wAll = J.filter((j) => j.pnl > 0).length / n * 100, L10 = J.slice(-10), w10 = L10.filter((j) => j.pnl > 0).length / L10.length * 100, d = w10 - wAll;
       h += '<div class="card sthero"><div class="rcemo">' + (n < 15 ? '&#127793;' : d >= 1 ? '&#128293;' : d <= -1 ? '&#129482;' : '&#128200;') + '</div><p>' +
@@ -3761,9 +4044,9 @@
     const pf = gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--'), nx = STAT_LV.find((x) => lv < x[0]);
     h += '<div class="sboxes">' + sbox('Profit', fmt(net), sgn(net)) + sbox('Win rate', wr.toFixed(0) + '%') + (lv >= 5 ? sbox('Trades', n) : '') +
       (lv >= 10 ? sbox('Avg return', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Avg return, wins only', (awR >= 0 ? '+' : '') + awR.toFixed(2) + 'R', sgn(awR)) : '') + (lv >= 15 ? sbox('Profit factor', pf) : '') + '</div>';
-    if (nx) return h + '<div class="card lockc">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>' + forecastCard(J, lv) + tradeHistory(J);
+    if (nx) return h + '<div class="card lockc">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>' + histBtn;
     h += '<button class="morebtn' + (dataMore ? ' open' : '') + '" id="dt_more">' + (dataMore ? 'Show less' : 'Show more') + '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
-    if (!dataMore) return h + forecastCard(J, lv) + tradeHistory(J);
+    if (!dataMore) return h + histBtn;
     h += '<div class="sboxes" style="margin-bottom:10px">' + sbox('Total R', tr.toFixed(2) + 'R', sgn(tr)) + sbox('Payoff ratio', payoff ? payoff.toFixed(2) : '--') + '</div>';
     h += '<div class="card"><b>Edge</b>' + rr('Net P&amp;L', fmt(net), sgn(net)) + rr('Total R', tr.toFixed(2) + 'R', sgn(tr)) + rr('Average win / loss', fmt(aw) + ' / ' + fmt(-al)) + rr('Average win / loss in R', awR.toFixed(2) + 'R / ' + alR.toFixed(2) + 'R') +
       rr('Payoff ratio (avg win / avg loss)', payoff ? payoff.toFixed(2) : '--') + rr('Win rate you need to break even', be ? be.toFixed(0) + '%' : '--', be ? (wr >= be ? 'up' : 'dn') : '') + rr('Best / worst trade', fmt(Math.max.apply(null, J.map((j) => j.pnl))) + ' / ' + fmt(Math.min.apply(null, J.map((j) => j.pnl)))) + '</div>';
@@ -3782,7 +4065,7 @@
     h += '<div class="card"><b>Discipline</b>' + rr('Fully on plan (scored trades: ' + scd.length + ')', scd.length ? Math.round(ad / scd.length * 100) + '%' : '--') + rr('Average process score', sc.length ? Math.round(sum(sc, (j) => j.score / j.max * 100) / sc.length) + '%' : '--') + '<h4>Where you leak</h4>' + leaks.map((l) => rr(l[0], l[1], l[1] ? 'dn' : 'up')).join('') + '</div>';
     h += '<button class="btn ghost" id="dt_csv" style="margin:4px 0 12px">Export these trades (CSV)</button>';
     const ses = P.sessLog || []; if (ses.length) { const sw = ses.filter((x) => x.st.net > 0).length; h += '<div class="card"><b>Sessions</b>' + rr('Sessions played', ses.length) + rr('Profitable sessions', Math.round(sw / ses.length * 100) + '%') + rr('Best / worst session', fmt(Math.max.apply(null, ses.map((x) => x.st.net))) + ' / ' + fmt(Math.min.apply(null, ses.map((x) => x.st.net)))) + '</div>'; }
-    return h + forecastCard(J, lv) + tradeHistory(J);
+    return h + histBtn;
   }
 
   // ---------- plan ----------
