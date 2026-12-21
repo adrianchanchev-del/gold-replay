@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.65.2', BUILD = 'gr-v129';
+  const APP_VERSION = '0.65.3', BUILD = 'gr-v130';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1020,14 +1020,19 @@
     if (fee > 0) coinTx(-fee, 'Quit mission: ' + d.title);
     saveP(); closeModal(); toast('Bounty dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); if (tab === 'board') renderBoard(); qPins();
   }
-  // Replay top bar: board icon at the far right, pinned bounties to its left (newest next to the icon).
+  // Replay top bar: pinned bounties live in a small menu under the board icon (v0.65.3), so the bar never overflows.
+  // Tapping the icon opens/closes the menu (a count badge shows how many are pinned); the board opens from its last row.
   function qPins() {
     const el = $('#qpins'); if (!el) return;
-    const L = ((P.quest && P.quest.act) || []).filter((x) => x.pin).sort((a, b) => a.pin - b.pin).slice(-QSLOTS);
-    const top = $('#rptop'); if (top) top.classList.toggle('hasq', L.length > 0);
-    el.innerHTML = L.map((x) => { const d = qDef(x.id), p = qProg(x); return '<button class="qpin1" data-qp="' + d.id + '" title="' + esc(d.title) + '"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><i style="width:' + Math.min(100, p.f * 100).toFixed(0) + '%"></i></button>'; }).join('');
-    el.querySelectorAll('[data-qp]').forEach((b) => (b.onclick = () => { pause(); questSheet(qDef(b.dataset.qp)); }));
+    const L = ((P.quest && P.quest.act) || []).filter((x) => x.pin).sort((a, b) => b.pin - a.pin).slice(0, QSLOTS);
+    const cnt = $('#qcount'); if (cnt) { cnt.hidden = !L.length; cnt.textContent = L.length; }
+    el.classList.remove('on');
+    el.innerHTML = '<div class="qphead">Pinned bounties</div>' + (L.length ? '' : '<div class="qpnone">Nothing pinned yet. Open a bounty you accepted and tap Pin.</div>') + L.map((x) => { const d = qDef(x.id), p = qProg(x); return '<button class="qprow" data-qp="' + d.id + '"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><span class="qpt"><b>' + esc(d.title) + '</b><span class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(0) + '%"></i></span></span></button>'; }).join('') +
+      '<button class="qprow qpall" id="qp_board">Open Bounty Board</button>';
+    el.querySelectorAll('[data-qp]').forEach((b) => (b.onclick = () => { el.classList.remove('on'); pause(); questSheet(qDef(b.dataset.qp)); }));
+    const ob = $('#qp_board'); if (ob) ob.onclick = () => { pause(); showTab('board'); };
   }
+  document.addEventListener('pointerdown', (e) => { const p = $('#qpins'); if (p && p.classList.contains('on') && !e.target.closest('.qbw')) p.classList.remove('on'); }, true);
   function questSheet(d) {
     const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
@@ -1447,7 +1452,7 @@
       '<div id="rptop"><img src="icon-192.png" class="rpbrand" alt="Retest"><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
       '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button>' +
-      '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + (boardOn() ? '<span id="qpins" class="qpins"></span><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '</button>' : '') + '</div>' +
+      '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + (boardOn() ? '<div class="qbw"><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '<em id="qcount" hidden></em></button><div id="qpins" class="qpop"></div></div>' : '') + '</div>' +
       '<div id="chartwrap"><div id="chart"></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
@@ -1475,7 +1480,7 @@
     $('#c_hist').onclick = () => { pause(); openHistory(); };
     $('#c_fb').onclick = () => { pause(); feedbackSheet(); };
     $('#c_note').onclick = toggleNote;
-    { const cb = $('#c_board'); if (cb) cb.onclick = () => { pause(); showTab('board'); }; qPins(); }
+    { const cb = $('#c_board'); if (cb) cb.onclick = () => { const pop = $('#qpins'); if (pop) pop.classList.toggle('on'); }; qPins(); }
     $('#c_end').onclick = endSession;
     // Left-side menu: everything except the chart, play / next candle and Buy / Sell lives here.
     const rp = $('.rp'), dMenu = (on) => { clearTimeout(hovT); rp.classList.remove('dhover'); rp.classList.toggle('dopen', on); if (on) pause(); else { rp.classList.remove('dtopen'); closeFavPop(); } };

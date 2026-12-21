@@ -966,7 +966,7 @@ body.fschart #tradebar{padding-top:2px}
 .qpin1 .qstamp{width:22px;height:22px;font-size:12px;border-width:2px}
 .qpin1 i{position:absolute;left:0;bottom:0;height:3px;background:#8a5a10}
 #rptop .tfrow{min-width:56px}
-#rptop.hasq .tb{width:28px}#rptop.hasq .tsep{margin:0 1px}
+/* (hasq squeeze removed in v0.65.3) */
 .qpins{margin:0 2px}.qpin1{width:26px;height:28px;border-radius:7px}.qpin1 .qstamp{width:19px;height:19px;font-size:11px}
 .fcsvg{display:block;width:100%;height:150px;margin-top:14px;background:var(--bg);border-radius:8px}.fcax{margin-top:6px}.fc .chips{margin-bottom:0}
 
@@ -1154,3 +1154,17 @@ html.sa #mmx{padding-top:40px}
 #rptop .rpbrand{flex:0 0 auto;width:24px;height:24px;border-radius:6px;margin:0 4px 0 4px;display:block}
 #brandbar ~ #view > .page:first-child{padding-top:6px}
 @media (max-width:430px){#rptop .rpbrand{width:22px;height:22px;margin:0 2px}#rptop .tsep{margin:0 1px}#rptop .tb{width:33px}}
+/* v0.65.3: pinned bounties sit in a menu under the board icon instead of on the bar */
+#rptop .qbw{position:relative;flex:0 0 auto}
+#rptop #c_board{position:relative}
+#qcount{position:absolute;top:2px;right:1px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#e8d9b2;color:#3a2a08;font-size:10px;font-weight:700;line-height:15px;font-style:normal;text-align:center}
+.qpop{display:none;position:absolute;top:40px;right:0;width:250px;max-width:calc(100vw - 16px);background:var(--raise);border:1px solid var(--line);border-radius:14px;padding:6px;z-index:30;box-shadow:0 8px 28px rgba(0,0,0,.6)}
+.qpop.on{display:block}
+.qphead{font-size:12px;color:var(--tx2);padding:4px 8px 6px}
+.qprow{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:10px;background:none;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.qprow:active,.qprow:hover{background:var(--field)}
+.qprow .qstamp{width:26px;height:26px;font-size:13px;border-width:2px}
+.qprow .qpt{flex:1;min-width:0}.qprow .qpt b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qprow .pbar{margin:5px 0 0;height:4px}.qprow .pbar i{background:var(--gold)}
+.qprow.qpall{justify-content:center;color:var(--tx2);font-size:13.5px;margin-top:2px;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
+.qpnone{font-size:13px;color:var(--tx2);padding:2px 8px 8px}
