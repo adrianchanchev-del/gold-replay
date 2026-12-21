@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.59.0', BUILD = 'gr-v121';
+  const APP_VERSION = '0.60.0', BUILD = 'gr-v122';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2904,28 +2904,55 @@
       pf: gl > 0 ? gw / gl : (gw > 0 ? 99 : null), score: sc.length ? sc.reduce((a, h) => a + h.score / h.max * 100, 0) / sc.length : null,
       best: n ? Math.max.apply(null, H.map((h) => h.pnl)) : null, worst: n ? Math.min.apply(null, H.map((h) => h.pnl)) : null, mode: S.jmode || 'trade' };
   }
+  // Session recap, "Wrapped" style (Adrian 2026-12-21): a big headline, then only the stats the player has unlocked
+  // (same level gates as Journal & Data), each compared with their AVERAGE past session, not just the last one.
   const SMET = [
-    ['net', 'Net P&L', (v) => fmt(v), 1], ['ret', 'Return', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%', 1], ['n', 'Trades', (v) => String(v), 0],
-    ['wr', 'Win rate', (v) => Math.round(v) + '%', 1], ['totR', 'Total R', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1], ['avgR', 'Avg Reward (wins only)', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1],
-    ['pf', 'Profit factor', (v) => (v >= 99 ? '&infin;' : v.toFixed(2)), 1], ['score', 'Avg plan score', (v) => Math.round(v) + '%', 1], ['best', 'Best trade', (v) => fmt(v), 1], ['worst', 'Worst trade', (v) => fmt(v), 1],
+    ['net', 'Profit', (v) => fmt(v), 1, 1], ['ret', 'Return', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%', 1, 1], ['wr', 'Win rate', (v) => Math.round(v) + '%', 1, 1],
+    ['n', 'Trades', (v) => String(v), 0, 5], ['totR', 'Total R', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1, 10], ['avgR', 'Avg win', (v) => (v >= 0 ? '+' : '') + v.toFixed(2) + 'R', 1, 10],
+    ['pf', 'Profit factor', (v) => (v >= 99 ? '&infin;' : v.toFixed(2)), 1, 15], ['score', 'Plan score', (v) => Math.round(v) + '%', 1, 20], ['best', 'Best trade', (v) => fmt(v), 1, 20], ['worst', 'Worst trade', (v) => fmt(v), 1, 20],
   ];
-  function statsModal(st, prev, done) {
-    const has = (v) => v != null && isFinite(v);
-    let h = '<h3>These are your stats for this session</h3>' + SMET.filter((m) => has(st[m[0]])).map((m) => '<div class="srow"><span>' + m[1] + '</span><b class="' + (m[3] && st[m[0]] !== 0 ? (st[m[0]] > 0 || m[0] === 'wr' || m[0] === 'pf' || m[0] === 'score' ? 'up' : 'dn') : '') + '">' + m[2](st[m[0]]) + '</b></div>').join('');
-    if (!st.n) h += '<p class="muted sm">No trades this session.</p>';
-    if (S && S.endCoins && S.endCoins.total > 0) { const c = S.endCoins; h += '<div class="wallet"><b>+' + c.total.toFixed(2) + ' coins</b><div class="muted sm">' + c.n + ' winning trades x ' + c.mult.toFixed(2) + 'x (win rate ' + c.wr.toFixed(0) + '%, avg win ' + c.ar.toFixed(2) + 'R)</div></div>'; }
-    h += '<h4>This is how they compare to last session</h4>';
-    if (!prev) h += '<p class="muted sm">Nothing to compare yet. This was your first session.</p>';
-    else {
-      h += '<div class="cmp head"><span></span><span>Last</span><span>Now</span><span></span></div>';
-      h += SMET.filter((m) => has(st[m[0]]) || has(prev[m[0]])).map((m) => {
-        const a = prev[m[0]], b = st[m[0]]; let arrow = '&ndash;', cls = '';
-        if (has(a) && has(b) && Math.abs(a - b) > 0.005) { const up = b > a; arrow = up ? '&#9650;' : '&#9660;'; cls = m[3] ? (up ? 'up' : 'dn') : ''; }
-        return '<div class="cmp"><span>' + m[1] + '</span><span class="muted">' + (has(a) ? m[2](a) : '&ndash;') + '</span><b>' + (has(b) ? m[2](b) : '&ndash;') + '</b><span class="' + cls + '">' + arrow + '</span></div>';
-      }).join('');
-    }
-    h += '<button class="btn big" id="st_done">Done</button>';
-    modal(h, 'tall nodismiss'); $('#st_done').onclick = done;
+  // How each stat's "better than usual" reads as a sentence. d = difference vs average, already formatted.
+  const SHEAD = { wr: (d) => 'Your win rate was <em>' + d + '</em> higher than your average', ret: (d) => 'You made <em>' + d + '</em> more return than your average session',
+    net: (d) => 'You made <em>' + d + '</em> more than your average session', totR: (d) => 'You banked <em>' + d + '</em> more than usual', avgR: (d) => 'Your wins were <em>' + d + '</em> bigger than usual',
+    pf: (d) => 'Your profit factor beat your average by <em>' + d + '</em>', score: (d) => 'You followed your plan <em>' + d + '</em> better than usual', best: (d) => 'Your best trade beat your usual best by <em>' + d + '</em>' };
+  function sessAvg(log) {
+    const L = (log || []).map((x) => x.st).filter((s) => s && s.n), o = {};
+    if (!L.length) return null;
+    SMET.forEach((m) => { const v = L.map((s) => s[m[0]]).filter((v) => v != null && isFinite(v) && v < 99); if (v.length) o[m[0]] = v.reduce((a, b) => a + b, 0) / v.length; });
+    o.count = L.length; return o;
+  }
+  function statsModal(st, avg, done) {
+    const has = (v) => v != null && isFinite(v), lv = E.levelFor(P.xp || 0);
+    const M = SMET.filter((m) => lv >= m[4] && has(st[m[0]]) && (st.n || m[0] === 'n' || m[0] === 'net'));
+    const dfmt = (m, d) => (m[0] === 'wr' || m[0] === 'score' ? Math.round(Math.abs(d)) + '%' : m[0] === 'ret' ? Math.abs(d).toFixed(2) + '%' : m[0] === 'pf' ? Math.abs(d).toFixed(2) : m[0] === 'totR' || m[0] === 'avgR' ? Math.abs(d).toFixed(2) + 'R' : m[2](Math.abs(d)));
+    const delta = (m) => (avg && has(avg[m[0]]) && st[m[0]] < 99 ? st[m[0]] - avg[m[0]] : null);
+    // Headline: the stat that beat the average by the most (relative), if any.
+    let top = null, topRel = 0;
+    if (st.n && avg) M.forEach((m) => { const d = delta(m); if (!SHEAD[m[0]] || d == null || d <= 0.005) return; const rel = d / Math.max(Math.abs(avg[m[0]]), 1); if (rel > topRel) { topRel = rel; top = m; } });
+    { const w = M.find((m) => m[0] === 'wr'), d = w && delta(w); if (d > 0.5) top = w; } // a better win rate is the headline whenever there is one
+    const win = st.n && st.net > 0;
+    const title = !st.n ? 'Session done' : win ? 'Congrats on this session!' : top ? 'Nice work this session' : 'Session done. You showed up.';
+    const emo = !st.n ? '&#9749;' : win ? '&#127881;' : top ? '&#128170;' : '&#127793;';
+    const sub = !st.n ? 'No trades this time. Sitting on your hands is a skill too.' : top ? SHEAD[top[0]](dfmt(top, delta(top))) + '.' :
+      !avg ? 'Your first recorded session. Next time you\'ll see how you compare.' : win ? 'A green session. Keep stacking them.' : 'Red sessions teach the most. Review, then go again.';
+    const tile = (m, i) => {
+      const v = st[m[0]], d = delta(m), sg = m[3] && v !== 0 ? (v > 0 || m[0] === 'wr' || m[0] === 'pf' || m[0] === 'score' ? 'up' : 'dn') : '';
+      const chip = d == null || Math.abs(d) < 0.005 ? '' : '<span class="wchip ' + (m[3] ? (d > 0 ? 'up' : 'dn') : '') + '">' + (d > 0 ? '&#9650; ' : '&#9660; ') + dfmt(m, d) + '</span>';
+      return '<div class="wtile' + (top === m ? ' hot' : '') + '" style="--d:' + (0.35 + i * 0.08).toFixed(2) + 's"><i>' + m[1] + '</i><b class="' + sg + '">' + m[2](v) + '</b>' + chip + '</div>';
+    };
+    const tiles = M.filter((m) => m[0] !== 'ret' && m[0] !== 'net'); // profit + return are the big number already
+    let h = '<div class="wrap"><div class="wemo">' + emo + '</div><h2 class="wtitle">' + title + '</h2><p class="wsub">' + sub + '</p>';
+    if (st.n) h += '<div class="wbig ' + (st.net >= 0 ? 'up' : 'dn') + '" style="--d:.2s"><u id="w_ret">' + (st.ret >= 0 ? '+' : '') + st.ret.toFixed(2) + '%</u><span>' + fmt(st.net) + '</span></div>';
+    if (S && S.endCoins && S.endCoins.total > 0) h += '<div class="wgold" style="--d:.3s">+' + S.endCoins.total.toFixed(2) + ' gold</div>';
+    if (st.n && tiles.length) h += '<div class="wlbl">You also had</div><div class="wtiles">' + tiles.map(tile).join('') + '</div>' + (avg ? '<p class="wfoot">Arrows compare with your average of ' + plural(avg.count, 'session') + '.</p>' : '');
+    const nx = STAT_LV.find((x) => lv < x[0]);
+    if (st.n && nx) h += '<p class="wfoot">Level ' + nx[0] + ' unlocks ' + nx[1].toLowerCase() + '.</p>';
+    h += '</div><button class="btn big" id="st_done">Done</button>';
+    modal(h, 'wsheet nodismiss'); $('#st_done').onclick = done;
+    // Count the big return up from zero, like a scoreboard.
+    const el = $('#w_ret'); if (el && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const t0 = performance.now() + 200, to = st.ret;
+      const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 900)), e = 1 - Math.pow(1 - k, 3), v = to * e; el.textContent = (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+      el.textContent = '+0.00%'; requestAnimationFrame(step); }
   }
   function reflectModal(next) {
     modal('<h3>Session journal</h3><p class="muted sm">Anything to try next session?</p>' +
@@ -3365,7 +3392,7 @@
   function runEnd() {
     {
       closeModal();
-      const st = sessStats(), prev = (P.sessLog || []).length ? P.sessLog[P.sessLog.length - 1].st : null;
+      const st = sessStats(), prev = sessAvg(P.sessLog);
       S.endCoins = S.jmode === 'end' ? endModeCoins() : null;
       const fin = (notes) => statsModal(st, prev, () => {
         if (S.endCoins && S.endCoins.total > 0) coinTx(S.endCoins.total, 'Session wins (' + S.endCoins.n + ')');
