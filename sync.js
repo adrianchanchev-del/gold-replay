@@ -23,6 +23,9 @@
   const PRICE_M = FOUNDING_OPEN ? '\u20ac2.99' : '\u20ac3.99', PRICE_REG = '\u20ac3.99', PRICE_Y = FOUNDING_OPEN ? '\u20ac23.99' : '\u20ac29.99';
   // Owner accounts: always Premium, paid launch or not (Adrian, 2026-12-17).
   const PREMIUM_FREE = ['adrian.chanchev@gmail.com', 'dev@retest.example.com'];
+  // Real Dukascopy gold is free for personal use only, so only the owner's own account may unlock it (app.js goldOK).
+  const GOLD_OWNERS = ['adrian.chanchev@gmail.com'];
+  const goldOK = () => !!(user && GOLD_OWNERS.includes((user.email || '').toLowerCase()));
   const comped = () => !!(user && PREMIUM_FREE.includes((user.email || '').toLowerCase()));
   const onSale = () => !!PREMIUM_URL && (PAID_LAUNCHED || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
   let ent = null, entOff = null;
@@ -76,6 +79,7 @@
       auth.onAuthStateChanged(async (u) => {
         authKnown = true;
         user = u; status = u ? 'Signed in as ' + (u.email || u.displayName) : 'Not signed in'; watchPremium(); refresh();
+        if (u && H.authChanged) H.authChanged();
         if (u) {
           remember(u);
           if (!hasPlanLocal() || signingBack()) overlay(true, 'Loading your account\u2026');
@@ -309,6 +313,7 @@
     attach(h) { H = h; boot(); },
     changed,
     isPremium,
+    goldOK,
     sendFeedback,
     pro: () => comped() || !onSale() || isPremium(),
     onSale,

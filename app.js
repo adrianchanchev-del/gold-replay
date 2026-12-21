@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.61.0', BUILD = 'gr-v123';
+  const APP_VERSION = '0.62.0', BUILD = 'gr-v124';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -119,6 +119,7 @@
           E.setBuffers([set.buf]); E.SC = Math.pow(10, set.dec); E.DEC = set.dec; E.UNIT = 'units'; E.PK = (set.spread || 10 / E.SC) / 0.30; E.IVL = set.ivl || 1;
           DV = 'csv-' + set.id; DS = { id: set.id, name: set.name, spread: set.spread, ivl: set.ivl };
           [E.LOT, E.LOTN] = lotFor(set.name, set.dec);
+          if (set.id === GOLD_ID) { DV = 'duka-1'; DS.gold = true; E.UNIT = 'oz'; E.PK = 1; } // same id as the old built-in gold, so old journal charts match
           return;
         }
       } catch (e) {}
@@ -149,8 +150,9 @@
       getP: () => P, getImgs: loadImgs, perks: () => perksHtml(),
       refresh: () => { if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
       applyRemote: (p, imgs, m) => { frozen = true; p._m = m; localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(IKEY, JSON.stringify(imgs || [])); localStorage.setItem('retest.sync.m', String(m)); location.reload(); },
-      wipe: () => { frozen = true; localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
+      wipe: () => { frozen = true; goldDrop(); localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
       fresh: () => freshStart(),
+      authChanged: () => goldGuard(),
       ask: (html, onDev, onCloud) => { modal(html); $('#sy_dev').onclick = () => { closeModal(); onDev(); }; $('#sy_cl').onclick = () => { closeModal(); onCloud(); }; }
     });
     try { await loadData(); } catch (e) {
@@ -439,7 +441,7 @@
   }
 
   // ---------- session start ----------
-  let DV = 'practice-2'; // data version: a saved session only resumes on the same data set
+  let DV = 'practice-3'; // data version: a saved session only resumes on the same data set
   let DS = null;     // data set in use: the user's own import, or the practice market (DS.practice)
   // Standard lot size for an imported market, guessed from its name and price decimals (commission is per lot).
   function lotFor(name, dec) {
@@ -512,11 +514,12 @@
       document.querySelectorAll('[data-sess]').forEach((el) => (el.onclick = () => { if (el.classList.contains('dis')) { toast('No data for that session'); return; } selSess = +el.dataset.sess; drawSess(); }));
     };
     const pickDay = () => {
-      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Practice market') + ', ' + d0 + ' to ' + d1 + '</div>' + (DS && DS.practice ? '<div class="muted sm">Made-up prices for practice. Add a real market from MetaTrader in Settings.</div>' : '') +
+      modal('<h3>Choose day</h3><div class="muted sm">' + (DS ? esc(DS.name) : 'Practice market') + ', ' + d0 + ' to ' + d1 + '</div>' + (DS && DS.practice ? (goldOK() ? '<button class="linkbtn sm" id="s_gold">Use real gold (your account only)</button>' : '<div class="muted sm">Made-up prices for practice. Add a real market from MetaTrader in Settings.</div>') : '') +
         '<label>Day</label><select id="s_day">' + days.slice().reverse().map((d) => '<option value="' + d + '"' + (d === selDay ? ' selected' : '') + '>' + fmtDay(d) + '</option>').join('') + '</select>' +
         '<label>Session (UTC)</label><div class="chips" id="s_sess"></div>' +
         '<button class="btn big" id="s_go">Begin session</button><button class="btn ghost big" id="s_x">Cancel</button>');
       drawSess();
+      const sg = $('#s_gold'); if (sg) sg.onclick = () => { closeModal(); goldStart(); };
       $('#s_day').onchange = () => { selDay = +$('#s_day').value; drawSess(); };
       $('#s_go').onclick = begin; $('#s_x').onclick = closeModal;
     };
@@ -3902,7 +3905,8 @@
     if (!$('#ds_list')) return;
     const row = (id, name, info) => '<div class="tr" style="display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid #2a2e39"><div style="flex:1;min-width:0"><b>' + esc(name) + '</b>' + (id === cur ? ' <span class="up">in use</span>' : '') + '<div class="muted sm">' + info + '</div></div>' +
       (id === cur ? '' : '<button class="btn ghost" data-dsuse="' + esc(id) + '">Use</button>') + (id ? '<button class="btn ghost" data-dsdel="' + esc(id) + '" title="Delete">&times;</button>' : '') + '</div>';
-    box.innerHTML = row('', 'Practice market (built-in)', 'Made-up prices, 1-minute') + sets.map((x) => row(x.id, x.name, ivlLabel(x.ivl) + ', ' + x.n.toLocaleString() + ' candles, ' + ddate(x.first) + ' to ' + ddate(x.last))).join('');
+    const goldRow = goldOK() && !sets.some((x) => x.id === GOLD_ID) ? '<div class="tr" style="display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid #2a2e39"><div style="flex:1;min-width:0"><b>Real gold (XAUUSD)</b><div class="muted sm">Dukascopy 1-minute, Jan to Oct 2026. Only on your account.</div></div><button class="btn" id="ds_gold">' + (P.vk ? 'Install' : 'Unlock') + '</button></div>' : '';
+    box.innerHTML = row('', 'Practice market (built-in)', 'Made-up prices, 1-minute') + goldRow + sets.map((x) => row(x.id, x.name, ivlLabel(x.ivl) + ', ' + x.n.toLocaleString() + ' candles, ' + ddate(x.first) + ' to ' + ddate(x.last))).join('');
     box.querySelectorAll('[data-dsuse]').forEach((b) => (b.onclick = () => { const id = b.dataset.dsuse, x = sets.find((y) => y.id === id); switchData(id, x ? x.name : 'Practice market'); }));
     box.querySelectorAll('[data-dsdel]').forEach((b) => (b.onclick = () => {
       const id = b.dataset.dsdel, x = sets.find((y) => y.id === id); if (!x) return;
@@ -3910,9 +3914,64 @@
       $('#dd_no').onclick = closeModal;
       $('#dd_yes').onclick = async () => { closeModal(); await CsvData.remove(id).catch(() => {}); if (id === cur) switchData('', 'Practice market'); else { toast('Deleted'); bindDataSets(); } };
     }));
+    const gb = $('#ds_gold'); if (gb) gb.onclick = goldStart;
     $('#ds_imp').onclick = () => $('#ds_file').click();
     $('#ds_how').onclick = mtGuide;
     $('#ds_file').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importCsv(f); };
+  }
+  // ---------- real gold, for the owner's own account only (Adrian 2026-12-21) ----------
+  // Dukascopy's data is free for personal use but not for commercial use, so it is never offered to other users.
+  // vault/gold.bin is encrypted (AES-GCM, key from PBKDF2 of an unlock code only Adrian has). Unlocking turns it into
+  // a normal data set on this device (CsvData id GOLD_ID). The code is kept in his own profile (P.vk, owner-only in
+  // Firestore) so his other devices install it with one tap. Signing in as anyone else removes it from the device.
+  const GOLD_ID = 'duka-gold';
+  const goldOK = () => !!(window.Sync && Sync.goldOK && Sync.goldOK());
+  const vkNorm = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  async function goldUnlock(code) {
+    const r = await fetch('vault/gold.bin', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('Could not download the gold data (' + r.status + ')');
+    const u8 = new Uint8Array(await r.arrayBuffer());
+    if (String.fromCharCode(u8[0], u8[1], u8[2], u8[3]) !== 'RTV1') throw new Error('Gold data file looks damaged');
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(vkNorm(code)), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: u8.slice(4, 20), iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    let gz; try { gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.slice(20, 32) }, key, u8.slice(32)); } catch (e) { throw new Error('That code is not right'); }
+    const raw = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const A = new Int32Array(raw), n = A.length / 6;
+    await CsvData.save({ id: GOLD_ID, name: 'XAUUSD (real gold)', n, first: A[0], last: A[(n - 1) * 6], dec: 2, ivl: 1, spread: 0.30, added: Date.now(), buf: raw });
+  }
+  async function goldStart() {
+    if (!goldOK()) { toast('Real gold is only on the owner account'); return; }
+    try { const g = await CsvData.get(GOLD_ID); if (g && g.buf) { switchData(GOLD_ID, 'real gold'); return; } } catch (e) {}
+    const run = async (code, say) => {
+      say('Downloading and unlocking (about 3.5 MB)&hellip;');
+      try { await goldUnlock(code); } catch (e) { say(esc(e.message || 'Failed')); return false; }
+      if (P.vk !== vkNorm(code)) { P.vk = vkNorm(code); saveP(); }
+      closeModal(); switchData(GOLD_ID, 'real gold'); return true;
+    };
+    modal('<h3>Real gold</h3><p class="muted sm">Dukascopy XAUUSD 1-minute candles, January to October 2026. For your own practice only: other Retest users never get it.</p>' +
+      (P.vk ? '' : '<label>Unlock code</label><input id="vk_in" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false">') +
+      '<p class="sm" id="vk_st"></p><div class="tbtns"><button class="ghost2" id="vk_no">Cancel</button><button class="close" id="vk_go">' + (P.vk ? 'Install' : 'Unlock') + '</button></div>');
+    const say = (t) => { const e = $('#vk_st'); if (e) e.innerHTML = t; };
+    $('#vk_no').onclick = closeModal;
+    $('#vk_go').onclick = async () => {
+      const code = P.vk || ($('#vk_in') ? $('#vk_in').value : '');
+      if (!vkNorm(code)) { say('Type the unlock code first'); return; }
+      $('#vk_go').disabled = true;
+      if (!(await run(code, say))) { if (P.vk) { delete P.vk; saveP(); } const b = $('#vk_go'); if (b) b.disabled = false; }
+    };
+  }
+  // Remove real gold from this device (anyone but the owner signed in, or signing out).
+  function goldDrop() {
+    if (!window.CsvData) return;
+    if (CsvData.active() === GOLD_ID) CsvData.setActive('');
+    CsvData.remove(GOLD_ID).catch(() => {});
+  }
+  function goldGuard() {
+    if (goldOK()) { if (tab === 'settings') bindDataSets(); return; }
+    const was = CsvData.active() === GOLD_ID;
+    if (P && P.vk) { delete P.vk; saveP(); }
+    goldDrop();
+    if (was) { if (P.session) { P.session = null; saveP(); } location.reload(); }
   }
   // Step-by-step guide for exporting candles from a broker's MetaTrader (free with almost every broker).
   function mtGuide() {
