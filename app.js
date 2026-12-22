@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.65.3', BUILD = 'gr-v130';
+  const APP_VERSION = '0.66.0', BUILD = 'gr-v131';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -500,7 +500,7 @@
     let days = dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0));
     if (!days.length) { $('#view').innerHTML = '<div class="page"><h2>No data</h2></div>'; return; }
     if (selDay == null || !days.includes(selDay)) selDay = days[days.length - 1];
-    if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active') || L[0]; P.curAcct = pick.id; saveP(); }
+    if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active' && !x.old) || L[0]; P.curAcct = pick.id; saveP(); }
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
     $('#view').innerHTML = '<div class="page"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
@@ -1011,7 +1011,7 @@
     const q = QS();
     if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' bounties at once'); return; }
     const x = { id: d.id, at: Date.now(), pin: Date.now(), c: 0 };
-    if (d.k === 'profit') { const a = (P.accts || []).find((y) => y.demo); x.base = a ? a.bal : 1000; x.pnl = 0; }
+    if (d.k === 'profit') { const a = (P.accts || []).find((y) => y.demo && !y.old); x.base = a ? a.bal : 1000; x.pnl = 0; }
     q.act.push(x); saveP(); closeModal(); toast('Bounty accepted'); if (tab === 'board') renderBoard(); qPins();
   }
   function qQuit(x) {
@@ -1151,11 +1151,11 @@
   }
   function ensureEcon() {
     P.coins = P.coins || 0; P.accts = P.accts || [];
-    if (!P.accts.some((x) => x.demo)) {
+    if (!P.accts.some((x) => x.demo && !x.old)) {
       const a = { id: 'practice', type: 'live', demo: true, name: 'Practice', cfg: {}, cond: { varSpread: false, spreadLvl: 'normal', slip: false, slipLvl: 'low', comm: 0, swap: false, margin: false, stopOut: 50, requote: false, disc: false }, lev: 20, size0: PRACTICE_BAL, attempt: 1, payouts: [], earned: 0 };
       acctInit(a); P.accts.unshift(a);
     }
-    if (!P.curAcct || !P.accts.some((x) => x.id === P.curAcct)) P.curAcct = 'practice';
+    if (!P.curAcct || !P.accts.some((x) => x.id === P.curAcct && !x.old)) P.curAcct = (P.accts.find((x) => x.demo && !x.old) || {}).id;
     // v0.53.0 to v0.56.1: closed trades never reached the account balance (and a delete prompt showed instead).
     // Once per profile, add the profit of those trades back to the practice and live accounts they belong to.
     if (!P.fixBal57) {
@@ -1204,7 +1204,7 @@
   }
   function openAcctPanel(a, canPay) {
     const eq = a === AC() ? equity() : a.bal;
-    let h = '<h3>' + esc(a.name) + '</h3>' + acctPanelHtml(a, eq);
+    let h = '<h3>' + esc(a.name) + '</h3>' + (a.old ? '<p class="muted sm">Past practice account, kept so you can track your progress. Read only.</p>' + acctMoreHtml(a) : '') + acctPanelHtml(a, eq);
     if (canPay && a.type === 'funded' && a.stage === 'funded') h += '<button class="btn big" id="ap_pay"' + (payoutCheck(a).ok ? '' : ' disabled') + '>Withdraw (request payout)</button>';
     if (canPay && !a.demo) h += '<button class="btn ghost big dn" id="ap_del">' + (a.type === 'live' && a.status === 'active' ? 'Cash out and close account' : 'Delete account') + '</button>';
     modal(h + '<button class="btn ghost big" id="ap_x">Close</button>', 'tall');
@@ -1329,14 +1329,19 @@
   // Practice reset: back to $100 for 1 gold. Free only as a rescue (no gold and under $10 left), so nobody gets stuck.
   function practiceReset(a0) {
     const free = coins() < 1 && a0.bal < 10, fee = free ? 0 : 1;
-    modal('<h3>Reset practice account</h3><p class="muted sm">Your balance goes back to ' + fmt(PRACTICE_BAL, 0) + '. ' + (free ? 'Free this time, since you have no gold and almost nothing left.' : 'This costs 1 gold. Wallet: ' + Math.floor(coins()) + ' gold.') + '</p>' +
+    modal('<h3>Reset practice account</h3><p class="muted sm">You get a fresh account with ' + fmt(PRACTICE_BAL, 0) + '. This one is kept as Practice ' + (P.pracN || 1) + ' with its trades and stats, under Past practice accounts. ' + (free ? 'Free this time, since you have no gold and almost nothing left.' : 'This costs 1 gold. Wallet: ' + Math.floor(coins()) + ' gold.') + '</p>' +
       '<div class="tbtns"><button class="ghost2" id="pr_x">Cancel</button><button class="buy" id="pr_ok"' + (fee > coins() ? ' disabled' : '') + '>Reset' + (fee ? ' (1 gold)' : '') + '</button></div>');
     $('#pr_x').onclick = closeModal; tapOut();
     $('#pr_ok').onclick = () => {
       if (fee > coins()) { toast('Not enough gold'); return; }
       if (fee) coinTx(-fee, 'Reset ' + a0.name);
-      const k2 = { id: a0.id, type: a0.type, name: a0.name, cfg: a0.cfg, cond: a0.cond, lev: 20, size0: PRACTICE_BAL, demo: true, attempt: (a0.attempt || 1) + 1, payouts: [], earned: 0 };
-      P.accts[P.accts.indexOf(a0)] = acctInit(k2); saveP(); closeModal(); renderStart(); toast('Practice account reset to ' + fmt(PRACTICE_BAL, 0));
+      // Keep the old run as "Practice N" with its trades and stats (Adrian 2026-12-22); the fresh one becomes "Practice N+1".
+      const n = P.pracN || 1, arch = JSON.parse(JSON.stringify(a0));
+      Object.assign(arch, { id: 'practice-' + n + '-' + Date.now(), name: 'Practice ' + n, old: true, endedAt: Date.now() });
+      ['tlog', 'sessLog', 'journal'].forEach((k) => (P[k] || []).forEach((x) => { if (x && x.acct === a0.id) x.acct = arch.id; }));
+      P.accts.push(arch); P.pracN = n + 1;
+      const k2 = { id: a0.id, type: a0.type, name: 'Practice ' + (n + 1), cfg: a0.cfg, cond: a0.cond, lev: 20, size0: PRACTICE_BAL, demo: true, attempt: (a0.attempt || 1) + 1, payouts: [], earned: 0 };
+      P.accts[P.accts.indexOf(a0)] = acctInit(k2); saveP(); closeModal(); renderStart(); toast('Saved as ' + arch.name + '. New practice account: ' + fmt(PRACTICE_BAL, 0));
     };
   }
   // Named acctDelete, not acctClose: a second acctClose (the one that books a closed trade) used to be overwritten by this one.
@@ -1358,10 +1363,12 @@
       (a.type === 'funded' && rm.d != null ? box('Room today', fmt(rm.d)) : '') + (a.type === 'funded' && rm.m != null ? box('Room in total', fmt(rm.m)) : '') + '</div>';
   }
   function acctPicker() {
-    const L = P.accts || [], cur = curAcct();
+    const L = (P.accts || []).filter((x) => !x.old), OLD = (P.accts || []).filter((x) => x.old).slice().reverse(), cur = curAcct();
     modal('<h3>Accounts</h3><div class="aclist">' + L.map((x) => '<button class="acrow' + (cur && cur.id === x.id ? ' on' : '') + '" data-ac="' + x.id + '"><span><b>' + esc(x.name) + '</b><i>' + (x.demo ? 'Practice' : x.type === 'live' ? 'Live' : 'Funded prep') + (x.type === 'funded' ? ' &middot; ' + ACT_STAGE(x) : '') + (x.status !== 'active' ? ' &middot; ' + x.status : '') + '</i></span><em>' + fmt(x.bal) + '</em></button>').join('') + '</div>' +
-      '<button class="btn ghost big" id="ac_new">+ New account</button>');
-    document.querySelectorAll('.acrow').forEach((el) => (el.onclick = () => { P.curAcct = el.dataset.ac; saveP(); closeModal(); renderStart(); }));
+      '<button class="btn ghost big" id="ac_new">+ New account</button>' +
+      (OLD.length ? '<h4>Past practice accounts</h4><div class="aclist">' + OLD.map((x) => '<button class="acrow" data-pa="' + x.id + '"><span><b>' + esc(x.name) + '</b><i>' + (x.tr || []).length + ' trades' + (x.endedAt ? ' &middot; reset ' + new Date(x.endedAt).toLocaleDateString() : '') + '</i></span><em class="' + (x.bal - x.base >= 0 ? 'up' : 'dn') + '">' + (x.bal - x.base >= 0 ? '+' : '') + fmt(x.bal - x.base) + '</em></button>').join('') + '</div>' : ''));
+    document.querySelectorAll('[data-ac]').forEach((el) => (el.onclick = () => { P.curAcct = el.dataset.ac; saveP(); closeModal(); renderStart(); }));
+    document.querySelectorAll('[data-pa]').forEach((el) => (el.onclick = () => { const a = P.accts.find((x) => x.id === el.dataset.pa); if (a) openAcctPanel(a, false); }));
     $('#ac_new').onclick = () => { AD = fundDraft('two'); acctForm(); }; tapOut();
   }
   function bindAcctBox(a0) {
