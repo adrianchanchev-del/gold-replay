@@ -6,7 +6,7 @@ Retest is a practice and learning tool. It is not a broker, it never places real
 
 ## What Retest does
 - Backtesting / chart replay: prices play forward candle by candle so you can practice entries, exits, stop losses and take profits without seeing the future.
-- Built-in practice market: generated (made-up) price data ready to trade instantly, no setup.
+- Built-in practice market: generated (made-up) price data ready to trade instantly, no setup. Retest does not have the funding to license real chart data yet; real charts are a goal with no date.
 - Your own market data: import candle history exported from MetaTrader 5 or any CSV file, for forex, gold (XAUUSD), indices, crypto or any instrument you have data for. Imported files stay on your device.
 - Simulated accounts: a practice account, plus prop firm style challenge and funded account stages, all with simulated money.
 - Trading journal: journal after every trade or once after a session, with notes, reflections and screenshots. Import real trade history from MetaTrader 5, or add trades from a screenshot (both read on the device).
