@@ -102,3 +102,9 @@ figure{margin:0}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 .sign{color:var(--ink);font-weight:650}
+
+/* People who already use Retest: the way back to the app stays on screen. From the home screen there is no browser
+   back button, and iPhones blur the top 40px (same spacing as html.sa in the app). */
+.known .top{position:sticky;top:0;z-index:5;background:var(--bg);box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(0 -100vmax)}
+.home .top{height:auto;padding-top:calc(env(safe-area-inset-top) + 40px);padding-bottom:12px}
+.known{scroll-padding-top:90px}
