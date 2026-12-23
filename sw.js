@@ -1,7 +1,7 @@
-// Retest service worker. Build: gr-v134
-const V='gr-v134';
+// Retest service worker. Build: gr-v135
+const V='gr-v135';
 const CACHE = V;
-const ASSETS = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'news.js', 'sync.js', 'tradeocr.js', 'csvdata.js', 'practice.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json'];
+const ASSETS = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'news.js', 'sync.js', 'tradeocr.js', 'tradeimport.js', 'csvdata.js', 'practice.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 // network first, fall back to cache when offline

@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.67.0', BUILD = 'gr-v134';
+  const APP_VERSION = '0.68.0', BUILD = 'gr-v135';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -3528,7 +3528,7 @@
     h += jdRow('Journal', 'journal', jItems(true), 'No journal entries yet. They appear after each reviewed trade.');
     h += jdRow('Sessions', 'sessions', sItems('all', true), 'No sessions yet.');
     h += jdRow('Quick notes', 'quick', qItems(true), 'No quick notes yet. Tap the note button on the chart to write one.');
-    h += '<section class="jdsec"><div class="jdsh"><h3 class="jdh">Your spaces</h3></div><p class="muted sm jdtx">Free-form journals for anything: a real trading account, a strategy, an idea. Add notes, pictures, videos and voice memos and connect them like a mind map.</p><div class="jdrow">' + spaceTiles(false) + '</div></section>';
+    h += '<section class="jdsec"><div class="jdsh"><h3 class="jdh">Your spaces</h3></div><p class="muted sm jdtx">Free-form journals for anything: a real trading account, a strategy, an idea. Import your real trades from MetaTrader 5, add notes, pictures and voice memos, and see it all as a mind map or a list.</p><div class="jdrow">' + spaceTiles(false) + '</div></section>';
     return h;
   }
   // One side-scrolling row, newest first. The last tile opens the full list.
@@ -3605,13 +3605,18 @@
   const MMC = ['#24272d', '#3b3421', '#1d3631', '#3d2427', '#212f47', '#34263f']; // note colours: plain, gold, green, red, blue, purple
   // ---- Trades in a space (Adrian 2026-12-21): a screenshot of a real trade, read on the device, written up with the stats
   // the user has unlocked. n.tr = { sym, dir 1|-1, lots, entry, exit, sl, tp, pnl, open, close (ms), note }.
+  // Imported from a file (tradeimport.js, Adrian 2026-12-23): also tk (position number), tkc (its close time in the file), fee
+  // (commission + swap, already inside pnl) and cur (account currency, dollars when missing). n.off = only in the list, not on the map.
   // Per-trade facts unlock with the same levels as Journal & Data stats.
   const TR_LV = [[1, 'Result'], [5, 'Time in the trade'], [10, 'Return in R'], [15, 'Planned reward to risk'], [20, 'How it ended']];
   const pxs = (v) => (v == null || v === '' ? '' : String(+v));
-  const money = (v) => (v == null ? '' : (v < 0 ? '-$' : '+$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const CURS = { USD: '$', EUR: '\u20ac', GBP: '\u00a3' };
+  // cur: undefined = dollars, '' = mixed currencies (number only), others by code
+  const money = (v, cur) => { if (v == null) return ''; const c = cur == null ? '$' : CURS[cur] || (cur ? cur + ' ' : ''); return (v < 0 ? '-' : '+') + c + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const oneCur = (T) => { const a = [...new Set(T.filter((t) => t.pnl != null).map((t) => t.cur || 'USD'))]; return a.length > 1 ? '' : a[0]; };
   const hmin = (m) => (m >= 1440 ? Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h' : m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm');
   function trCalc(tr) {
-    const c = {}, risk = tr.entry && tr.sl ? Math.abs(tr.entry - tr.sl) : 0;
+    const c = {}, risk = tr.entry && tr.sl && !(tr.dir && (tr.entry - tr.sl) * tr.dir < 0) ? Math.abs(tr.entry - tr.sl) : 0; // a stop moved past the entry says nothing about the risk taken
     if (risk && tr.exit && tr.dir) c.r = (tr.exit - tr.entry) * tr.dir / risk;
     if (risk && tr.tp) c.rr = Math.abs(tr.tp - tr.entry) / risk;
     if (tr.open && tr.close && tr.close > tr.open) c.hold = Math.round((tr.close - tr.open) / 60000);
@@ -3629,7 +3634,7 @@
   // [label, value, class] for every fact this level shows, plus the next locked one.
   function trStats(tr, lv) {
     const c = trCalc(tr), o = [];
-    o.push(['Result', tr.pnl != null ? money(tr.pnl) : c.win == null ? '--' : c.win ? 'Win' : 'Loss', c.win ? 'up' : c.win === false ? 'dn' : '']);
+    o.push(['Result', tr.pnl != null ? money(tr.pnl, tr.cur) : c.win == null ? '--' : c.win ? 'Win' : 'Loss', c.win ? 'up' : c.win === false ? 'dn' : '']);
     if (lv >= 5 && c.hold != null) o.push(['Held', hmin(c.hold)]);
     if (lv >= 10 && c.r != null) o.push(['Return', (c.r >= 0 ? '+' : '') + c.r.toFixed(2) + 'R', c.r > 0 ? 'up' : c.r < 0 ? 'dn' : '']);
     if (lv >= 15 && c.rr != null) o.push(['Planned', '1:' + c.rr.toFixed(1)]);
@@ -3637,7 +3642,7 @@
     return { rows: o, next: TR_LV.find((x) => lv < x[0]) };
   }
   function spaceMini(s) { // tiny map of where things sit, for the space's tile
-    const N = s.nodes || []; if (!N.length) return '';
+    const N = (s.nodes || []).filter((n) => !n.off); if (!N.length) return '';
     const xs = N.map((n) => n.x), ys = N.map((n) => n.y), x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), w = Math.max(1, Math.max.apply(null, xs) - x0 + 220), hh = Math.max(1, Math.max.apply(null, ys) - y0 + 140);
     const id = (k) => N.find((n) => n.id === k), cx = (n) => n.x - x0 + 110, cy = (n) => n.y - y0 + 60;
     return '<svg class="spmini" viewBox="0 0 ' + w + ' ' + hh + '" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
@@ -3671,14 +3676,16 @@
     const urls = {}; let sel = null, linking = null, saveT = 0;
     const cam = { x: 0, y: 0, z: 1 };
     const ov = document.createElement('div'); ov.id = 'mmx'; document.body.appendChild(ov); document.body.classList.add('mmopen');
-    ov.innerHTML = '<div class="mmbar"><button class="ib" id="mm_back" aria-label="Back">' + UI.back + '</button><button class="mmname" id="mm_name"></button><button class="ib" id="mm_menu" aria-label="Space menu">' + UI.menu + '</button></div>' +
-      '<div class="mmvp" id="mm_vp"><div class="mmw" id="mm_w"><svg class="mmlk" id="mm_lk"></svg></div></div>' +
+    ov.innerHTML = '<div class="mmbar"><button class="ib" id="mm_back" aria-label="Back">' + UI.back + '</button><button class="mmname" id="mm_name"></button><div class="mmseg" role="group" aria-label="View"><button id="mm_vm">Map</button><button id="mm_vl">List</button></div><button class="ib" id="mm_menu" aria-label="Space menu">' + UI.menu + '</button></div>' +
+      '<div class="mmmid"><div class="mmvp" id="mm_vp"><div class="mmw" id="mm_w"><svg class="mmlk" id="mm_lk"></svg></div></div><div class="mmlist" id="mm_list" hidden></div></div>' +
       '<div class="mmsel" id="mm_sel" hidden></div><div class="mmhint" id="mm_hint" hidden></div>' +
       '<div class="mmadd"><button id="mm_txt">' + UI.note + '<span>Note</span></button><button id="mm_pic">' + svg(Pa('M4 6H20V18H4Z') + Pa('M4 15L9 11L13 14L16 12L20 15') + Dt(15.5, 9)) + '<span>Picture or video</span></button><button id="mm_mic">' + svg(Pa('M12 4a3 3 0 0 1 3 3V12a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Z') + Pa('M6 11a6 6 0 0 0 12 0M12 17V20')) + '<span>Voice memo</span></button><button id="mm_trd">' + svg(Pa('M4 19L9 13L13 16L20 7') + Pa('M15 7H20V12')) + '<span>Trade</span></button><button id="mm_fit">' + UI.expand + '<span>Fit</span></button></div>' +
-      '<input type="file" id="mm_file" accept="image/*,video/*" hidden><input type="file" id="mm_tfile" accept="image/*" hidden>';
+      '<input type="file" id="mm_file" accept="image/*,video/*" hidden><input type="file" id="mm_tfile" accept="image/*" hidden><input type="file" id="mm_hfile" accept=".xlsx,.html,.htm,.csv,.txt,text/html,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>';
     const vp = $('#mm_vp'), W = $('#mm_w'), LK = $('#mm_lk');
     const touch = () => { s.at = Date.now(); clearTimeout(saveT); saveT = setTimeout(saveP, 400); };
     const node = (k) => s.nodes.find((n) => n.id === k);
+    const onMap = () => s.nodes.filter((n) => !n.off);
+    const isList = () => s.view === 'list';
     const applyCam = () => { W.style.transform = 'translate(' + cam.x + 'px,' + cam.y + 'px) scale(' + cam.z + ')'; };
     const dur = (t) => (isFinite(t) && t > 0 ? Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0') : '');
     async function mediaUrl(n) { if (urls[n.m]) return urls[n.m]; const b = await mGet(n.m); return b ? (urls[n.m] = URL.createObjectURL(b)) : null; }
@@ -3698,7 +3705,7 @@
     function draw() {
       $('#mm_name').textContent = s.name;
       W.querySelectorAll('.mmn').forEach((el) => el.remove());
-      s.nodes.forEach((n) => {
+      onMap().forEach((n) => {
         const el = document.createElement('div'); el.className = 'mmn mm' + n.t + (sel === n.id ? ' sel' : '') + (linking === n.id ? ' lnk' : ''); el.dataset.n = n.id;
         el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; if (n.t === 'text') el.style.background = MMC[n.c || 0];
         el.innerHTML = nodeHTML(n); W.appendChild(el);
@@ -3708,8 +3715,38 @@
           box.innerHTML = n.t !== 'video' ? '<img src="' + u + '" alt="" draggable="false">' : '<video src="' + u + '#t=0.1" muted playsinline preload="metadata"></video><span class="mmvbadge">' + UI.play + '</span>';
         });
       });
-      lines(); bar();
+      lines(); bar(); drawList();
     }
+    // ---- list view: the same things as on the map, in order, plus imported trades that are not on the map ----
+    let listMax = 100;
+    function drawList() {
+      const L = $('#mm_list'), on = isList(); L.hidden = !on; $('#mm_fit').hidden = on;
+      $('#mm_vm').classList.toggle('on', !on); $('#mm_vl').classList.toggle('on', on);
+      if (!on) { L.innerHTML = ''; return; }
+      const at = (n) => (n.tr && (n.tr.close || n.tr.open)) || 0, T = s.nodes.filter((n) => n.t === 'trade').sort((a, b) => at(b) - at(a)), O = s.nodes.filter((n) => n.t !== 'trade');
+      const row = (n, ic, a, b, end) => '<button class="mmrow" data-li="' + n.id + '">' + ic + '<span class="mmrt"><b>' + a + '</b>' + (b ? '<i>' + b + '</i>' : '') + '</span>' + (end || '') + '</button>';
+      let h = '<div class="mmlin">', day = null, open = false;
+      T.slice(0, listMax).forEach((n) => {
+        const tr = n.tr || {}, c = trCalc(tr), k = at(n) ? dayKey(at(n)) : 'old';
+        if (k !== day) { h += (open ? '</div>' : '') + '<h4>' + (k === 'old' ? 'No date' : dayLabel(k)) + '</h4><div class="mmgrp">'; day = k; open = true; }
+        h += row(n, tr.dir ? '<span class="mmdir ' + (tr.dir > 0 ? 'up' : 'dn') + '">' + (tr.dir > 0 ? 'Long' : 'Short') + '</span>' : '<span class="mmdir">Trade</span>', esc(tr.sym || 'Trade') + (tr.lots ? ' <em>' + tr.lots + '</em>' : ''),
+          [at(n) ? clock(at(n)) : '', tr.entry && tr.exit ? pxs(tr.entry) + ' to ' + pxs(tr.exit) : '', tr.note ? esc(tr.note.slice(0, 60)) : ''].filter(Boolean).join(' &middot; '),
+          '<span class="mmres ' + (c.win ? 'up' : c.win === false ? 'dn' : '') + '">' + (tr.pnl != null ? money(tr.pnl, tr.cur) : c.win == null ? '--' : c.win ? 'Win' : 'Loss') + '</span>');
+      });
+      if (open) h += '</div>';
+      if (T.length > listMax) h += '<button class="morebtn" id="mm_lmore">Show more (' + (T.length - listMax) + ')</button>';
+      if (O.length) h += '<h4>Notes and media</h4><div class="mmgrp">' + O.map((n) => {
+        const tx = (n.text || '').trim().split('\n').filter(Boolean);
+        return n.t === 'text' ? row(n, '<span class="mmric">' + UI.note + '</span>', esc((tx[0] || 'Empty note').slice(0, 80)), esc(tx.slice(1).join(' ').slice(0, 90))) :
+          row(n, '<span class="mmric">' + (n.t === 'img' ? UI.expand : UI.play) + '</span>', n.t === 'img' ? 'Picture' : n.t === 'video' ? 'Video' : 'Voice memo' + (n.d ? ' <em>' + dur(n.d) + '</em>' : ''), esc((n.cap || '').slice(0, 90)));
+      }).join('') + '</div>';
+      if (!T.length && !O.length) h += '<p class="muted mmnone">Nothing here yet. Tap Trade below to import your trades, or add a note.</p>';
+      L.innerHTML = h + '</div>';
+      L.querySelectorAll('[data-li]').forEach((b) => (b.onclick = () => { const n = node(b.dataset.li); if (n) (n.t === 'text' ? editText(n) : n.t === 'trade' ? tradeView(n) : openMedia(n)); }));
+      const mo = $('#mm_lmore'); if (mo) mo.onclick = () => { listMax += 200; drawList(); };
+    }
+    function setView(v) { if (s.view === v) return; s.view = v; sel = linking = null; touch(); draw(); $('#mm_list').scrollTop = 0; }
+    $('#mm_vm').onclick = () => setView('map'); $('#mm_vl').onclick = () => setView('list');
     function lines() {
       const c = (n) => { const el = W.querySelector('[data-n="' + n.id + '"]'); return el ? [n.x + el.offsetWidth / 2, n.y + el.offsetHeight / 2] : [n.x, n.y]; };
       LK.innerHTML = s.links.map((l) => { const a = node(l[0]), b = node(l[1]); if (!a || !b) return ''; const p = c(a), q = c(b), mx = (p[0] + q[0]) / 2;
@@ -3718,7 +3755,7 @@
     function bar() {
       const b = $('#mm_sel'), n = sel && node(sel), hint = $('#mm_hint');
       hint.hidden = !linking; if (linking) hint.textContent = 'Tap another item to connect it (tap a connected one to remove the line)';
-      if (!n) { b.hidden = true; return; }
+      if (!n || isList()) { b.hidden = true; return; }
       b.hidden = false;
       b.innerHTML = (n.t === 'text' ? '<button data-a="edit">Edit</button>' : n.t === 'trade' ? '<button data-a="open">Open</button><button data-a="tedit">Edit</button>' : '<button data-a="open">Open</button><button data-a="cap">Caption</button>') +
         '<button data-a="link"' + (linking ? ' class="on"' : '') + '>Connect</button><button data-a="del" class="dn">Delete</button>';
@@ -3756,21 +3793,22 @@
     // New things go next to the selected item (and get connected to it, like a mind map), otherwise in the middle of the view.
     // They slide down until they don't cover anything.
     const size = (n) => { const el = W.querySelector('[data-n="' + n.id + '"]'); return el ? [el.offsetWidth, el.offsetHeight] : [n.t === 'text' ? 220 : 240, n.t === 'audio' ? 60 : 160]; };
-    function add(n) {
+    function add(n) { n.id = newId(); s.nodes.push(n); return place(n); }
+    function place(n) {
       const par = sel && node(sel), c = center(), nw = n.t === 'text' ? 220 : n.t === 'trade' ? 270 : 240, nh = n.t === 'audio' ? 60 : n.t === 'text' ? 90 : n.t === 'trade' ? 340 : Math.round(240 / (n.ar || 1.5));
       let x = par ? par.x + size(par)[0] + 60 : Math.round(c[0] - nw / 2), y = par ? par.y : Math.round(c[1] - nh / 2);
-      const hit = () => s.nodes.some((o) => { const z = size(o); return x < o.x + z[0] + 16 && x + nw + 16 > o.x && y < o.y + z[1] + 16 && y + nh + 16 > o.y; });
+      const hit = () => onMap().some((o) => { if (o === n) return false; const z = size(o); return x < o.x + z[0] + 16 && x + nw + 16 > o.x && y < o.y + z[1] + 16 && y + nh + 16 > o.y; });
       for (let i = 0; i < 60 && hit(); i++) y += 40;
-      n.id = newId(); n.x = Math.round(x); n.y = Math.round(y); s.nodes.push(n);
+      n.x = Math.round(x); n.y = Math.round(y);
       if (par) s.links.push([par.id, n.id]);
       sel = n.id; linking = null; touch(); draw();
       requestAnimationFrame(() => { const r = vp.getBoundingClientRect(), sx = n.x * cam.z + cam.x, sy = n.y * cam.z + cam.y; if (sx < 0 || sy < 0 || sx + nw * cam.z > r.width || sy + nh * cam.z > r.height) { cam.x = r.width / 2 - (n.x + nw / 2) * cam.z; cam.y = r.height / 2 - (n.y + nh / 2) * cam.z; applyCam(); } });
       return n;
     }
     function fit() {
-      const r = vp.getBoundingClientRect(); if (!s.nodes.length) { cam.x = r.width / 2; cam.y = r.height / 2; cam.z = 1; applyCam(); return; }
+      const r = vp.getBoundingClientRect(); if (!onMap().length) { cam.x = r.width / 2; cam.y = r.height / 2; cam.z = 1; applyCam(); return; }
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      s.nodes.forEach((n) => { const el = W.querySelector('[data-n="' + n.id + '"]'), w = el ? el.offsetWidth : 220, h = el ? el.offsetHeight : 120; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + w); y1 = Math.max(y1, n.y + h); });
+      onMap().forEach((n) => { const el = W.querySelector('[data-n="' + n.id + '"]'), w = el ? el.offsetWidth : 220, h = el ? el.offsetHeight : 120; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + w); y1 = Math.max(y1, n.y + h); });
       cam.z = Math.max(0.2, Math.min(1.2, Math.min((r.width - 48) / (x1 - x0), (r.height - 48) / (y1 - y0))));
       cam.x = r.width / 2 - (x0 + x1) / 2 * cam.z; cam.y = r.height / 2 - (y0 + y1) / 2 * cam.z; applyCam();
     }
@@ -3799,14 +3837,57 @@
     }
     // ---- trades: screenshot -> read on the device -> check the form -> card on the map ----
     $('#mm_trd').onclick = () => {
+      modal('<h3>Add trades</h3><div class="aclist"><button class="acrow" data-ta="file"><span><b>Import from MetaTrader 5</b><small>Your whole trade history from one file</small></span></button><button class="acrow" data-ta="shot"><span><b>From a screenshot</b><small>One trade, from any platform</small></span></button><button class="acrow" data-ta="hand"><span><b>Type it in</b></span></button></div>');
+      tapOut();
+      document.querySelectorAll('[data-ta]').forEach((b) => (b.onclick = () => (b.dataset.ta === 'file' ? importStart() : b.dataset.ta === 'shot' ? shotStart() : tradeForm({}, null, null))));
+    };
+    // ---- a whole trade history from one file: how to get it -> read on the device -> check -> into the list ----
+    function importStart() {
+      modal('<h3>Import from MetaTrader 5</h3><ol class="mmsteps"><li>On a computer, open MetaTrader 5 and press <b>Ctrl+T</b>.</li><li>Open the <b>History</b> tab. Right-click it to pick the period.</li><li>Right-click again, choose <b>Report</b>, then <b>Open XML</b> or <b>HTML</b>, and save the file.</li><li>Choose that file here, or send it to your phone and choose it there.</li></ol>' +
+        '<p class="muted sm">The MetaTrader phone app can\'t make this file. The file itself is read on this device. The trades you add are saved with this space.</p><button class="btn big" id="ti_pick">Choose file</button><p class="muted sm">MetaTrader 4 statements and CSV files with a trade list often work too.</p>');
+      tapOut(); $('#ti_pick').onclick = () => $('#mm_hfile').click();
+    }
+    $('#mm_hfile').onchange = async (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+      modal('<div class="mmrec"><div class="mmspin"></div><b style="font-size:18px">Reading your trades</b></div>');
+      let r;
+      try { r = await TradeImport.read(await f.arrayBuffer()); }
+      catch (err) {
+        modal('<h3>That file didn\'t work</h3><p>' + esc(err && err.code ? err.message : 'Retest could not read this file. Export it from MetaTrader again and try once more.') + '</p><div class="ibtns"><button class="btn ghost" id="ti_x">Close</button><button class="btn" id="ti_again">Try another file</button></div>');
+        tapOut(); $('#ti_x').onclick = closeModal; $('#ti_again').onclick = () => $('#mm_hfile').click(); return;
+      }
+      if (ov.isConnected) importCheck(r);
+    };
+    function importCheck(r) {
+      const have = s.nodes.filter((n) => n.t === 'trade' && n.tr).map((n) => n.tr), d = TradeImport.compare(have, r.trades), upd = d.change.filter((c) => c[1].tkc && c[0].tk).length;
+      // The whole profile has to stay under the cloud limit (900 KB, sync.js), so very long histories keep the newest trades.
+      const room = Math.max(0, Math.floor((700000 - JSON.stringify(P).length) / 260)), add = d.fresh.slice(0, Math.min(room, 1500)), cut = d.fresh.length - add.length;
+      const by = {}; r.trades.forEach((t) => (by[t.sym] = (by[t.sym] || 0) + 1));
+      const syms = Object.keys(by).sort((a, b) => by[b] - by[a]), span = add.length ? add : r.trades, last = span[0].close, first = span[span.length - 1].close, day = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      let cur = r.cur || (have.find((t) => t.tk) || {}).cur || 'USD';
+      const line = (a, b) => '<div class="srow"><span>' + a + '</span><b>' + b + '</b></div>', net = () => { const v = add.reduce((a, t) => a + t.pnl, 0); return '<em class="' + (v > 0 ? 'up' : v < 0 ? 'dn' : '') + '">' + money(v, cur) + '</em>'; };
+      modal('<h3>' + (add.length ? 'Found ' + plural(add.length, 'new trade') : upd ? 'Found updates' : 'Nothing new') + '</h3><div class="card tisum">' + line('Dates', day(first) === day(last) ? day(last) : day(first) + ' to ' + day(last)) + line('Markets', syms.slice(0, 3).map(esc).join(', ') + (syms.length > 3 ? ' +' + (syms.length - 3) : '')) +
+        (add.length ? line('Result after costs', '<span id="ti_net">' + net() + '</span>') : '') + (d.same ? line('Already in this space', d.same) : '') + (upd ? line('Updated since last import', upd) : '') + '</div>' +
+        (add.length && !r.cur ? '<label>Account currency</label><div class="chips">' + Object.keys(CURS).map((c) => '<button class="chip' + (c === cur ? ' on' : '') + '" data-tcur="' + c + '">' + c + '</button>').join('') + '</div>' : '') +
+        (cut ? '<p class="muted sm">There is room for the newest ' + add.length + '. ' + plural(cut, 'older trade') + ' will be left out.</p>' : '') +
+        '<p class="muted sm">These stay out of your practice stats, gold and XP.</p><div class="ibtns">' + (add.length || d.change.length ? '<button class="btn ghost" id="ti_x">Cancel</button><button class="btn" id="ti_ok">' + (add.length ? 'Add ' + plural(add.length, 'trade') : 'Update') + '</button>' : '<button class="btn" id="ti_x">OK</button>') + '</div>');
+      tapOut(); $('#ti_x').onclick = closeModal;
+      document.querySelectorAll('[data-tcur]').forEach((b) => (b.onclick = () => { cur = b.dataset.tcur; document.querySelectorAll('[data-tcur]').forEach((x) => x.classList.toggle('on', x === b)); $('#ti_net').innerHTML = net(); }));
+      const ok = $('#ti_ok'); if (ok) ok.onclick = () => {
+        d.change.forEach((c) => { Object.keys(c[1]).forEach((k) => { if (c[1][k] != null) c[0][k] = c[1][k]; }); if (cur !== 'USD' && !c[0].cur) c[0].cur = cur; });
+        add.forEach((t) => { if (cur !== 'USD') t.cur = cur; s.nodes.push({ id: newId(), t: 'trade', off: 1, x: 0, y: 0, tr: t }); });
+        s.view = 'list'; sel = linking = null; listMax = 100; touch(); closeModal(); draw(); $('#mm_list').scrollTop = 0;
+        toast(add.length ? plural(add.length, 'trade') + ' added' : 'Trades updated');
+      };
+    }
+    const shotStart = () => {
       modal('<h3>Add a trade</h3><p class="muted sm">Pick a screenshot of a trade you took, from MetaTrader, TradingView or your broker\'s app. Retest reads it on this device (nothing is uploaded) and writes it up with the stats you have unlocked.</p>' +
         '<div class="mmdemo"><img src="ocr/demo-trade.png" alt="Example of a trade screenshot"><span>Example</span></div>' +
-        '<div class="ibtns"><button class="btn ghost" id="tr_demo">Try the example</button><button class="btn" id="tr_pick">Choose screenshot</button></div><button class="morebtn" id="tr_hand">No screenshot? Type it in</button>');
+        '<div class="ibtns"><button class="btn ghost" id="tr_demo">Try the example</button><button class="btn" id="tr_pick">Choose screenshot</button></div>');
       tapOut();
       if (window.TradeOCR) TradeOCR.warm();
       $('#tr_pick').onclick = () => $('#mm_tfile').click();
       $('#tr_demo').onclick = async () => { try { readShot(await (await fetch('ocr/demo-trade.png')).blob()); } catch (e) { toast('Could not load the example'); } };
-      $('#tr_hand').onclick = () => tradeForm({}, null, null);
     };
     $('#mm_tfile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readShot(f); };
     async function readShot(blob) {
@@ -3830,7 +3911,7 @@
         (isNew && shot ? '<p class="muted sm">' + (found >= 4 ? 'Here is what Retest read. Fix anything that is off.' : found ? 'Retest could only read part of it. Fill in the rest.' : 'Retest couldn\'t read this one. Type in what you know.') + '</p>' : '') +
         (prev ? '<img class="mmtrimg" src="' + prev + '" alt="">' : '') +
         '<div class="grid2">' + inp('sym', 'Market', 'text', 'XAUUSD') + '<div><label>Direction</label><div class="chips"><button class="chip' + (f.dir > 0 ? ' on' : '') + '" data-tdir="1">Buy</button><button class="chip' + (f.dir < 0 ? ' on' : '') + '" data-tdir="-1">Sell</button></div></div>' +
-        inp('entry', 'Entry price') + inp('exit', 'Exit price') + inp('sl', 'Stop loss') + inp('tp', 'Take profit') + inp('lots', 'Lots') + inp('pnl', 'Profit ($)', null, '-50 for a loss') +
+        inp('entry', 'Entry price') + inp('exit', 'Exit price') + inp('sl', 'Stop loss') + inp('tp', 'Take profit') + inp('lots', 'Lots') + inp('pnl', 'Profit (' + (CURS[f.cur || 'USD'] || esc(f.cur)) + ')', null, '-50 for a loss') +
         inp('open', 'Opened', 'datetime-local') + inp('close', 'Closed', 'datetime-local') + '</div>' +
         '<label>Your note</label><textarea data-tf="note" rows="3" placeholder="Why you took it, how it felt">' + esc(f.note || '') + '</textarea>' +
         '<div class="ibtns"><button class="btn ghost" id="tf_x">Cancel</button><button class="btn" id="tf_ok">' + (isNew ? 'Add to space' : 'Save') + '</button></div>', 'mmtrf');
@@ -3845,6 +3926,7 @@
           else { const x = parseFloat(v.replace(',', '.')); if (isFinite(x)) o[k] = x; }
         });
         if (!o.dir) delete o.dir;
+        ['tk', 'tkc', 'fee', 'cur'].forEach((k) => { if (tr[k] != null) o[k] = tr[k]; }); // where an imported trade came from
         if (prev) URL.revokeObjectURL(prev);
         if (n) { n.tr = o; touch(); closeModal(); draw(); return; }
         const t = { t: 'trade', tr: o };
@@ -3859,32 +3941,38 @@
         '<p class="dvtx" style="margin-top:10px">' + trDesc(tr) + (tr.open ? ' Opened ' + whenIrl(tr.open) + (tr.close ? ', closed ' + whenIrl(tr.close) : '') + '.' : '') + '</p>' +
         '<div class="sboxes">' + st.rows.map((r) => '<div class="sbox"><i>' + r[0] + '</i><b class="' + (r[2] || '') + '">' + r[1] + '</b></div>').join('') + '</div>' +
         (st.next ? '<div class="card lockc" style="margin-top:10px">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + st.next[0] + ' shows <b>' + st.next[1] + '</b></span></div>' : '') +
+        (tr.fee ? '<p class="muted sm">Result includes ' + money(tr.fee, tr.cur) + ' commission and swap.</p>' : '') +
         (tr.note ? '<div class="dvsec"><h4>Your note</h4><p class="dvtx">' + esc(tr.note) + '</p></div>' : '') +
-        '<button class="btn ghost" id="tv_e" style="width:100%;margin-top:12px">Edit</button>', 'dv mmsheet');
+        '<div class="ibtns">' + (isList() ? '<button class="btn ghost dnb" id="tv_d">Delete</button><button class="btn ghost" id="tv_m">Show on map</button>' : '') + '<button class="btn ghost" id="tv_e">' + (tr.note ? 'Edit' : 'Edit or add note') + '</button></div>', 'dv mmsheet');
+      if (isList()) {
+        $('#tv_d').onclick = () => { closeModal(); act('del', n); };
+        $('#tv_m').onclick = () => { closeModal(); s.view = 'map'; if (n.off) { delete n.off; sel = null; place(n); } else { sel = n.id; draw(); } const r = vp.getBoundingClientRect(); cam.z = Math.max(cam.z, 0.8); cam.x = r.width / 2 - (n.x + 135) * cam.z; cam.y = r.height / 2 - (n.y + 110) * cam.z; applyCam(); };
+      }
       tapOut(); $('#tv_x').onclick = closeModal; $('#tv_e').onclick = () => tradeForm(tr, n);
     }
     // Stats for this space's trades only (from the space menu). Same level gates as Journal & Data.
     function spaceStats() {
       const lv = E.levelFor(P.xp), T = s.nodes.filter((x) => x.t === 'trade').map((x) => Object.assign({ c: trCalc(x.tr || {}) }, x.tr || {}));
       const box = (l, v, c) => '<div class="sbox"><i>' + l + '</i><b class="' + (c || '') + '">' + v + '</b></div>', sg = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
+      const cur = oneCur(T);
       let h = '<div class="ihead"><h3>' + esc(s.name) + ' stats</h3><button class="ib" id="ss_x" aria-label="Close">' + UI.close + '</button></div>';
       if (!T.length) h += '<p class="muted">Add trades to this space (the Trade button at the bottom) and their stats show up here.</p>';
       else {
         const P$ = T.filter((t) => t.pnl != null), net = P$.reduce((a, t) => a + t.pnl, 0), dec = T.filter((t) => t.c.win != null), w = dec.filter((t) => t.c.win).length;
         const R = T.filter((t) => t.c.r != null), avgR = R.length ? R.reduce((a, t) => a + t.c.r, 0) / R.length : null;
         const gw = P$.filter((t) => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -P$.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
-        h += '<div class="sboxes">' + box('Profit', P$.length ? money(net) : '--', sg(net)) + box('Win rate', dec.length ? Math.round(w / dec.length * 100) + '%' : '--') +
+        h += '<div class="sboxes">' + box('Profit', P$.length ? money(net, cur) : '--', sg(net)) + box('Win rate', dec.length ? Math.round(w / dec.length * 100) + '%' : '--') +
           (lv >= 5 ? box('Trades', T.length) : '') + (lv >= 10 ? box('Avg return', avgR == null ? '--' : (avgR >= 0 ? '+' : '') + avgR.toFixed(2) + 'R', sg(avgR)) : '') +
           (lv >= 15 ? box('Profit factor', gl ? (gw / gl).toFixed(2) : gw ? '99+' : '--') : '') + '</div>';
         if (lv >= 20) {
           const H = T.filter((t) => t.c.hold != null), grp = {}; T.forEach((t) => { const k = t.sym || 'Other'; (grp[k] = grp[k] || []).push(t); });
           const side = (d) => { const a = dec.filter((t) => t.dir === d); return a.length ? Math.round(a.filter((t) => t.c.win).length / a.length * 100) + '% of ' + a.length : '--'; };
-          h += '<div class="card" style="margin-top:10px">' + [['Best / worst trade', P$.length ? money(Math.max.apply(null, P$.map((t) => t.pnl))) + ' / ' + money(Math.min.apply(null, P$.map((t) => t.pnl))) : '--'], ['Average time in a trade', H.length ? hmin(Math.round(H.reduce((a, t) => a + t.c.hold, 0) / H.length)) : '--'], ['Longs won', side(1)], ['Shorts won', side(-1)]].map((r) => '<div class="srow"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('') + '</div>' +
-            '<div class="card"><b>By market</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Net</th></tr>' + Object.keys(grp).map((k) => { const a = grp[k], d = a.filter((t) => t.c.win != null), p = a.filter((t) => t.pnl != null).reduce((x, t) => x + t.pnl, 0); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + (d.length ? Math.round(d.filter((t) => t.c.win).length / d.length * 100) + '%' : '--') + '</td><td class="' + sg(p) + '">' + fmt(p, 0) + '</td></tr>'; }).join('') + '</table></div>';
+          h += '<div class="card" style="margin-top:10px">' + [['Best / worst trade', P$.length ? money(Math.max.apply(null, P$.map((t) => t.pnl)), cur) + ' / ' + money(Math.min.apply(null, P$.map((t) => t.pnl)), cur) : '--'], ['Average time in a trade', H.length ? hmin(Math.round(H.reduce((a, t) => a + t.c.hold, 0) / H.length)) : '--'], ['Longs won', side(1)], ['Shorts won', side(-1)]].map((r) => '<div class="srow"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('') + '</div>' +
+            '<div class="card"><b>By market</b><table class="dt"><tr><th></th><th>n</th><th>WR</th><th>Net</th></tr>' + Object.keys(grp).map((k) => { const a = grp[k], d = a.filter((t) => t.c.win != null), p = a.filter((t) => t.pnl != null).reduce((x, t) => x + t.pnl, 0); return '<tr><td>' + esc(k) + '</td><td>' + a.length + '</td><td>' + (d.length ? Math.round(d.filter((t) => t.c.win).length / d.length * 100) + '%' : '--') + '</td><td class="' + sg(p) + '">' + money(p, cur) + '</td></tr>'; }).join('') + '</table></div>';
         }
         const nx = STAT_LV.find((x) => lv < x[0]);
         if (nx) h += '<div class="card lockc" style="margin-top:10px">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>';
-        h += '<p class="muted sm">Only the trades in this space count. Your Retest practice stats stay separate.</p>';
+        h += '<p class="muted sm">' + (cur === '' ? 'These trades are in different currencies, so the totals are rough. ' : '') + 'Only the trades in this space count. Your Retest practice stats stay separate.</p>';
       }
       modal(h, 'dv'); tapOut(); $('#ss_x').onclick = closeModal;
     }
@@ -3914,11 +4002,11 @@
     };
     $('#mm_name').onclick = rename;
     $('#mm_menu').onclick = () => {
-      modal('<h3>' + esc(s.name) + '</h3><div class="aclist"><button class="acrow" data-m="stats"><span><b>Stats</b><small>From the trades in this space</small></span></button><button class="acrow" data-m="ren"><span><b>Rename</b></span></button><button class="acrow" data-m="fit"><span><b>Fit everything on screen</b></span></button><button class="acrow" data-m="del"><span><b class="dn">Delete this space</b></span></button></div><p class="muted sm">Notes and lines sync with your account. Pictures, videos and voice memos are kept on this device.</p>');
+      modal('<h3>' + esc(s.name) + '</h3><div class="aclist"><button class="acrow" data-m="stats"><span><b>Stats</b><small>From the trades in this space</small></span></button>' + (s.nodes.some((n) => n.off) ? '<button class="acrow" data-m="unimp"><span><b>Remove imported trades</b><small>Keeps the ones on your map or with a note</small></span></button>' : '') + '<button class="acrow" data-m="ren"><span><b>Rename</b></span></button><button class="acrow" data-m="fit"><span><b>Fit everything on screen</b></span></button><button class="acrow" data-m="del"><span><b class="dn">Delete this space</b></span></button></div><p class="muted sm">Notes and lines sync with your account. Pictures, videos and voice memos are kept on this device.</p>');
       tapOut();
       document.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
         const m = b.dataset.m; closeModal();
-        if (m === 'stats') spaceStats(); else if (m === 'ren') rename(); else if (m === 'fit') fit();
+        if (m === 'stats') spaceStats(); else if (m === 'ren') rename(); else if (m === 'unimp') { const k = s.nodes.filter((n) => n.off && !(n.tr && n.tr.note)); if (!k.length) toast('All of them have notes or are on your map'); else if (confirm('Remove ' + plural(k.length, 'imported trade') + ' from this space?')) { s.nodes = s.nodes.filter((n) => !k.includes(n)); touch(); draw(); } } else if (m === 'fit') { setView('map'); fit(); }
         else if (confirm('Delete "' + s.name + '" and everything in it? This can\'t be undone.')) { s.nodes.forEach((n) => n.m && mDel(n.m)); P.spaces = P.spaces.filter((x) => x !== s); saveP(); close(); }
       }));
     };
