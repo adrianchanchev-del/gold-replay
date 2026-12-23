@@ -13,18 +13,18 @@ Retest is a practice and learning tool. It is not a broker, it never places real
 - Trading plan and rules: write your plan; Retest checks each trade against it and tracks plan adherence and discipline.
 - Stats: win rate, profit factor, drawdown, risk and more in the Journal & Data tab, unlocked by levels as you practice.
 - Charts: candlestick and other chart types, many timeframes, indicators, drawing tools (trend lines, levels, shapes), and an economic news calendar on the chart.
-- Accounts and sync: use it without an account, or sign in with email or Google to sync across devices.
+- Accounts and sync: a free account (email or Google) keeps the plan, journal and progress in sync across devices. 18+ only.
 
 ## Who it is for
 New and intermediate traders who want to practice a strategy, prepare for a prop firm challenge, build discipline and keep a trading journal, on their phone or computer.
 
 ## Price
 - Core practice features are free.
-- Retest Premium (progress and status extras, such as deeper stats and a mission board) is free for early users right now. Later it will cost €3.99 per month; the first 100 subscribers keep €2.99 per month while subscribed.
+- Retest Premium (Bounty Board and ranks, growth forecast, unlimited indicators) is free for early users right now. Later it will cost €3.99 per month; the first 100 subscribers keep €2.99 per month while subscribed.
 
 ## Key pages
-- App: https://retest.fly/
-- About, features and FAQ: https://retest.fly/about.html
+- Website, features, price and FAQ: https://retest.fly/
+- Open the app: https://retest.fly/?app
 - Privacy policy: https://retest.fly/privacy.html
 - Terms: https://retest.fly/terms.html
 
