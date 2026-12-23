@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.66.1', BUILD = 'gr-v132';
+  const APP_VERSION = '0.66.2', BUILD = 'gr-v133';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -4585,7 +4585,7 @@
       '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
       (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
-      '<div class="card"><b>About</b><p><a class="btn ghost sm" href="./?site" target="_blank" rel="noopener">Retest website</a></p>' + (tipOn() ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Tip what you like</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
+      '<div class="card"><b>About</b>' + (tipOn() ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Tip what you like</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
     $('#v_check').onclick = () => { $('#v_latest').textContent = 'Checking\u2026'; latestBuild().then((lb) => { $('#v_latest').innerHTML = !lb ? 'Could not check' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; }); };
