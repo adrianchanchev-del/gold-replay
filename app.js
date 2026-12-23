@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.74.0', BUILD = 'gr-v146';
+  const APP_VERSION = '0.74.1', BUILD = 'gr-v147';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -138,9 +138,6 @@
   const chipSoon = () => { if (!chipRaf) chipRaf = requestAnimationFrame(chipSync); };
   new MutationObserver(chipSoon).observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener('resize', chipSoon);
-  // Computers: scale the main pages with the window so they fill it (used by style.css from 900px up). Never below normal size.
-  const pageZoom = () => document.documentElement.style.setProperty('--z', Math.max(1, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(3));
-  pageZoom(); window.addEventListener('resize', pageZoom);
   const chipRow = (e) => (e.target.closest ? e.target.closest('.chips') : null);
   document.addEventListener('wheel', (e) => {
     const r = chipRow(e); if (!r || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -414,11 +411,10 @@
   function planSummary(p) {
     let h = '<div><b>' + esc(p.name || 'Trader') + '</b> &middot; ' + esc(p.market) + ' &middot; ' + p.tfs.join(', ') + ' &middot; ' + fmt(p.balance, 0) + '</div>';
     if (!p.steps.filter(Boolean).length && !p.conf.length && !p.avoid.filter(Boolean).length) h += '<p class="muted sm" style="margin:10px 0 0">No entry steps or rules yet. Add them any time with Edit plan.</p>';
-    h += '<div class="psecs">';
-    if (p.steps.filter(Boolean).length) h += '<section><h4>Steps</h4><ol>' + p.steps.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol></section>';
-    if (p.conf.length) h += '<section><h4>Confluences</h4><ul>' + p.conf.map((c) => { const l = confLabel(c); return '<li><b>' + esc(l.name) + '</b>' + (c.required ? ' (must-have)' : '') + (l.v ? ': ' + esc(l.v) : '') + (c.why ? '<div class="muted sm">Why: ' + esc(c.why) + '</div>' : '') + '</li>'; }).join('') + '</ul></section>';
-    if (p.avoid.filter(Boolean).length) h += '<section><h4>Do not enter if</h4><ul>' + p.avoid.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul></section>';
-    h += '<section><h4>Risk</h4><div>' + p.risk.pct + '% per trade &middot; min RR ' + p.risk.minRR + ' &middot; max ' + p.risk.maxTrades + ' trades/day &middot; ' + p.risk.dailyLoss + '% daily loss limit</div></section></div>';
+    if (p.steps.filter(Boolean).length) h += '<h4>Steps</h4><ol>' + p.steps.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>';
+    if (p.conf.length) h += '<h4>Confluences</h4><ul>' + p.conf.map((c) => { const l = confLabel(c); return '<li><b>' + esc(l.name) + '</b>' + (c.required ? ' (must-have)' : '') + (l.v ? ': ' + esc(l.v) : '') + (c.why ? '<div class="muted sm">Why: ' + esc(c.why) + '</div>' : '') + '</li>'; }).join('') + '</ul>';
+    if (p.avoid.filter(Boolean).length) h += '<h4>Do not enter if</h4><ul>' + p.avoid.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul>';
+    h += '<h4>Risk</h4><div>' + p.risk.pct + '% per trade &middot; min RR ' + p.risk.minRR + ' &middot; max ' + p.risk.maxTrades + ' trades/day &middot; ' + p.risk.dailyLoss + '% daily loss limit</div>';
     return h;
   }
 
@@ -583,7 +579,7 @@
     if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active' && !x.old) || L[0]; P.curAcct = pick.id; saveP(); }
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
-    $('#view').innerHTML = '<div class="page midpg startpg"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
+    $('#view').innerHTML = '<div class="page"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
       resumeCard() + '<div class="card" id="ac_box"></div>' +
       '<div class="card sessc"><b>Backtesting session</b><div class="two">' +
       '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button></div></div></div>';
@@ -3612,7 +3608,7 @@
     document.querySelectorAll('#view [data-jsub]').forEach((b) => (b.onclick = () => { jdSub = b.dataset.jsub; renderStats(); top(); }));
     const dm = $('#dt_more'); if (dm) dm.onclick = () => { dataMore = !dataMore; renderStats(); };
     const ps = $('#pro_stats'); if (ps) ps.onclick = () => needPro('Growth forecast');
-    bindForecast(); fitLast();
+    bindForecast();
     const dc = $('#dt_csv'); if (dc) dc.onclick = () => exportTradesCsv(filteredTrades());
     const tm = $('#th_more'); if (tm) tm.onclick = () => { histAll = !histAll; renderStats(); };
     document.querySelectorAll('[data-df]').forEach((el) => (el.onchange = () => { P.set.dfil = Object.assign(dataFilter(), { [el.dataset.df]: el.value }); saveP(); renderStats(); }));
@@ -3626,22 +3622,13 @@
   function jdHome() {
     const J = filteredTrades(), lv = E.levelFor(P.xp), lo = E.xpForLevel(lv), hi = E.xpForLevel(lv + 1);
     let h = '<div class="card lvl"><div class="lvrow"><span class="lvn">Level ' + lv + '</span><span class="muted sm">' + P.xp + ' / ' + hi + ' XP</span></div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div></div>';
-    h += '<div class="jdtop"><section class="jdl"><h3 class="jdh">Your stats</h3>' + filterBar() + statsData(J, lv) + (J.length ? '<div class="card" id="jd_last">' + histTable(newestFirst(J).slice(0, 25)) + '</div>' : '') + '</section><section class="jdr">' + forecastCard(J, lv) + '</section></div>';
+    h += '<div class="jdtop"><section class="jdl"><h3 class="jdh">Your stats</h3>' + filterBar() + statsData(J, lv) + '</section><section class="jdr">' + forecastCard(J, lv) + '</section></div>';
     h += jdRow('Journal', 'journal', jItems(true), 'No journal entries yet. They appear after each reviewed trade.');
     h += jdRow('Sessions', 'sessions', sItems('all', true), 'No sessions yet.');
     h += jdRow('Quick notes', 'quick', qItems(true), 'No quick notes yet. Tap the note button on the chart to write one.');
     h += '<section class="jdsec"><div class="jdsh"><h3 class="jdh">Your spaces</h3></div><p class="muted sm jdtx">Free-form journals for anything: a real trading account, a strategy, an idea. Import your real trades from MetaTrader 5, add notes, pictures and voice memos, and see it all as a mind map or a list.</p><div class="jdrow">' + spaceTiles(false) + '</div></section>';
     return h;
   }
-  // Wide screens: the latest trades fill the gap under the stats, next to the taller forecast. Rows that don't fit whole are hidden.
-  function fitLast() {
-    const box = $('#jd_last'); if (!box) return;
-    const rows = [...box.querySelectorAll('tr')]; box.classList.remove('off'); rows.forEach((r) => { r.hidden = false; });
-    const end = box.getBoundingClientRect().bottom - 8; let n = 0;
-    rows.forEach((r) => { if (r.getBoundingClientRect().bottom > end) r.hidden = true; else n++; });
-    box.classList.toggle('off', n < 3);
-  }
-  window.addEventListener('resize', () => { if (tab === 'stats' && !jdSub) fitLast(); });
   // One side-scrolling row, newest first. The last tile opens the full list.
   function jdRow(title, key, items, empty) {
     const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i), top = L.slice(0, 12);
@@ -3764,7 +3751,7 @@
     const L = (P.spaces || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)), top = all ? L : L.slice(0, 12);
     return '<button class="wg spnew" data-spnew style="--i:0"><span class="spplus">+</span><b>New space</b></button>' +
       top.map((s, i) => '<button class="wg sptile" data-sp="' + esc(s.id) + '" style="--i:' + (i + 1) + '">' + spaceMini(s) + '<b class="spn">' + esc(s.name) + '</b><span class="wbot">' + plural((s.nodes || []).length, 'item') + (s.at ? ' &middot; ' + dayLabel(dayKey(s.at)) : '') + '</span></button>').join('') +
-      (!all && L.length > top.length ? '<button class="wg wmore" data-jsub="spaces"><b>Show more</b><span class="wbot">' + L.length + ' in total</span></button>' : '');
+      (!all && L.length > 12 ? '<button class="wg wmore" data-jsub="spaces"><b>Show more</b><span class="wbot">' + L.length + ' in total</span></button>' : '');
   }
   function newSpace() {
     modal('<h3>New space</h3><p class="muted sm">A blank page for anything you want to keep: a real trading account, a strategy, a mistake you keep making.</p><label>Name</label><input id="sp_nm" maxlength="60" placeholder="e.g. FTMO 100k account"><div class="ibtns"><button class="btn ghost" id="sp_x">Cancel</button><button class="btn" id="sp_ok">Create</button></div>');
@@ -4384,16 +4371,11 @@
   let histAll = false;
   function tradeHistory(J) {
     if (!J.length) return '';
-    const rows = newestFirst(J), shown = histAll ? rows : rows.slice(0, 25);
-    return '<div class="card"><b>Trade history</b><div style="overflow-x:auto">' + histTable(shown) + '</div>' +
-      (rows.length > 25 ? '<button class="btn ghost" id="th_more" style="margin-top:8px">' + (histAll ? 'Show latest 25' : 'Show all ' + rows.length) + '</button>' : '') + '</div>';
-  }
-  const newestFirst = (J) => J.slice().sort((a, b) => b.t1 - a.t1);
-  function histTable(L) {
-    const NM = { SL: 'Stop', TP: 'Target', MANUAL: 'Manual', BREACH: 'Rules', WEEKEND: 'Weekend', STOPOUT: 'Stop-out' };
+    const rows = J.slice().sort((a, b) => b.t1 - a.t1), shown = histAll ? rows : rows.slice(0, 25), NM = { SL: 'Stop', TP: 'Target', MANUAL: 'Manual', BREACH: 'Rules', WEEKEND: 'Weekend', STOPOUT: 'Stop-out' };
     const px = (v) => (v == null ? '--' : (+v).toFixed(E.DEC));
-    return '<table class="dt th2"><tr><th>Closed</th><th>Dir</th><th>Entry</th><th>Exit</th><th>End</th><th>R</th><th>P&amp;L</th></tr>' +
-      L.map((j) => '<tr><td>' + fdate(j.t1).slice(5, 16) + '</td><td>' + (j.dir > 0 ? 'Long' : 'Short') + '</td><td>' + px(j.entry) + '</td><td>' + px(j.exit) + '</td><td>' + esc(NM[j.reason] || j.reason || '--') + '</td><td class="' + (j.r > 0 ? 'up' : j.r < 0 ? 'dn' : '') + '">' + (j.r == null ? '--' : j.r.toFixed(2)) + '</td><td class="' + (j.pnl > 0 ? 'up' : j.pnl < 0 ? 'dn' : '') + '">' + fmt(j.pnl, 0) + '</td></tr>').join('') + '</table>';
+    return '<div class="card"><b>Trade history</b><div style="overflow-x:auto"><table class="dt th2"><tr><th>Closed</th><th>Dir</th><th>Entry</th><th>Exit</th><th>End</th><th>R</th><th>P&amp;L</th></tr>' +
+      shown.map((j) => '<tr><td>' + fdate(j.t1).slice(5, 16) + '</td><td>' + (j.dir > 0 ? 'Long' : 'Short') + '</td><td>' + px(j.entry) + '</td><td>' + px(j.exit) + '</td><td>' + esc(NM[j.reason] || j.reason || '--') + '</td><td class="' + (j.r > 0 ? 'up' : j.r < 0 ? 'dn' : '') + '">' + (j.r == null ? '--' : j.r.toFixed(2)) + '</td><td class="' + (j.pnl > 0 ? 'up' : j.pnl < 0 ? 'dn' : '') + '">' + fmt(j.pnl, 0) + '</td></tr>').join('') + '</table></div>' +
+      (rows.length > 25 ? '<button class="btn ghost" id="th_more" style="margin-top:8px">' + (histAll ? 'Show latest 25' : 'Show all ' + rows.length) + '</button>' : '') + '</div>';
   }
   // Results by mood. Profit and win rate are open to everyone, average return follows its level 10 gate.
   // The headline needs MOOD_MIN trades in a mood, so one unlucky trade never becomes "you lose when you're calm".
@@ -4460,7 +4442,7 @@
 
   // ---------- plan ----------
   function renderPlan() {
-    $('#view').innerHTML = '<div class="page midpg planpg"><h2>Your plan</h2><div class="card">' + planSummary(P.plan) + '</div><button class="btn" id="p_edit">Edit plan</button></div>';
+    $('#view').innerHTML = '<div class="page"><h2>Your plan</h2><div class="card">' + planSummary(P.plan) + '</div><button class="btn" id="p_edit">Edit plan</button></div>';
     $('#p_edit').onclick = () => startWizard(true);
   }
   async function latestBuild() {
@@ -4787,7 +4769,7 @@
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
     const cards = [...pg.querySelectorAll(':scope > .card')], have = {};
-    cards.forEach((c) => { const t = (c.querySelector('b') || {}).textContent || ''; c.dataset.sp = c.classList.contains('prem') ? 'premium' : SET_OF[t.trim()] || 'account'; have[c.dataset.sp] = (have[c.dataset.sp] || 0) + 1; });
+    cards.forEach((c) => { const t = (c.querySelector('b') || {}).textContent || ''; c.dataset.sp = SET_OF[t.trim()] || 'account'; have[c.dataset.sp] = (have[c.dataset.sp] || 0) + 1; });
     if (setPage && !have[setPage]) setPage = null;
     const chev = '<svg class="rchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const h2 = pg.querySelector(':scope > h2');
@@ -4814,7 +4796,7 @@
     const imgs = loadImgs(), ft = E.t(0), lt = E.t(E.n() - 1), nd = dayList().length;
     const tfOpts = TFS.map((t) => '<option value="' + t[0] + '"' + ((P.set.tf || 15) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
     const spOpts = SPEEDS.map((v, i) => '<option value="' + i + '"' + (P.set.speed === i ? ' selected' : '') + '>' + v + 'x</option>').join('');
-    $('#view').innerHTML = '<div class="page midpg"><h2>Settings</h2>' +
+    $('#view').innerHTML = '<div class="page"><h2>Settings</h2>' +
       '<div class="card"><b>How Retest works</b><button class="btn ghost" id="st_tour" style="margin-top:6px">Start the tour</button></div>' +
       '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div id="v_disp" class="muted sm"' + (EDGE.gap ? '' : ' hidden') + '>' + dispLine() + '</div>' + (EDGE.gap ? '<button class="btn ghost sm" id="v_edge" style="margin-top:8px">Test the bottom strip</button>' : '') + '<div id="v_latest" class="muted sm" style="margin-top:6px">Checking for updates&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
