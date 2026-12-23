@@ -542,6 +542,7 @@ html.sa #rpdrawer{padding-top:calc(env(safe-area-inset-top) + 40px)}
 .sheet.auth .au_st{margin:0;min-height:18px;color:var(--tx2)}
 .sheet.auth .au_legal{margin:2px 0 0;text-align:center}
 .sheet.auth .au_legal a{color:var(--tx2);text-decoration:underline}
+.sheet.auth .au_nog{margin:2px 0;text-align:center}
 .sheet.auth .linkb{align-self:center}
 .sheet.auth .auhead{display:flex;align-items:center;justify-content:space-between}
 .sheet.auth .auhead .ib{background:var(--raise);width:34px;height:34px;min-width:34px}

@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.68.0', BUILD = 'gr-v135';
+  const APP_VERSION = '0.68.1', BUILD = 'gr-v136';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -262,6 +262,7 @@
     if (nx) { upd(); nx.onclick = () => createStep(i + 1); }
   }
   function authSheet(create) {
+    const noG = window.Sync.noGoogle(); // set inside Instagram, Facebook and similar, where Google sign-in is blocked
     const dots = create ? '<div class="obdots">' + OBQ.concat([0]).map((_, j) => '<i class="' + (j === OBQ.length ? 'on' : 'done') + '"></i>').join('') + '</div>' : '';
     modal('<div class="auhead">' + (create ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' + dots : '<h3>Sign in</h3>') + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
       (create ? '<h3>Create your account</h3>' : '') +
@@ -270,7 +271,7 @@
       (create ? '<label class="inl au_age"><input type="checkbox" id="au_age"> I confirm I\'m 18 or older</label>' : '') +
       '<p class="sm au_st" id="au_st"></p>' +
       '<button class="btn big" id="au_go">' + (create ? 'Create account' : 'Sign in') + '</button>' +
-      '<button class="btn big ghost" id="au_g">Continue with Google</button>' +
+      (noG ? '<p class="muted sm au_nog">' + esc(noG) + '</p>' : '<button class="btn big ghost" id="au_g">Continue with Google</button>') +
       (create ? '<p class="muted sm au_legal">By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>'
         : '<button class="linkb" id="au_rs">Forgot password?</button>'), 'auth');
     $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
@@ -281,7 +282,7 @@
     if (age) { age.onchange = () => busy(false); busy(false); }
     const run = async (fn, wait) => { if (create && OB) localStorage.setItem(OBKEY, JSON.stringify(OB)); busy(true); say(wait); const err = await fn(); busy(false); say(err || (create ? 'Account created, loading\u2026' : 'Signed in, loading\u2026')); };
     $('#au_go').onclick = () => { const em = $('#au_em').value.trim(), pw = $('#au_pw').value; if (!em || !pw) return say('Type your email and password'); run(() => (create ? window.Sync.signUp(em, pw) : window.Sync.signIn(em, pw)), create ? 'Creating your account\u2026' : 'Signing in\u2026'); };
-    $('#au_g').onclick = () => run(() => window.Sync.google(), 'Opening Google\u2026');
+    if (!noG) $('#au_g').onclick = () => run(() => window.Sync.google(), 'Opening Google\u2026');
     $('#au_pw').onkeydown = (e) => { if (e.key === 'Enter') $('#au_go').click(); };
     const rs = $('#au_rs'); if (rs) rs.onclick = async () => { const err = await window.Sync.reset($('#au_em').value.trim()); say(err || 'Reset email sent. Check your inbox.'); };
     setTimeout(() => { const e = $('#au_em'); if (e) e.focus(); }, 60);

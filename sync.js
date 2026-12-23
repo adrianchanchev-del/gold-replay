@@ -295,7 +295,10 @@
   // iPhone/iPad home-screen apps can't use Google's pop-up window, so they go to Google and come back instead.
   const standalone = () => (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const googleSignIn = () => { const p = new fb.auth.GoogleAuthProvider(); if (isIOS() && standalone()) { localStorage.setItem(SKEY, String(Date.now())); return auth.signInWithRedirect(p); } return auth.signInWithPopup(p); };
+  // Browsers built into social apps (someone tapped an ad or a link there). Google refuses to sign anyone in inside them.
+  const inApp = () => { const u = navigator.userAgent; return /Barcelona/.test(u) ? 'Threads' : /Instagram/.test(u) ? 'Instagram' : /FBAN|FBAV|FB_IAB/.test(u) ? 'Facebook' : /musical_ly|Bytedance|TikTok/i.test(u) ? 'TikTok' : ''; };
+  const inAppMsg = () => 'Google sign-in doesn\u2019t work inside ' + inApp() + '. Use your email here, or open retest.fly in ' + (isIOS() ? 'Safari' : 'Chrome') + ' to continue with Google.';
+  const googleSignIn = () => { if (inApp()) throw new Error(inAppMsg()); const p = new fb.auth.GoogleAuthProvider(); if (isIOS() && standalone()) { localStorage.setItem(SKEY, String(Date.now())); return auth.signInWithRedirect(p); } return auth.signInWithPopup(p); };
   const errMsg = (e) => ({ 'auth/invalid-credential': 'Wrong email or password', 'auth/invalid-email': 'That email looks wrong', 'auth/weak-password': 'Password needs 6+ characters', 'auth/email-already-in-use': 'That email already has an account, use Sign in', 'auth/popup-closed-by-user': 'Sign-in cancelled', 'auth/unauthorized-domain': 'This site is not an authorized domain in Firebase', 'auth/operation-not-allowed': 'That sign-in method is not enabled in Firebase' }[e.code] || e.message || 'Failed');
 
   // Small API for the app's own Sign in / Create account screens.
@@ -305,6 +308,7 @@
     signIn: wrap((em, pw) => auth.signInWithEmailAndPassword(em, pw)),
     signUp: wrap((em, pw) => auth.createUserWithEmailAndPassword(em, pw)),
     google: wrap(() => googleSignIn()),
+    noGoogle: () => (inApp() ? inAppMsg() : ''),
     reset: wrap((em) => { if (!em) throw new Error('Type your email first'); return auth.sendPasswordResetEmail(em); }),
     offline: () => /unavailable/.test(status),
     signedIn: () => !!user,
