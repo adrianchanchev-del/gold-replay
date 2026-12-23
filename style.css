@@ -1071,6 +1071,7 @@ body.fschart #tradebar{padding-top:2px}
 .jdrow{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:16px;padding:2px 16px 10px;margin:0 -16px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 .jdrow>.wg{flex:0 0 152px;scroll-snap-align:start}
 .jdrow>.wnote{flex-basis:200px}
+.jdrow.full>.wg{flex-grow:1} /* a row that fills the screen: spread the last few pixels so it ends at the edge */
 .jdrow>.sptile,.jdrow>.spnew{flex-basis:180px}
 .wg.wmore{align-items:center;justify-content:center;text-align:center;background:var(--raise);gap:4px}
 .wg.wmore b{font-weight:600;font-size:15px}
