@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.72.0', BUILD = 'gr-v142';
+  const APP_VERSION = '0.73.0', BUILD = 'gr-v143';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -484,15 +484,31 @@
   }
 
   // ---------- shell ----------
+  // Tapping the app icon: ask, save everything (open trade and an unsent quick note included), then open the website.
+  // If this browser refuses to save, stay here instead of leaving with changes lost.
+  function siteSheet() {
+    pause();
+    modal('<h3>Are you sure you want to go to the main website?</h3><p class="muted sm" id="gs_t">Don\'t worry, everything will be saved.</p><div class="tbtns"><button class="ghost2" id="gs_x">Cancel</button><button class="close" id="gs_go">Continue</button></div>');
+    tapOut();
+    $('#gs_x').onclick = closeModal;
+    $('#gs_go').onclick = () => {
+      closeNote(); saveP();
+      let ok = false; try { ok = localStorage.getItem(KEY) === JSON.stringify(P); } catch (e) {}
+      if (!ok) { $('#gs_t').textContent = 'This browser could not save your latest changes, so you are still in the app. Free up some space and try again.'; return; }
+      location.href = './?site';
+    };
+  }
   function showTab(t) {
     tab = t; pause();
     const live = !!S && !atStart; // a session is on screen in the Replay tab
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
     if (t !== 'replay') destroyChart();
-    $('#app').innerHTML = (t === 'replay' && live ? '' : '<div id="brandbar"><img src="icon-192.png" alt=""><b>Retest</b></div>') + '<div id="view"></div><div class="dock">' + (t === 'replay' && live ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
+    $('#app').innerHTML = (t === 'replay' && live ? '' : '<div id="brandbar"><button class="gosite" aria-label="Retest website"><img src="icon-192.png" alt=""><b>Retest</b></button></div>') + '<div id="view"></div><div class="dock">' + (t === 'replay' && live ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
       [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Bounties']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
       (t === 'replay' && live ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
     document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (b.dataset.tab !== tab) showTab(b.dataset.tab); });
+    // The app icon exists on every tab and in the replay's top bar, so one listener covers both.
+    $('#app').onclick = (e) => { if (e.target.closest('.gosite')) siteSheet(); };
     { const fbb = $('#fb_btn'); if (fbb) fbb.onclick = () => feedbackSheet(); }
     if (t === 'replay') (live ? renderReplay() : renderStart());
     else if (t === 'stats') renderStats();
@@ -1516,7 +1532,7 @@
       '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + drow('c_fb', UI.chat, 'Send feedback') + '</div>' +
       '<div class="dsec dnw"><h4>News<button id="nw_opt" class="nopt">Options</button></h4><div id="h_news" class="dnews"></div><div id="h_nset" class="nset" hidden></div></div>' +
       '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
-      '<div id="rptop"><img src="icon-192.png" class="rpbrand" alt="Retest"><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
+      '<div id="rptop"><button class="gosite rpbrand" title="Retest website" aria-label="Retest website"><img src="icon-192.png" alt=""></button><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
       '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button>' +
       '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + (boardOn() ? '<div class="qbw"><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '<em id="qcount" hidden></em></button><div id="qpins" class="qpop"></div></div>' : '') + '</div>' +
