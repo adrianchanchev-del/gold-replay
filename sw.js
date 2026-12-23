@@ -1,5 +1,5 @@
-// Retest service worker. Build: gr-v138
-const V='gr-v138';
+// Retest service worker. Build: gr-v139
+const V='gr-v139';
 const CACHE = V;
 const ASSETS = ['./', 'index.html', 'app.js', 'engine.js', 'indicators.js', 'news.js', 'sync.js', 'tradeocr.js', 'tradeimport.js', 'csvdata.js', 'practice.js', 'patterns.js', 'style.css', 'lightweight-charts.js', 'manifest.json'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting())); });
