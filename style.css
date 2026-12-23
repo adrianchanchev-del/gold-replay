@@ -1170,19 +1170,16 @@ html.sa #mmx{padding-top:40px}
 .qprow.qpall{justify-content:center;color:var(--tx2);font-size:13.5px;margin-top:2px;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
 .qpnone{font-size:13px;color:var(--tx2);padding:2px 8px 8px}
 /* Mood check after entering a trade */
-.moods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
-.moods button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 4px 12px;border:0;border-radius:16px;background:var(--raise);color:var(--tx);font:inherit;font-size:14px;cursor:pointer}
-.moods button i{font-style:normal;font-size:28px;line-height:1.1}
-.moods button.sel{background:var(--acc);color:var(--on-acc);font-weight:600}
-.moods button:active{opacity:.75}
-.sheet.moodsheet h3{text-align:center;margin:4px 0 0}
+.sheet.moodsheet textarea{width:100%;margin:12px 0 0}
+.chips.moods{margin:10px 0 14px}
+.sheet.moodsheet h3{margin:4px 0 0}
+.sheet.moodsheet .btn.big{width:100%;margin:0}
 .moodskip{display:block;margin:10px auto 0;padding:10px 24px;color:var(--mu)}
-.dk.open button.omood{padding:0;width:34px;background:none;font-size:22px;line-height:1}
-.dk.open button.omood.unset{opacity:.4;filter:grayscale(1)}
+.dk.open button.omood{display:block;max-width:100%;height:auto;padding:1px 0;background:none;border-radius:0;font-size:12px;font-weight:500;line-height:1.25;color:var(--tx2);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:underline;text-decoration-color:var(--mu2);text-underline-offset:2px}
 .moodc p{margin:6px 0 8px;font-size:15px;color:var(--tx2)}
 .moodc p em{font-style:normal;font-weight:600;color:var(--up)}.moodc p em.dn{color:var(--dn)}
 #modal:has(.moodsheet)~#toast{bottom:auto;top:calc(72px + env(safe-area-inset-top))}
-@media (max-width:480px){.dk.open{gap:6px}.dk.open button.omood{width:28px;margin-left:-4px;font-size:20px}.dk.open button{padding:0 10px}.dk.open .big{font-size:14px}.dk.open .oi #o_dir{font-size:12px}}
+@media (max-width:480px){.dk.open{gap:6px}.dk.open>button{padding:0 10px}.dk.open .big{font-size:14px}.dk.open .oi #o_dir{font-size:12px}}
 /* v0.68: list view and trade import in spaces */
 .mmseg{display:flex;gap:2px;flex:none;background:var(--raise);border-radius:999px;padding:3px}
 .mmseg button{border:0;background:none;color:var(--mu);font:inherit;font-size:13px;padding:6px 13px;border-radius:999px;cursor:pointer}
