@@ -107,7 +107,7 @@
     if (!r.ok || !d.url) throw new Error(d.error || ('Error ' + r.status));
     location.href = d.url;
   }
-  // Premium page (Adrian 2026-12-20): hero, perks, then big plan cards, each with its own punchline. Yearly is preselected.
+  // Premium page (Adrian 2026-12-20): big plan cards, each with its own punchline. Yearly is preselected.
   // live=false shows the same cards as a preview while Premium is "Free now" (not tappable).
   const PLANS = () => FOUNDING_OPEN
     ? [{ id: 'yearly', name: 'Yearly', price: PRICE_Y, per: '/ year', tag: 'Best value', line: 'Founding price \u00b7 under \u20ac2 a month' },
@@ -126,13 +126,19 @@
   function premiumHtml() {
     if (!PREMIUM_URL) return '';
     const perks = H && H.perks ? H.perks() : '';
+    // Prices always come first, side by side, then what Premium offers (Adrian 2026-12-23).
+    const page = (o) => '<div class="card prem"><div class="pgrid">' +
+      (o.plans ? '<div class="pg_pl"><div class="plh">' + o.head + '</div>' + o.plans + '</div>' : '') +
+      '<div class="pg_in">' + o.info + '</div>' +
+      '<div class="pg_pk"><div class="plh">What you get</div>' + perks + '</div>' +
+      (o.plans && FOUNDING_OPEN ? '<div class="pg_fd">' + FOUND + '</div>' : '') + '</div></div>';
     // While Premium is not on sale yet, everyone gets the Premium features free (early access).
-    if (!onSale()) return '<div class="card prem">' + HERO('Free now', 'All Premium features are free for early users while we launch. Nothing to pay, nothing to cancel.') + perks +
-      '<div class="plh">Prices when paid Premium starts</div>' + planCards(false) + '<p class="muted sm">We will tell you in the app before paid Premium starts.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
-    if (!user) return '<div class="card prem">' + HERO('', 'Go further with your practice.') + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
-    if (isPremium()) return '<div class="card prem">' + HERO('Active', (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Renews ') + new Date(ent.until).toLocaleDateString() + '.') + perks + '<p class="sm" id="pr_st"></p><button class="btn ghost big" id="pr_manage">Manage subscription</button></div>';
-    return '<div class="card prem">' + HERO('', 'Go further with your practice.') + perks + '<div class="plh">Choose your plan</div>' + planCards(true) +
-      '<button class="btn big pgo" id="pr_go">Continue</button><p class="sm" id="pr_st"></p><p class="muted sm pfine">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
+    if (!onSale()) return page({ head: '<span class="pbadge">Free now</span>Prices when paid Premium starts', plans: planCards(false),
+      info: '<p class="sm">All Premium features are free for early users while we launch. Nothing to pay, nothing to cancel.</p><p class="muted sm">We will tell you in the app before paid Premium starts.</p>' });
+    if (!user) return page({ head: 'Plans', plans: planCards(false), info: '<p class="sm">Sign in first, then you can upgrade.</p>' });
+    if (isPremium()) return page({ info: HERO('Active', (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Renews ') + new Date(ent.until).toLocaleDateString() + '.') + '<p class="sm" id="pr_st"></p><button class="btn ghost big" id="pr_manage">Manage subscription</button>' });
+    return page({ head: 'Choose your plan', plans: planCards(true),
+      info: '<button class="btn big pgo" id="pr_go">Continue</button><p class="sm" id="pr_st"></p><p class="muted sm pfine">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' });
   }
   function bindPremium($) {
     const say = (t) => { const e = $('#pr_st'); if (e) e.textContent = t; };
