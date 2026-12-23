@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.73.0', BUILD = 'gr-v143';
+  const APP_VERSION = '0.73.1', BUILD = 'gr-v144';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -580,7 +580,7 @@
     if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active' && !x.old) || L[0]; P.curAcct = pick.id; saveP(); }
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
-    $('#view').innerHTML = '<div class="page startpg"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
+    $('#view').innerHTML = '<div class="page midpg"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
       resumeCard() + '<div class="card" id="ac_box"></div>' +
       '<div class="card sessc"><b>Backtesting session</b><div class="two">' +
       '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button></div></div></div>';
@@ -4460,7 +4460,7 @@
 
   // ---------- plan ----------
   function renderPlan() {
-    $('#view').innerHTML = '<div class="page"><h2>Your plan</h2><div class="card">' + planSummary(P.plan) + '</div><button class="btn" id="p_edit">Edit plan</button></div>';
+    $('#view').innerHTML = '<div class="page midpg"><h2>Your plan</h2><div class="card">' + planSummary(P.plan) + '</div><button class="btn" id="p_edit">Edit plan</button></div>';
     $('#p_edit').onclick = () => startWizard(true);
   }
   async function latestBuild() {
@@ -4814,7 +4814,7 @@
     const imgs = loadImgs(), ft = E.t(0), lt = E.t(E.n() - 1), nd = dayList().length;
     const tfOpts = TFS.map((t) => '<option value="' + t[0] + '"' + ((P.set.tf || 15) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>').join('');
     const spOpts = SPEEDS.map((v, i) => '<option value="' + i + '"' + (P.set.speed === i ? ' selected' : '') + '>' + v + 'x</option>').join('');
-    $('#view').innerHTML = '<div class="page"><h2>Settings</h2>' +
+    $('#view').innerHTML = '<div class="page midpg"><h2>Settings</h2>' +
       '<div class="card"><b>How Retest works</b><button class="btn ghost" id="st_tour" style="margin-top:6px">Start the tour</button></div>' +
       '<div class="card"><b>App version</b><div class="verbig">v' + APP_VERSION + '</div><div id="v_disp" class="muted sm"' + (EDGE.gap ? '' : ' hidden') + '>' + dispLine() + '</div>' + (EDGE.gap ? '<button class="btn ghost sm" id="v_edge" style="margin-top:8px">Test the bottom strip</button>' : '') + '<div id="v_latest" class="muted sm" style="margin-top:6px">Checking for updates&hellip;</div>' +
       '<div class="tbtns"><button class="ghost2" id="v_check">Check for update</button><button class="close" id="v_force">Force refresh</button></div></div>' +
