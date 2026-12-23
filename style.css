@@ -1182,3 +1182,25 @@ html.sa #mmx{padding-top:40px}
 .moodc p em{font-style:normal;font-weight:600;color:var(--up)}.moodc p em.dn{color:var(--dn)}
 #modal:has(.moodsheet)~#toast{bottom:auto;top:calc(72px + env(safe-area-inset-top))}
 @media (max-width:480px){.dk.open{gap:6px}.dk.open button.omood{width:28px;margin-left:-4px;font-size:20px}.dk.open button{padding:0 10px}.dk.open .big{font-size:14px}.dk.open .oi #o_dir{font-size:12px}}
+/* v0.68: list view and trade import in spaces */
+.mmseg{display:flex;gap:2px;flex:none;background:var(--raise);border-radius:999px;padding:3px}
+.mmseg button{border:0;background:none;color:var(--mu);font:inherit;font-size:13px;padding:6px 13px;border-radius:999px;cursor:pointer}
+.mmseg button.on{background:var(--acc);color:var(--on-acc);font-weight:600}
+.mmmid{position:relative;flex:1;min-height:0}.mmmid .mmvp{position:absolute;inset:0}
+.mmlist{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg);z-index:1}
+.mmlist[hidden],.mmadd button[hidden]{display:none}
+.mmlin{max-width:720px;margin:0 auto;padding:4px 14px 24px}
+.mmlin h4{margin:18px 4px 8px;font-size:13px;font-weight:600;color:var(--mu)}.mmlin h4:first-child{margin-top:6px}
+.mmgrp{background:var(--card);border-radius:16px;overflow:hidden}
+.mmrow{display:flex;align-items:center;gap:11px;width:100%;padding:11px 14px;border:0;border-top:1px solid var(--line);background:none;color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.mmrow:first-child{border-top:0}.mmrow:active{background:var(--raise)}
+@media (hover:hover){.mmrow:hover{background:var(--raise)}}
+.mmrow .mmdir{flex:none;width:48px;padding:3px 0;text-align:center}
+.mmrt{flex:1;min-width:0}.mmrt b,.mmrt i{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mmrt b{font-size:15px;font-weight:600}.mmrt em{font-style:normal;font-weight:400;color:var(--mu);font-size:13px;margin-left:3px}
+.mmrt i{font-style:normal;font-size:12px;color:var(--mu);margin-top:2px;font-variant-numeric:tabular-nums}
+.mmres{flex:none;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.mmric{flex:none;width:48px;display:grid;place-items:center;color:var(--mu)}.mmric svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.mmnone{text-align:center;padding:48px 20px}
+.mmsteps{margin:10px 0 12px;padding-left:22px;font-size:15px;line-height:1.45;color:var(--tx2)}.mmsteps li{margin:7px 0}.mmsteps b{color:var(--tx);font-weight:600}
+.tisum em{font-style:normal}.tisum .srow:last-child{border-bottom:0}
