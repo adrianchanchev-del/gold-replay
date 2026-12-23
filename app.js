@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.74.1', BUILD = 'gr-v147';
+  const APP_VERSION = '0.74.2', BUILD = 'gr-v148';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -3619,7 +3619,10 @@
     document.querySelectorAll('#view [data-sp]').forEach((el) => (el.onclick = () => openSpace(el.dataset.sp)));
     document.querySelectorAll('#view [data-spnew]').forEach((el) => (el.onclick = () => newSpace()));
   }
+  let jdW = 0;
+  window.addEventListener('resize', () => { if (tab === 'stats' && !jdSub && Math.max(innerWidth, jdW) > 2000 && innerWidth !== jdW && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) renderStats(); });
   function jdHome() {
+    jdW = innerWidth;
     const J = filteredTrades(), lv = E.levelFor(P.xp), lo = E.xpForLevel(lv), hi = E.xpForLevel(lv + 1);
     let h = '<div class="card lvl"><div class="lvrow"><span class="lvn">Level ' + lv + '</span><span class="muted sm">' + P.xp + ' / ' + hi + ' XP</span></div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div></div>';
     h += '<div class="jdtop"><section class="jdl"><h3 class="jdh">Your stats</h3>' + filterBar() + statsData(J, lv) + '</section><section class="jdr">' + forecastCard(J, lv) + '</section></div>';
@@ -3629,11 +3632,12 @@
     h += '<section class="jdsec"><div class="jdsh"><h3 class="jdh">Your spaces</h3></div><p class="muted sm jdtx">Free-form journals for anything: a real trading account, a strategy, an idea. Import your real trades from MetaTrader 5, add notes, pictures and voice memos, and see it all as a mind map or a list.</p><div class="jdrow">' + spaceTiles(false) + '</div></section>';
     return h;
   }
-  // One side-scrolling row, newest first. The last tile opens the full list.
+  // One side-scrolling row, newest first: 12 tiles, or as many as reach the right edge of a wide screen. The last tile opens the full list.
   function jdRow(title, key, items, empty) {
-    const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i), top = L.slice(0, 12);
+    const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i);
+    const fit = Math.floor(($('#view').clientWidth - 184) / (key === 'quick' ? 210 : 162)), top = L.slice(0, Math.max(12, fit)), full = fit >= 12 && L.length >= fit;
     return '<section class="jdsec"><div class="jdsh"><h3 class="jdh">' + title + '</h3></div>' +
-      (L.length ? '<div class="jdrow">' + top.map((x, i) => x.html.replace('<button ', '<button style="--i:' + i + '" ')).join('') +
+      (L.length ? '<div class="jdrow' + (full ? ' full' : '') + '">' + top.map((x, i) => x.html.replace('<button ', '<button style="--i:' + i + '" ')).join('') +
         '<button class="wg wmore" data-jsub="' + key + '" style="--i:' + top.length + '"><b>Show more</b><span class="wbot">' + L.length + ' in total</span></button></div>' : '<div class="card muted sm">' + empty + '</div>') + '</section>';
   }
 
