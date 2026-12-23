@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.73.2', BUILD = 'gr-v145';
+  const APP_VERSION = '0.74.0', BUILD = 'gr-v146';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -138,6 +138,9 @@
   const chipSoon = () => { if (!chipRaf) chipRaf = requestAnimationFrame(chipSync); };
   new MutationObserver(chipSoon).observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener('resize', chipSoon);
+  // Computers: scale the main pages with the window so they fill it (used by style.css from 900px up). Never below normal size.
+  const pageZoom = () => document.documentElement.style.setProperty('--z', Math.max(1, Math.min(innerWidth / 1280, innerHeight / 760)).toFixed(3));
+  pageZoom(); window.addEventListener('resize', pageZoom);
   const chipRow = (e) => (e.target.closest ? e.target.closest('.chips') : null);
   document.addEventListener('wheel', (e) => {
     const r = chipRow(e); if (!r || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -580,7 +583,7 @@
     if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active' && !x.old) || L[0]; P.curAcct = pick.id; saveP(); }
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
-    $('#view').innerHTML = '<div class="page midpg"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
+    $('#view').innerHTML = '<div class="page midpg startpg"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
       resumeCard() + '<div class="card" id="ac_box"></div>' +
       '<div class="card sessc"><b>Backtesting session</b><div class="two">' +
       '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button></div></div></div>';
@@ -4457,7 +4460,7 @@
 
   // ---------- plan ----------
   function renderPlan() {
-    $('#view').innerHTML = '<div class="page midpg"><h2>Your plan</h2><div class="card">' + planSummary(P.plan) + '</div><button class="btn" id="p_edit">Edit plan</button></div>';
+    $('#view').innerHTML = '<div class="page midpg planpg"><h2>Your plan</h2><div class="card">' + planSummary(P.plan) + '</div><button class="btn" id="p_edit">Edit plan</button></div>';
     $('#p_edit').onclick = () => startWizard(true);
   }
   async function latestBuild() {
