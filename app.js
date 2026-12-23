@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.66.2', BUILD = 'gr-v133';
+  const APP_VERSION = '0.67.0', BUILD = 'gr-v134';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2888,7 +2888,7 @@
   }
   function recordHist(t, sc) {
     S.hist = S.hist || [];
-    const rec = { id: t.id, at: Date.now(), t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc ? sc.total : null, max: sc ? sc.max : null, onplan: sc ? !sc.mistake : null };
+    const rec = { id: t.id, at: Date.now(), t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc ? sc.total : null, max: sc ? sc.max : null, onplan: sc ? !sc.mistake : null, mood: t.mood || null };
     S.hist.push(rec);
     P.tlog = P.tlog || []; if (!P.tlog.some((x) => x.id === rec.id)) { P.tlog.push(Object.assign({}, rec, { acct: S.acct || null, mode: S.jmode || 'trade', sid: S.vid })); if (P.tlog.length > 5000) P.tlog.shift(); }
     const ac = AC(); if (ac) { ac.tr = ac.tr || []; if (!ac.tr.some((x) => x.id === rec.id)) ac.tr.push({ id: rec.id, t1: rec.t1, pnl: rec.pnl, r: rec.r }); }
@@ -2910,7 +2910,7 @@
   function jmodeModal() {
     modal('<h3>How will you journal this session?</h3><p class="muted sm">Pick before your first trade. You can\'t change it mid-session.</p>' +
       '<div class="jopt" data-jm="trade"><b>After every trade</b><span>Full review each time: checklist, honesty check, score and XP. Slower and strict.</span></div>' +
-      '<div class="jopt" data-jm="end"><b>Once, after the session</b><span>Trade without pop-ups between trades. When you end, you answer a few reflection questions instead. Trades are not scored.</span></div>', 'nodismiss');
+      '<div class="jopt" data-jm="end"><b>Once, after the session</b><span>No review between trades. When you end, you answer a few reflection questions instead. Trades are not scored.</span></div>', 'nodismiss');
     document.querySelectorAll('[data-jm]').forEach((b) => (b.onclick = () => { S.jmode = b.dataset.jm; saveP(); closeModal(); toast(S.jmode === 'trade' ? 'Journaling after every trade' : 'Journaling after the session'); }));
   }
   function sessStats() {
@@ -3278,9 +3278,9 @@
       tb.innerHTML = '<div class="dk"><button class="sell" id="b_sell">Sell</button><button class="buy" id="b_buy">Buy</button></div>';
       $('#b_sell').onclick = () => quickTrade(-1); $('#b_buy').onclick = () => quickTrade(1);
     } else {
-      tb.innerHTML = '<div class="dk open"><div class="oi"><div id="o_dir"></div><div id="o_info" class="muted"></div></div><div id="o_pnl" class="big"></div><button class="ghost2" id="b_edit">SL/TP</button><button class="close" id="b_close">Close</button></div>';
+      tb.innerHTML = '<div class="dk open"><button class="omood" id="b_mood"></button><div class="oi"><div id="o_dir"></div><div id="o_info" class="muted"></div></div><div id="o_pnl" class="big"></div><button class="ghost2" id="b_edit">SL/TP</button><button class="close" id="b_close">Close</button></div>';
       $('#b_close').onclick = () => { pause(); const cg = closeGate(AC()); if (cg) { toast(cg); return; } finishTrade(E.close(S.cur), E.t(S.cur), 'MANUAL'); };
-      $('#b_edit').onclick = editStops; updateOpenPanel();
+      $('#b_edit').onclick = editStops; moodBtn(); updateOpenPanel();
     }
   }
   function updateOpenPanel() {
@@ -3315,6 +3315,30 @@
     drawTradebar(); drawLines(); refreshHud(); saveP(); refreshMarkers();
     if (breach) toast('Daily loss limit reached. Your plan says stop for the day.');
     else if (over) toast('Trade ' + S.dayTrades + ' today. Your limit is ' + plan.risk.maxTrades + '.');
+    if (!P.set.noMood) moodStep();
+  }
+
+  // ---------- mood check, right after entering (Adrian 2026-12-23) ----------
+  // Asked on entry, not after the close, so the trader notices the feeling while it can still change what they do.
+  // One tap saves it on the trade; it is copied to the trade log and the journal entry. Trades without a mood stay valid.
+  const MOODS = [['calm', 'Calm', '&#128524;'], ['confident', 'Confident', '&#128526;'], ['nervous', 'Nervous', '&#128556;'], ['bored', 'Bored', '&#129393;'], ['fomo', 'FOMO', '&#127939;'], ['revenge', 'Revenge', '&#128545;']];
+  const moodOf = (k) => MOODS.find((m) => m[0] === k) || null;
+  function moodBtn() {
+    const b = $('#b_mood'); if (!b || !S.open) return;
+    const m = moodOf(S.open.mood);
+    b.innerHTML = m ? m[2] : '&#128578;'; b.classList.toggle('unset', !m);
+    b.setAttribute('aria-label', m ? 'Mood: ' + m[1] + '. Change' : 'Add your mood'); b.onclick = moodStep;
+  }
+  function moodStep() {
+    const t = S && S.open; if (!t) return;
+    pause();
+    modal('<h3>How do you feel right now?</h3><div class="moods">' + MOODS.map((m) => '<button data-mood="' + m[0] + '" class="' + (t.mood === m[0] ? 'sel' : '') + '"><i aria-hidden="true">' + m[2] + '</i>' + m[1] + '</button>').join('') + '</div><button class="linkb moodskip" id="md_skip">Skip</button>', 'moodsheet');
+    // On phones the sheet opens over Buy/Sell: ignore the tail of a double tap.
+    const at = Date.now(), early = () => Date.now() - at < 350;
+    const done = () => { closeModal(); setTimeout(flushAlerts, 60); };
+    document.querySelectorAll('#modal [data-mood]').forEach((b) => (b.onclick = () => { if (early()) return; t.mood = b.dataset.mood; saveP(); moodBtn(); done(); }));
+    $('#md_skip').onclick = () => { if (!early()) done(); };
+    $('#modal').onclick = (e) => { if (e.target.id === 'modal' && !early()) done(); };
   }
   function editStops() {
     pause(); const t = S.open;
@@ -3397,7 +3421,7 @@
     if (sc.honesty >= 1) P.honest++;
     P.journal.push({ t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc.total, max: sc.max, bonus: sc.bonus, honesty: sc.honesty, verdict: sc.verdict, said, level: sc.mistake ? 1 : 2,
       flags: { incomplete: sc.adherence.comp < 1, risk: !sc.adherence.riskOk, rr: sc.adherence.rrOk === false, limits: !sc.adherence.limitsOk, widened: !sc.adherence.stopOk, manual: t.reason === 'MANUAL' }, note, why: t.note, comp: sc.adherence.comp,
-      at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t), tf: S.tf, dv: DV });
+      at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t), tf: S.tf, dv: DV, mood: t.mood || null });
     if (P.journal.length > 600) P.journal.shift();
     qEvent('review', { onplan: !sc.mistake, honesty: sc.honesty, note });
     { const tl = (P.tlog || []).find((x) => x.id === t.id); if (tl) { const jj = P.journal[P.journal.length - 1]; Object.assign(tl, { score: jj.score, max: jj.max, level: jj.level, flags: jj.flags, verdict: jj.verdict, honesty: jj.honesty, mode: 'trade' }); } }
@@ -3463,8 +3487,8 @@
   function exportTradesCsv(J) {
     const iso = (m) => new Date(m * 60000).toISOString().slice(0, 16).replace('T', ' ');
     const q = (v) => { const x = v == null ? '' : String(v); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
-    const rows = [['Opened (UTC)', 'Closed (UTC)', 'Direction', 'Entry', 'Exit', 'Size', 'P&L', 'R', 'How it ended', 'Session', 'On plan', 'Why', 'Note']];
-    J.forEach((j) => rows.push([iso(j.t0), iso(j.t1), j.dir > 0 ? 'Long' : 'Short', j.entry, j.exit, j.units, j.pnl != null ? j.pnl.toFixed(2) : '', j.r != null ? j.r.toFixed(2) : '', j.reason || '', sessName(j.t0), !j.max ? '' : j.level === 2 ? 'Yes' : 'No', j.why || '', j.note || '']));
+    const rows = [['Opened (UTC)', 'Closed (UTC)', 'Direction', 'Entry', 'Exit', 'Size', 'P&L', 'R', 'How it ended', 'Session', 'On plan', 'Why', 'Note', 'Mood']];
+    J.forEach((j) => rows.push([iso(j.t0), iso(j.t1), j.dir > 0 ? 'Long' : 'Short', j.entry, j.exit, j.units, j.pnl != null ? j.pnl.toFixed(2) : '', j.r != null ? j.r.toFixed(2) : '', j.reason || '', sessName(j.t0), !j.max ? '' : j.level === 2 ? 'Yes' : 'No', j.why || '', j.note || '', (moodOf(j.mood) || [])[1] || '']));
     const blob = new Blob([rows.map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
     const name = 'retest-trades.csv', f = new File([blob], name, { type: 'text/csv' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: 'Retest trades' }).catch(() => {}); return; }
@@ -4045,6 +4069,7 @@
     // 2. the checklist exactly as it was ticked when the trade closed
     const C = j.checks || [], grp = (g, h, lab) => { const r = C.filter((c) => c.g === g); return r.length ? '<h4>' + h + '</h4>' + r.map((c) => '<div class="inl ro"><i class="rbox' + (c.ok ? ' on' : '') + '">' + (c.ok ? '&#10003;' : '') + '</i><span>' + esc(lab ? lab(c.l) : c.l) + '</span></div>').join('') : ''; };
     if (C.length) b += '<div class="dvsec"><h4 class="dvh">Your checklist</h4><div class="chk ro">' + grp('Step', 'Your steps') + grp('Confluence', 'Confluences') + grp('Not true', 'Confirm none of these were true', (l) => l + ' (not true)') + '</div></div>';
+    { const m = moodOf(j.mood); if (m) b += '<div class="dvsec"><h4>How you felt going in</h4><p class="dvtx">' + m[2] + ' ' + m[1] + '</p></div>'; }
     if (j.why) b += '<div class="dvsec"><h4>Why did you take it?</h4><p class="dvtx">' + esc(j.why) + '</p></div>';
     // 3. the review: what was answered, then the result screen
     if (j.said) b += '<div class="dvsec"><h4 class="dvh">Did you follow your plan?</h4><div class="seg ro">' + [['yes', 'Yes, fully'], ['partly', 'Partly'], ['no', 'No']].map((o) => '<button disabled class="' + (j.said === o[0] ? 'sel' : '') + '">' + o[1] + '</button>').join('') + '</div></div>';
@@ -4167,6 +4192,20 @@
       shown.map((j) => '<tr><td>' + fdate(j.t1).slice(5, 16) + '</td><td>' + (j.dir > 0 ? 'Long' : 'Short') + '</td><td>' + px(j.entry) + '</td><td>' + px(j.exit) + '</td><td>' + esc(NM[j.reason] || j.reason || '--') + '</td><td class="' + (j.r > 0 ? 'up' : j.r < 0 ? 'dn' : '') + '">' + (j.r == null ? '--' : j.r.toFixed(2)) + '</td><td class="' + (j.pnl > 0 ? 'up' : j.pnl < 0 ? 'dn' : '') + '">' + fmt(j.pnl, 0) + '</td></tr>').join('') + '</table></div>' +
       (rows.length > 25 ? '<button class="btn ghost" id="th_more" style="margin-top:8px">' + (histAll ? 'Show latest 25' : 'Show all ' + rows.length) + '</button>' : '') + '</div>';
   }
+  // Results by mood. Profit and win rate are open to everyone, average return follows its level 10 gate.
+  // The headline needs MOOD_MIN trades in a mood, so one unlucky trade never becomes "you lose when you're calm".
+  const MOOD_MIN = 5;
+  function moodCard(J, lv) {
+    const rows = MOODS.map((m) => { const a = J.filter((j) => j.mood === m[0]), n = a.length; return n ? { m, n, wr: a.filter((j) => j.pnl > 0).length / n * 100, r: a.reduce((x, j) => x + (+j.r || 0), 0) / n, p: a.reduce((x, j) => x + j.pnl, 0) } : null; }).filter(Boolean);
+    if (!rows.length) return '';
+    const ok = rows.filter((x) => x.n >= MOOD_MIN).sort((a, b) => a.r - b.r), lo = ok[0], hi = ok[ok.length - 1];
+    const say = (x) => ({ fomo: 'you have FOMO', revenge: 'you want revenge' }[x.m[0]] || 'you\'re ' + x.m[1].toLowerCase());
+    const line = !lo ? 'Tag ' + MOOD_MIN + ' trades with the same mood to see what it does to your results.' : ok.length > 1 && lo.r < 0 ? 'You lose most when <em class="dn">' + say(lo) + '</em>.' :
+      ok.length > 1 ? 'You trade best when <em>' + say(hi) + '</em>.' : 'You win <em' + (lo.r < 0 ? ' class="dn"' : '') + '>' + Math.round(lo.wr) + '%</em> of trades when ' + say(lo) + '.';
+    const c = (v) => (v > 0 ? 'up' : v < 0 ? 'dn' : '');
+    return '<div class="card moodc"><b>Results by mood</b><p>' + line + '</p><table class="dt"><tr><th></th><th>n</th><th>WR</th>' + (lv >= 10 ? '<th>Avg Reward</th>' : '') + '<th>Net</th></tr>' +
+      rows.map((x) => '<tr><td>' + x.m[2] + ' ' + x.m[1] + '</td><td>' + x.n + '</td><td>' + Math.round(x.wr) + '%</td>' + (lv >= 10 ? '<td class="' + c(x.r) + '">' + x.r.toFixed(2) + '</td>' : '') + '<td class="' + c(x.p) + '">' + fmt(x.p, 0) + '</td></tr>').join('') + '</table></div>';
+  }
   function statsData(J, lv) {
     const n = J.length; let h = '';
     if (!n) return '<div class="card muted">No trades match these filters.</div>';
@@ -4191,7 +4230,7 @@
     // 20 everything else, breakdowns and CSV export included. All stats are free; Premium adds the growth forecast.
     const pf = gl ? (gw / gl).toFixed(2) : (gw ? '99+' : '--'), nx = STAT_LV.find((x) => lv < x[0]);
     h += '<div class="sboxes">' + sbox('Profit', fmt(net), sgn(net)) + sbox('Win rate', wr.toFixed(0) + '%') + (lv >= 5 ? sbox('Trades', n) : '') +
-      (lv >= 10 ? sbox('Avg return', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Avg return, wins only', (awR >= 0 ? '+' : '') + awR.toFixed(2) + 'R', sgn(awR)) : '') + (lv >= 15 ? sbox('Profit factor', pf) : '') + '</div>';
+      (lv >= 10 ? sbox('Avg return', (exp >= 0 ? '+' : '') + exp.toFixed(2) + 'R', sgn(exp)) + sbox('Avg return, wins only', (awR >= 0 ? '+' : '') + awR.toFixed(2) + 'R', sgn(awR)) : '') + (lv >= 15 ? sbox('Profit factor', pf) : '') + '</div>' + moodCard(J, lv);
     if (nx) return h + '<div class="card lockc">' + LOCK.replace('aria-label="Premium"', 'aria-hidden="true"') + '<span>Level ' + nx[0] + ' unlocks <b>' + nx[1] + '</b></span></div>' + histBtn;
     h += '<button class="morebtn' + (dataMore ? ' open' : '') + '" id="dt_more">' + (dataMore ? 'Show less' : 'Show more') + '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     if (!dataMore) return h + histBtn;
@@ -4581,6 +4620,7 @@
       '<div class="card"><b>Replay defaults</b><label>Starting chart timeframe</label><select id="st_tf">' + tfOpts + '</select><label>Chart crosshair (follows your finger)</label><select id="st_cr"><option value="0"' + (P.set.cross ? '' : ' selected') + '>Off</option><option value="1"' + (P.set.cross ? ' selected' : '') + '>On</option></select><label>Starting playback speed</label><select id="st_sp">' + spOpts + '</select>' +
       '<label>Stop-loss on new trades</label><select id="st_sl"><option value="1"' + (P.set.noSL ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noSL ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
+      '<label>Mood check after entering</label><select id="st_mood"><option value="1"' + (P.set.noMood ? '' : ' selected') + '>On</option><option value="0"' + (P.set.noMood ? ' selected' : '') + '>Off</option></select>' +
       '<button class="btn ghost" id="st_ind" style="margin-top:12px">Indicators&hellip;</button></div>' +
       '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
@@ -4597,6 +4637,7 @@
     $('#st_cr').onchange = () => { P.set.cross = $('#st_cr').value === '1'; saveP(); toast('Saved'); };
     $('#st_sp').onchange = () => { P.set.speed = +$('#st_sp').value; speedI = P.set.speed; saveP(); toast('Saved'); };
     $('#st_sl').onchange = () => { P.set.noSL = $('#st_sl').value === '0'; saveP(); toast('Saved'); };
+    $('#st_mood').onchange = () => { P.set.noMood = $('#st_mood').value === '0'; saveP(); toast('Saved'); };
     $('#st_tp').onchange = () => { P.set.noTP = $('#st_tp').value === '0'; saveP(); toast('Saved'); };
     $('#st_ind').onclick = openInd; bindKbUI();
     $('#p_addimg').onclick = () => $('#p_imgfile').click();
