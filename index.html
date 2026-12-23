@@ -8,132 +8,37 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
-<title>Retest: Practice Sticking to Your Trading Plan</title>
-<meta name="description" content="Retest is a backtesting app and trading journal for your phone and computer. Write your trading plan, practice it on replayed charts with simulated money, and see how well you follow it.">
+<title>Retest: Free Backtesting App &amp; Trading Journal</title>
+<meta name="description" content="Retest is a free backtesting app and trading journal. Replay charts candle by candle, practice prop firm challenges with simulated money, import MetaTrader 5 or CSV data, and journal every trade. Works on iPhone, Android and desktop.">
 <link rel="canonical" href="https://retest.fly/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Retest">
-<meta property="og:title" content="Retest: Practice Sticking to Your Trading Plan">
-<meta property="og:description" content="Write your trading plan, practice it on replayed charts, and see how well you follow it. On your phone, with simulated money.">
-<meta property="og:url" content="https://retest.fly/"><meta property="og:image" content="https://retest.fly/site/share.png">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<script>
-/* One address, two faces. retest.fly shows the website to new visitors and the app to everyone who already uses it.
-   The app stays at this address on purpose: home-screen shortcuts, sign-in and data saved on the device all belong to it.
-   App when: opened from the home screen, ?app, back from checkout or an update (?premium ?tip ?r), or this browser has used Retest before.
-   ?site always shows the website. */
-(function () {
-  var q = new URLSearchParams(location.search), H = document.documentElement, used = false, saved = false, home = navigator.standalone === true;
-  try { home = home || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch (e) {}
-  try { for (var i = 0; i < localStorage.length; i++) if (/^(goldreplay|retest)\./.test(localStorage.key(i))) used = true; } catch (e) {}
-  var app = !q.has('site') && (home || used || q.has('app') || q.has('premium') || q.has('tip') || q.has('r'));
-  window.RETEST_APP = app;
-  if (app) {
-    try { localStorage.setItem('retest.app', '1'); saved = true; } catch (e) {}
-    if (saved && q.has('app')) history.replaceState(null, '', location.pathname);
-    H.className = 'is-app';
-    document.write('<link rel="stylesheet" href="style.css"><link rel="preconnect" href="https://www.gstatic.com"><link rel="preconnect" href="https://firestore.googleapis.com"><link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"><link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"><link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js">');
-  } else {
-    H.className = used || home ? 'is-site known' : 'is-site';
-    document.querySelector('meta[name=viewport]').content = 'width=device-width,initial-scale=1';
-    document.write('<link rel="stylesheet" href="site/site.css">');
-  }
-})();
-</script>
-<noscript><link rel="stylesheet" href="site/site.css"></noscript>
-<style>html{background:#141619}.is-app #site{display:none}</style>
+<meta property="og:title" content="Retest: Free Backtesting App &amp; Trading Journal">
+<meta property="og:description" content="Replay charts candle by candle, practice with simulated money, follow your trading plan and journal every trade. Free, on phone and web.">
+<meta property="og:url" content="https://retest.fly/"><meta property="og:image" content="https://retest.fly/icon-512.png">
+<meta name="twitter:card" content="summary">
 <script type="application/ld+json">
-{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://retest.fly/#site", "name": "Retest", "url": "https://retest.fly/"}, {"@type": "WebApplication", "@id": "https://retest.fly/#app", "name": "Retest", "url": "https://retest.fly/", "applicationCategory": "FinanceApplication", "applicationSubCategory": "Trading backtesting and trading journal", "operatingSystem": "Web, iOS, Android", "browserRequirements": "Requires JavaScript", "image": "https://retest.fly/icon-512.png", "screenshot": "https://retest.fly/site/replay.webp", "description": "Retest is a backtesting app and trading journal for your phone and computer. Write your trading plan, practice it on replayed charts with simulated money, and see how well you follow it.", "featureList": ["Candle-by-candle chart replay for backtesting", "Trading plan checklist and plan-adherence tracking", "Trading journal per trade or per session", "Simulated prop firm challenge and funded accounts", "Import MetaTrader 5 and CSV candle data", "Stats: win rate, profit factor, average return", "Indicators, drawing tools and economic news calendar"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "Adrian Chanchev"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Retest free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Practicing, journaling, stats and importing your own data are free. Premium is free for early users right now too. Later it will cost €3.99 per month, and the first 100 subscribers keep €2.99 per month while subscribed."}}, {"@type": "Question", "name": "Do I need to install anything?", "acceptedAnswer": {"@type": "Answer", "text": "No. Retest runs in the browser. To open it like an app, add it to your home screen: on iPhone, open retest.fly in Safari, tap Share, then Add to Home Screen. On Android, open the Chrome menu and tap Add to Home screen."}}, {"@type": "Question", "name": "Do I need an account?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, a free one, with an email address or Google. It keeps your plan, journal and progress saved and in sync between your phone and computer. You must be 18 or older."}}, {"@type": "Question", "name": "Which markets can I practice on?", "acceptedAnswer": {"@type": "Answer", "text": "The built-in practice market has made-up prices that behave like a real chart. To replay a real market such as forex, gold (XAUUSD), indices or crypto, export its candle history from MetaTrader 5 or use a CSV file, and import it. Imported files stay on your device."}}, {"@type": "Question", "name": "Can I practice for a prop firm challenge?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. You can set up a simulated challenge with your own profit targets, drawdown limits, news rules and payout rules, then trade through its phases to a funded stage. Opening one costs gold, which you earn in the app by trading to your plan."}}, {"@type": "Question", "name": "Does Retest use real money or give trading advice?", "acceptedAnswer": {"@type": "Answer", "text": "No. Retest is for practice. It is not a broker, it never places real trades and it gives no financial advice. Doing well in practice does not mean you will make money in a real market."}}]}]}
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebSite","@id":"https://retest.fly/#site","name":"Retest","url":"https://retest.fly/"},
+{"@type":"WebApplication","@id":"https://retest.fly/#app","name":"Retest","url":"https://retest.fly/","applicationCategory":"FinanceApplication","applicationSubCategory":"Trading backtesting and trading journal","operatingSystem":"Web, iOS, Android","browserRequirements":"Requires JavaScript","image":"https://retest.fly/icon-512.png","description":"Free trading backtesting app and trading journal. Replay charts candle by candle, practice with simulated money, track plan adherence and journal every trade.","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"author":{"@type":"Person","name":"Adrian Chanchev"}}
+]}
 </script>
+<link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js">
+<link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js">
+<link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js">
 </head><body>
-<div id="site">
-<header class="wrap top">
-<a class="brand" href="./?site"><img src="icon-192.png" alt="" width="34" height="34">Retest</a>
-<nav aria-label="Main"><a href="#how">How it works</a><a href="#features">Features</a><a href="#price">Price</a><a href="#faq">Questions</a></nav>
-<a class="btn small quiet" href="./?app">Open Retest</a>
-</header>
-<main>
-<div class="wrap hero">
-<h1>Practice sticking to your trading plan.</h1>
-<div class="say"><p>Retest replays charts candle by candle, on your phone or computer. You trade them with simulated money, and it scores how well you followed your own rules.</p>
-<a class="btn" data-go href="./?app">Start free</a></div>
-</div>
-<div class="play" id="try">
-<canvas id="replay" role="img" aria-label="A small price chart you can play forward. Price has just broken above a gold line."></canvas>
-<div class="wrap desk" id="desk"><noscript><p>Turn on JavaScript to try the replay here.</p></noscript></div>
-</div>
-
-<section class="wrap" id="how">
-<h2>Know if you broke your rules, before you know if you won</h2>
-<ol class="steps">
-<li><h3>1. Write your plan</h3><p>What must be true before you enter, when you stay out, and how much you risk.</p><div class="crop"><div><img src="site/plan.webp" width="640" height="1385" loading="lazy" alt="The plan page in Retest: three entry steps, one reason not to enter, and risk limits"></div></div></li>
-<li><h3>2. Trade the replay</h3><p>Pick a day and play it forward. You can’t see what comes next, so you decide like you would live.</p><div class="crop"><div class="low"><img src="site/replay.webp" width="640" height="1385" loading="lazy" alt="A replayed chart in Retest with an open trade, its stop loss and its target"></div></div></li>
-<li><h3>3. Review it honestly</h3><p>When a trade closes, you tick what was true at entry. Only then do you see the result.</p><div class="crop"><div class="low"><img src="site/checklist.webp" width="640" height="1385" loading="lazy" alt="The Trade closed checklist in Retest, with a Reveal result button"></div></div></li>
-</ol>
-</section>
-
-<section class="wrap" id="features">
-<div class="row">
-<div class="txt"><h2>A journal that fills itself in</h2><p>Every practice trade is saved for you. Review it, and Retest also records whether it was on plan. Do that after each trade, or write one reflection at the end of the session.</p><p>Win rate, profit factor and average return build up as you go. More stats unlock as you level up.</p></div>
-<figure class="shot"><div><img src="site/stats.webp" width="640" height="1385" loading="lazy" alt="The Journal and Data page in Retest with level, win rate, trades and profit factor"></div><figcaption>Example account with made-up trades.</figcaption></figure>
-</div>
-</section>
-<section class="wrap">
-<div class="row flip">
-<div class="txt"><h2>Small goals that build discipline</h2><p>The Bounty Board gives you things to work on, like five trades in a row that fully follow your plan, or sitting through a long session with just one trade.</p><p>Clear them to earn gold and climb from rank E to rank S.</p></div>
-<figure class="shot"><div><img src="site/bounties.webp" width="640" height="1385" loading="lazy" alt="The Bounty Board in Retest, with missions pinned to a wooden board"></div></figure>
-</div>
-</section>
-<section class="wrap">
-<h2>Also in Retest</h2>
-<div class="also">
-<div><h3>Prop firm practice</h3><p>Build a simulated challenge with your firm’s targets, drawdown limits, news rules and payouts, and trade it through to the funded stage.</p></div>
-<div><h3>Full charts</h3><p>Timeframes from one minute to one day, 26 indicators, drawing tools and a news calendar.</p></div>
-<div><h3>Trades from a screenshot</h3><p>Add a trade you took somewhere else from a picture of it. The picture is read on your own device.</p></div>
-<div><h3>Phone and computer in sync</h3><p>Sign in on both and your plan, journal and progress follow you.</p></div>
-</div>
-</section>
-
-<section class="wrap market">
-<h2>Start on made-up prices, or bring real ones</h2>
-<div class="txt"><p>The built-in practice market is generated. It moves like a real chart, but it isn’t one, so nobody can remember what happened next.</p><p style="margin-top:14px">To replay a real market, import its history from MetaTrader 5 or a CSV file. That is free, and the file stays on your device.</p></div>
-</section>
-
-<section class="wrap" id="price">
-<h2>Free to practice</h2>
-<div class="price">
-<div><h3>Retest</h3><p class="big">Free</p><ul><li>Chart replay and the practice market</li><li>Your own MetaTrader 5 or CSV data</li><li>Trading plan, checklist and journal</li><li>Stats that unlock with your level</li><li>Simulated prop firm challenges</li><li>3 indicators at a time</li></ul></div>
-<div class="prem"><h3>Premium</h3><p class="big">Free for early users</p><ul><li>Bounty Board and ranks</li><li>Growth forecast, worked out from your own stats</li><li>Unlimited indicators</li></ul><p class="fine">Later, Premium will cost €3.99 a month. The first 100 subscribers keep €2.99 a month while subscribed.</p></div>
-</div>
-</section>
-
-<section class="wrap maker">
-<h2>Who makes Retest</h2>
-<p>Retest is made by Adrian Chanchev, in Bulgaria. The idea is one place where traders learn, practice and evolve into who they know they can become.</p>
-<p>It’s new and it changes every week. If something is broken or missing, use the Feedback button in the app or write to <a href="mailto:adrian.chanchev@gmail.com">adrian.chanchev@gmail.com</a>.</p>
-</section>
-
-<section class="wrap" id="faq">
-<h2>Questions</h2>
-<div class="faq">
-<details><summary>Is Retest free?</summary><p>Yes. Practicing, journaling, stats and importing your own data are free. Premium is free for early users right now too. Later it will cost €3.99 per month, and the first 100 subscribers keep €2.99 per month while subscribed.</p></details>
-<details><summary>Do I need to install anything?</summary><p>No. Retest runs in the browser. To open it like an app, add it to your home screen: on iPhone, open retest.fly in Safari, tap Share, then Add to Home Screen. On Android, open the Chrome menu and tap Add to Home screen.</p></details>
-<details><summary>Do I need an account?</summary><p>Yes, a free one, with an email address or Google. It keeps your plan, journal and progress saved and in sync between your phone and computer. You must be 18 or older.</p></details>
-<details><summary>Which markets can I practice on?</summary><p>The built-in practice market has made-up prices that behave like a real chart. To replay a real market such as forex, gold (XAUUSD), indices or crypto, export its candle history from MetaTrader 5 or use a CSV file, and import it. Imported files stay on your device.</p></details>
-<details><summary>Can I practice for a prop firm challenge?</summary><p>Yes. You can set up a simulated challenge with your own profit targets, drawdown limits, news rules and payout rules, then trade through its phases to a funded stage. Opening one costs gold, which you earn in the app by trading to your plan.</p></details>
-<details><summary>Does Retest use real money or give trading advice?</summary><p>No. Retest is for practice. It is not a broker, it never places real trades and it gives no financial advice. Doing well in practice does not mean you will make money in a real market.</p></details>
-</div>
-</section>
-
-<div class="wrap end"><h2>Your next session can be the one where you follow every rule.</h2><a class="btn" data-go href="./?app">Start free</a></div>
-</main>
-<footer class="wrap foot"><p>Retest is a practice tool with simulated money. It is not a broker and gives no financial advice. For people aged 18 and over.</p><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="mailto:adrian.chanchev@gmail.com">Contact</a></footer>
-</div>
-<script>
-if (window.RETEST_APP) {
-  document.getElementById('site').remove();
-  document.write('<div id="app"><div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><p class="muted sm">Loading&hellip;</p></div></div><div id="modal"></div><div id="toast"></div>' + ["lightweight-charts.js", "engine.js", "indicators.js", "news.js", "patterns.js", "csvdata.js", "practice.js", "sync.js", "tradeocr.js", "app.js"].map(function (s) { return '<script src="' + s + '"><\/script>'; }).join(''));
-} else document.write('<script src="site/site.js"><\/script>');
-</script>
+<div id="app"><div class="center seo-intro"><div class="logo">&#9672;</div><h1>Retest</h1><p class="muted">Free backtesting app and trading journal. Replay charts candle by candle, practice with simulated money, follow your trading plan and journal every trade.</p><p class="muted sm">Loading&hellip; <a href="about.html">About Retest, features and FAQ</a></p><noscript><p>Retest needs JavaScript to run. <a href="about.html">Read about Retest</a>.</p></noscript></div></div><div id="modal"></div><div id="toast"></div>
+<script src="lightweight-charts.js"></script>
+<script src="engine.js"></script>
+<script src="indicators.js"></script>
+<script src="news.js"></script>
+<script src="patterns.js"></script>
+<script src="csvdata.js"></script>
+<script src="practice.js"></script>
+<script src="sync.js"></script>
+<script src="tradeocr.js"></script>
+<script src="app.js"></script>
 <!-- Cloudflare Web Analytics (cookie-free visit counts) --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "d90f8000c7074541a6546d77c8e34eb3"}'></script>
 </body></html>
