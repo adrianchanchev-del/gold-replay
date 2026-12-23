@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.70.1', BUILD = 'gr-v139';
+  const APP_VERSION = '0.71.0', BUILD = 'gr-v140';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -98,6 +98,65 @@
   if (window.visualViewport) { visualViewport.addEventListener('resize', kbLift); visualViewport.addEventListener('scroll', kbLift); }
   document.addEventListener('focusin', () => setTimeout(kbLift, 50));
   document.addEventListener('focusout', () => setTimeout(kbLift, 120));
+  // ---------- option rows (.chips) scroll left to right, never wrap (Adrian 2026-12-23) ----------
+  // Works for every .chips row by itself: swipe on a phone; wheel or click-and-drag with a mouse. A fade shows which side has more.
+  const chipRows = document.getElementsByClassName('chips');
+  let chipRaf = 0, chipTap = null, chipDrag = null;
+  function chipFade(r) {
+    const more = r.scrollWidth - r.clientWidth;
+    r.classList.toggle('fl', more > 1 && r.scrollLeft > 1); r.classList.toggle('fr', more > 1 && r.scrollLeft < more - 1);
+  }
+  // Scroll the row (not the page) until this chip is fully visible, with a bit of the next one showing.
+  function chipShow(r, c, smooth) {
+    const a = r.getBoundingClientRect(), b = c.getBoundingClientRect(), pad = 36;
+    const d = b.left < a.left + pad ? b.left - a.left - pad : b.right > a.right - pad ? b.right - a.right + pad : 0;
+    if (d) r.scrollBy({ left: d, behavior: smooth ? 'smooth' : 'auto' });
+  }
+  // If the row happens to end right between two chips it looks complete. Nudge the spacing so one is visibly cut off.
+  const CHIP_FIT = [[14, 8], [14, 6], [14, 10], [14, 12], [12, 8], [12, 6], [12, 10], [16, 8], [16, 10], [16, 12], [16, 14]]; // side padding, gap
+  function chipFit(r) {
+    if (r.scrollWidth - r.clientWidth <= 1) return;
+    const cut = () => { const e = r.getBoundingClientRect().right; return [...r.children].some((c) => { const b = c.getBoundingClientRect(); return e - b.left >= 30 && b.right - e >= 14; }); };
+    if (cut()) return;
+    r.classList.add('fit');
+    for (const [p, g] of CHIP_FIT) { r.style.setProperty('--cp', p + 'px'); r.style.setProperty('--cg', g + 'px'); if (cut()) return; }
+    r.classList.remove('fit');
+  }
+  function chipSync() {
+    chipRaf = 0;
+    for (const r of chipRows) {
+      if (!r._chips && r.clientWidth) {
+        r._chips = true; chipFit(r); r.addEventListener('scroll', () => chipFade(r), { passive: true });
+        // Many screens redraw after a tap: keep the row where it was. Otherwise start at the chosen option.
+        const on = r.querySelectorAll('.chip.on');
+        if (chipTap && chipTap.key === r.textContent && Date.now() - chipTap.t < 1000) r.scrollLeft = chipTap.left;
+        if (on.length === 1) chipShow(r, on[0]);
+      }
+      chipFade(r);
+    }
+  }
+  const chipSoon = () => { if (!chipRaf) chipRaf = requestAnimationFrame(chipSync); };
+  new MutationObserver(chipSoon).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('resize', chipSoon);
+  const chipRow = (e) => (e.target.closest ? e.target.closest('.chips') : null);
+  document.addEventListener('wheel', (e) => {
+    const r = chipRow(e); if (!r || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const more = r.scrollWidth - r.clientWidth; if (more <= 1 || (e.deltaY < 0 ? r.scrollLeft <= 0 : r.scrollLeft >= more - 1)) return; // at the end the page scrolls as usual
+    e.preventDefault(); r.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 30 : 1);
+  }, { passive: false });
+  document.addEventListener('pointerdown', (e) => { const r = chipRow(e); chipDrag = r && e.pointerType === 'mouse' && e.button === 0 ? { r, x: e.clientX, left: r.scrollLeft, moved: false } : null; });
+  document.addEventListener('pointermove', (e) => {
+    if (!chipDrag) return; if (!(e.buttons & 1)) { chipDrag = null; return; }
+    const d = e.clientX - chipDrag.x; if (Math.abs(d) > 5) chipDrag.moved = true;
+    if (chipDrag.moved) chipDrag.r.scrollLeft = chipDrag.left - d;
+  });
+  document.addEventListener('click', (e) => {
+    const dr = chipDrag; chipDrag = null;
+    if (dr && dr.moved) { e.preventDefault(); e.stopPropagation(); return; } // the end of a drag is not a tap
+    const r = chipRow(e), c = r && e.target.closest('.chip'); if (!c) return;
+    chipTap = { key: r.textContent, left: r.scrollLeft, t: Date.now() };
+    setTimeout(() => { if (r.isConnected) chipShow(r, c, true); }, 0);
+  }, true);
   function closeModal() { const m = $('#modal'); m.classList.remove('on'); m.innerHTML = ''; }
   // Menus and info sheets: a tap on the dimmed area around the sheet closes it.
   // keep() can stop it (e.g. while there is unsaved text in a box).
