@@ -9,7 +9,8 @@ Retest is a practice and learning tool. It is not a broker, it never places real
 - Built-in practice market: generated (made-up) price data ready to trade instantly, no setup.
 - Your own market data: import candle history exported from MetaTrader 5 or any CSV file, for forex, gold (XAUUSD), indices, crypto or any instrument you have data for. Imported files stay on your device.
 - Simulated accounts: a practice account, plus prop firm style challenge and funded account stages, all with simulated money.
-- Trading journal: journal after every trade or once after a session, with notes, reflections and screenshots. Add trades from a screenshot (read on the device).
+- Trading journal: journal after every trade or once after a session, with notes, reflections and screenshots. Import real trade history from MetaTrader 5, or add trades from a screenshot (both read on the device).
+- Mood check: right after entering a trade, tag how you feel (calm, confident, nervous, bored, FOMO, revenge) and later see results by mood. Can be switched off.
 - Trading plan and rules: write your plan; Retest checks each trade against it and tracks plan adherence and discipline.
 - Stats: win rate, profit factor, drawdown, risk and more in the Journal & Data tab, unlocked by levels as you practice.
 - Charts: candlestick and other chart types, many timeframes, indicators, drawing tools (trend lines, levels, shapes), and an economic news calendar on the chart.
