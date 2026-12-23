@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.73.1', BUILD = 'gr-v144';
+  const APP_VERSION = '0.73.2', BUILD = 'gr-v145';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -3609,7 +3609,7 @@
     document.querySelectorAll('#view [data-jsub]').forEach((b) => (b.onclick = () => { jdSub = b.dataset.jsub; renderStats(); top(); }));
     const dm = $('#dt_more'); if (dm) dm.onclick = () => { dataMore = !dataMore; renderStats(); };
     const ps = $('#pro_stats'); if (ps) ps.onclick = () => needPro('Growth forecast');
-    bindForecast(); jdW = innerWidth; fitLast();
+    bindForecast(); fitLast();
     const dc = $('#dt_csv'); if (dc) dc.onclick = () => exportTradesCsv(filteredTrades());
     const tm = $('#th_more'); if (tm) tm.onclick = () => { histAll = !histAll; renderStats(); };
     document.querySelectorAll('[data-df]').forEach((el) => (el.onchange = () => { P.set.dfil = Object.assign(dataFilter(), { [el.dataset.df]: el.value }); saveP(); renderStats(); }));
@@ -3630,8 +3630,6 @@
     h += '<section class="jdsec"><div class="jdsh"><h3 class="jdh">Your spaces</h3></div><p class="muted sm jdtx">Free-form journals for anything: a real trading account, a strategy, an idea. Import your real trades from MetaTrader 5, add notes, pictures and voice memos, and see it all as a mind map or a list.</p><div class="jdrow">' + spaceTiles(false) + '</div></section>';
     return h;
   }
-  // Tiles in a row: 12, or as many as a wide screen fits next to the "Show more" tile (style.css stretches them to the edge).
-  const rowMax = (w) => Math.max(12, Math.floor(($('#view').clientWidth - 22) / (w + 10)) - 1);
   // Wide screens: the latest trades fill the gap under the stats, next to the taller forecast. Rows that don't fit whole are hidden.
   function fitLast() {
     const box = $('#jd_last'); if (!box) return;
@@ -3640,11 +3638,10 @@
     rows.forEach((r) => { if (r.getBoundingClientRect().bottom > end) r.hidden = true; else n++; });
     box.classList.toggle('off', n < 3);
   }
-  let jdW = 0;
-  window.addEventListener('resize', () => { if (tab !== 'stats' || jdSub) return; fitLast(); if (Math.abs(innerWidth - jdW) > 150 && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) renderStats(); });
+  window.addEventListener('resize', () => { if (tab === 'stats' && !jdSub) fitLast(); });
   // One side-scrolling row, newest first. The last tile opens the full list.
   function jdRow(title, key, items, empty) {
-    const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i), top = L.slice(0, rowMax(key === 'quick' ? 200 : 152));
+    const L = items.map((x, i) => Object.assign({ i }, x)).sort((a, b) => (b.at || 0) - (a.at || 0) || b.i - a.i), top = L.slice(0, 12);
     return '<section class="jdsec"><div class="jdsh"><h3 class="jdh">' + title + '</h3></div>' +
       (L.length ? '<div class="jdrow">' + top.map((x, i) => x.html.replace('<button ', '<button style="--i:' + i + '" ')).join('') +
         '<button class="wg wmore" data-jsub="' + key + '" style="--i:' + top.length + '"><b>Show more</b><span class="wbot">' + L.length + ' in total</span></button></div>' : '<div class="card muted sm">' + empty + '</div>') + '</section>';
@@ -3761,7 +3758,7 @@
       N.map((n) => '<rect x="' + (n.x - x0) + '" y="' + (n.y - y0) + '" width="220" height="120" rx="24" fill="' + (n.t === 'text' ? MMC[n.c || 0] : n.t === 'trade' ? (trCalc(n.tr || {}).win ? '#1d3631' : '#3d2427') : '#2e3440') + '" stroke="#3a3f48" stroke-width="' + Math.max(3, w / 90) + '"/>').join('') + '</svg>';
   }
   function spaceTiles(all) {
-    const L = (P.spaces || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)), top = all ? L : L.slice(0, rowMax(180) - 1);
+    const L = (P.spaces || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)), top = all ? L : L.slice(0, 12);
     return '<button class="wg spnew" data-spnew style="--i:0"><span class="spplus">+</span><b>New space</b></button>' +
       top.map((s, i) => '<button class="wg sptile" data-sp="' + esc(s.id) + '" style="--i:' + (i + 1) + '">' + spaceMini(s) + '<b class="spn">' + esc(s.name) + '</b><span class="wbot">' + plural((s.nodes || []).length, 'item') + (s.at ? ' &middot; ' + dayLabel(dayKey(s.at)) : '') + '</span></button>').join('') +
       (!all && L.length > top.length ? '<button class="wg wmore" data-jsub="spaces"><b>Show more</b><span class="wbot">' + L.length + ' in total</span></button>' : '');
