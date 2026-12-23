@@ -1246,12 +1246,7 @@ html.sa #mmx{padding-top:40px}
   .jdrow>.wg{flex:1 0 152px;max-width:300px}
   .jdrow>.wnote{flex-basis:200px}
   .jdrow>.sptile,.jdrow>.spnew{flex-basis:180px}
-  .smenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:none;border-radius:0}
-  .smrow{background:var(--card);border:0;border-radius:14px;padding:18px 16px}
+  /* New session, Plan and Settings: one centered column, not columns side by side (Adrian 2026-12-23). Premium keeps the full width. */
+  .midpg:not(:has(>.prem.sp-cur)){max-width:760px;margin-inline:auto}
   .smrow:hover{background:var(--raise)}
-  .startpg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:stretch}
-  .startpg>*{grid-column:1/-1}
-  .startpg>#ac_box{grid-column:1}.startpg>.sessc{grid-column:2}
-  .psecs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0 32px}
 }
-@media (min-width:1600px){.smenu{grid-template-columns:repeat(3,minmax(0,1fr))}}
