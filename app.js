@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.70.0', BUILD = 'gr-v138';
+  const APP_VERSION = '0.70.1', BUILD = 'gr-v139';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -2925,7 +2925,7 @@
   // Shared "Wrapped" card (Adrian 2026-12-21): emoji, title, one headline line, a big number that counts up, then tiles.
   // Used by the end-of-session recap and the Journal & Data detail sheets.
   function wrapHTML(o) {
-    let h = '<div class="rcap">' + (o.emo ? '<div class="rcemo">' + o.emo + '</div>' : '') + '<h2 class="rctitle">' + o.title + '</h2>' + (o.sub ? '<p class="rcsub">' + o.sub + '</p>' : '');
+    let h = '<div class="rcap"><h2 class="rctitle">' + o.title + '</h2>' + (o.sub ? '<p class="rcsub">' + o.sub + '</p>' : '');
     if (o.big != null) h += '<div class="rcbig ' + (o.bigCls || '') + '" style="--d:.2s"><u' + (o.bigTo != null && isFinite(o.bigTo) ? ' data-cu="' + o.bigTo + '"' : '') + '>' + o.big + '</u>' + (o.bigSub ? '<span>' + o.bigSub + '</span>' : '') + '</div>';
     if (o.extra) h += o.extra;
     if (o.tiles && o.tiles.length) h += (o.lbl ? '<div class="rclbl">' + o.lbl + '</div>' : '') + '<div class="rctiles">' + o.tiles.map((t, i) => '<div class="rctile' + (t.hot ? ' hot' : '') + '" style="--d:' + (0.35 + i * 0.08).toFixed(2) + 's"><i>' + t.l + '</i><b class="' + (t.cls || '') + '">' + t.v + '</b>' + (t.chip || '') + '</div>').join('') + '</div>';
@@ -2968,7 +2968,6 @@
     { const w = M.find((m) => m[0] === 'wr'), d = w && delta(w); if (d > 0.5) top = w; }
     const win = st.n && st.net > 0;
     const title = live ? 'Session in progress' : !st.n ? 'Session done' : win ? 'Congrats on this session!' : top ? 'Nice work this session' : 'Session done. You showed up.';
-    const emo = live ? '&#9201;' : !st.n ? '&#9749;' : win ? '&#127881;' : top ? '&#128170;' : '&#127793;';
     const sub = !st.n ? (live ? 'No trades yet. Wait for your setup.' : 'No trades this time. Sitting on your hands is a skill too.') : top ? SHEAD[top[0]](dfmt(top, delta(top))) + '.' :
       !avg ? 'Your first recorded session. Next time you\'ll see how you compare.' : win ? 'A green session. Keep stacking them.' : 'Red sessions teach the most. Review, then go again.';
     const tiles = M.filter((m) => m[0] !== 'ret' && m[0] !== 'net').map((m) => {
@@ -2978,7 +2977,7 @@
     const nx = STAT_LV.find((x) => lv < x[0]), hasRet = has(st.ret);
     let foot = st.n && tiles.length && avg ? '<p class="rcfoot">Arrows compare with your average of ' + plural(avg.count, 'session') + '.</p>' : '';
     if (st.n && nx) foot += '<p class="rcfoot">Level ' + nx[0] + ' unlocks ' + nx[1].toLowerCase() + '.</p>';
-    return { html: wrapHTML({ emo, title, sub, big: st.n ? (hasRet ? pct2(st.ret) : fmt(st.net)) : null, bigTo: hasRet ? st.ret : st.net, bigSub: hasRet ? fmt(st.net) : null, bigCls: st.net >= 0 ? 'up' : 'dn',
+    return { html: wrapHTML({ title, sub, big: st.n ? (hasRet ? pct2(st.ret) : fmt(st.net)) : null, bigTo: hasRet ? st.ret : st.net, bigSub: hasRet ? fmt(st.net) : null, bigCls: st.net >= 0 ? 'up' : 'dn',
       extra: S && !live && S.endCoins && S.endCoins.total > 0 ? '<div class="rcgold" style="--d:.3s">+' + S.endCoins.total.toFixed(2) + ' gold</div>' : '', lbl: st.n ? 'You also had' : '', tiles: st.n ? tiles : [], foot }),
       fmt: hasRet ? pct2 : (v) => fmt(v) };
   }
@@ -3457,7 +3456,7 @@
     modal('<h3>Score: ' + sc.total + '/' + sc.max + (sc.bonus ? ' <span class=\"up\">+' + sc.bonus + ' bonus</span>' : '') + '</h3>' +
       sc.rows.map((r) => '<div class=\"srow\"><span>' + esc(r.label) + '</span><b class=\"' + (r.got >= r.max ? 'up' : 'dn') + '\">' + (r.bonus ? '+' : '') + r.got + (r.bonus ? '' : '/' + r.max) + '</b></div>').join('') +
       '<div class=\"srow hon\"><span><b>Honesty</b> &middot; ' + hl + '</span><b class=\"' + (sc.honesty === 2 ? 'up' : sc.honesty === 0 ? 'dn' : '') + '\">' + sc.honesty + '/2</b></div>' +
-      '<p class=\"vt\">' + vtxt + '</p><div class=\"xpline\">+' + gain + ' XP' + (coinGain ? ' &middot; +' + coinGain + ' coins' : ' &middot; no coins (plan not fully followed)') + ' &middot; Level ' + lvAfter + (lvAfter > lvBefore ? ' &#127881; LEVEL UP' : '') + ' &middot; Clean streak ' + P.streak + '</div>' +
+      '<p class=\"vt\">' + vtxt + '</p><div class=\"xpline\">+' + gain + ' XP' + (coinGain ? ' &middot; +' + coinGain + ' coins' : ' &middot; no coins (plan not fully followed)') + ' &middot; Level ' + lvAfter + (lvAfter > lvBefore ? ' (level up!)' : '') + ' &middot; Clean streak ' + P.streak + '</div>' +
       '<button class=\"btn big\" id=\"rs_ok\">Continue</button>', 'tall nodismiss');
     $('#rs_ok').onclick = () => { closeModal(); setTimeout(flushAlerts, 60); drawTradebar(); const risk = (S.dayStartBal - S.balance) >= S.dayStartBal * P.plan.risk.dailyLoss / 100; if (risk) toast('Daily loss limit hit. Plan says stop for today.'); };
   }
@@ -4171,13 +4170,12 @@
     const d = tradeCandles(j);
     // Wrapped card: what happened, compared with your average trade
     const oth = (P.journal || []).filter((x) => x !== j && isFinite(x.r)), avgR = oth.length ? oth.reduce((a, x) => a + x.r, 0) / oth.length : null, full = j.max && j.score >= j.max;
-    const emo = j.reason === 'TP' ? '&#127919;' : j.pnl > 0 ? '&#128176;' : full || j.said === 'yes' ? '&#128737;&#65039;' : '&#129521;';
     const sub = avgR != null && j.r - avgR > 0.05 ? 'This trade made <em>' + (j.r - avgR).toFixed(2) + 'R</em> more than your average trade.' : full ? 'You followed your plan to the letter.' :
       j.pnl < 0 && j.said === 'yes' ? 'A loss with the plan followed is still a good trade.' : j.pnl > 0 ? 'Money in the bank. Was it by the plan?' : 'Every trade is data. Read it back below.';
     const tiles = [j.max ? { l: 'Plan score', v: j.score + '/' + j.max, cls: full ? 'up' : 'dn', hot: full } : null, j.honesty != null ? { l: 'Honesty', v: ['None', 'Accountable', 'Fully honest'][j.honesty], cls: j.honesty === 2 ? 'up' : j.honesty === 0 ? 'dn' : '' } : null,
       j.said ? { l: 'Followed plan', v: { yes: 'Yes', partly: 'Partly', no: 'No' }[j.said], cls: j.said === 'yes' ? 'up' : j.said === 'no' ? 'dn' : '' } : null,
       avgR != null ? { l: 'Your avg trade', v: rr2(avgR), chip: '<span class="rcchip ' + (j.r >= avgR ? 'up' : 'dn') + '">' + (j.r >= avgR ? '&#9650; ' : '&#9660; ') + Math.abs(j.r - avgR).toFixed(2) + 'R</span>' } : null].filter(Boolean);
-    let b = wrapHTML({ emo, title: esc(rsn || ((j.dir > 0 ? 'Long' : 'Short') + ' trade')), sub, big: rr2(j.r), bigTo: j.r, bigSub: fmt(j.pnl), bigCls: sgnc(j.r), tiles }) + 
+    let b = wrapHTML({ title: esc(rsn || ((j.dir > 0 ? 'Long' : 'Short') + ' trade')), sub, big: rr2(j.r), bigTo: j.r, bigSub: fmt(j.pnl), bigCls: sgnc(j.r), tiles }) + 
       '<div class="tmeta muted sm">' + (d.tf ? '<span class="tf on">' + tfLabel(d.tf) + '</span>' : '') + esc(rsn) + ' &middot; ' + fdate(j.t0).slice(0, 16) + ' to ' + (fdate(j.t1).slice(0, 10) === fdate(j.t0).slice(0, 10) ? fdate(j.t1).slice(11, 16) : fdate(j.t1).slice(0, 16)) + ' &middot; ' + esc(sessName(j.t0)) + ' &middot; ' + esc(acctName(acct)) + '</div>' + tradeChart(j, d);
     // 2. the checklist exactly as it was ticked when the trade closed
     const C = j.checks || [], grp = (g, h, lab) => { const r = C.filter((c) => c.g === g); return r.length ? '<h4>' + h + '</h4>' + r.map((c) => '<div class="inl ro"><i class="rbox' + (c.ok ? ' on' : '') + '">' + (c.ok ? '&#10003;' : '') + '</i><span>' + esc(lab ? lab(c.l) : c.l) + '</span></div>').join('') : ''; };
@@ -4210,7 +4208,7 @@
   }
   function noteSheet(k) {
     const n = (P.qnotes || [])[k]; if (!n) return;
-    detailSheet({ title: '', sub: 'Quick note' + (n.at ? ' &middot; ' + whenIrl(n.at) : ''), body: wrapHTML({ emo: '&#128221;', title: 'Note to self', sub: 'Written at <em>' + fmt(n.px) + '</em>, chart time ' + fdate(n.t).slice(0, 16) + '.', extra: '<div class="dvnote">' + esc(n.text) + '</div>' }), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
+    detailSheet({ title: '', sub: 'Quick note' + (n.at ? ' &middot; ' + whenIrl(n.at) : ''), body: wrapHTML({ title: 'Note to self', sub: 'Written at <em>' + fmt(n.px) + '</em>, chart time ' + fdate(n.t).slice(0, 16) + '.', extra: '<div class="dvnote">' + esc(n.text) + '</div>' }), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
       del: () => { if (confirm('Delete this note?')) { P.qnotes.splice(k, 1); if (S && S.notes) S.notes = S.notes.filter((x) => x !== n && x.at !== n.at); saveP(); closeModal(); renderStats(); } } });
   }
   // Level gates for Journal & Data stats (Adrian 2026-12-18): the next locked one is shown as a hint.
@@ -4325,7 +4323,7 @@
     const histBtn = '<button class="linkrow" data-jsub="history"><span>Trade history</span><em>' + plural(n, 'trade') + '</em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
     { // Wrapped-style headline: your last 10 trades vs your average (Adrian 2026-12-21)
       const wAll = J.filter((j) => j.pnl > 0).length / n * 100, L10 = J.slice(-10), w10 = L10.filter((j) => j.pnl > 0).length / L10.length * 100, d = w10 - wAll;
-      h += '<div class="card sthero"><div class="rcemo">' + (n < 15 ? '&#127793;' : d >= 1 ? '&#128293;' : d <= -1 ? '&#129482;' : '&#128200;') + '</div><p>' +
+      h += '<div class="card sthero"><p>' +
         (n < 15 ? plural(n, 'trade') + ' logged. At 15 you\'ll see how your recent form compares.' : d >= 1 ? 'Your last 10 trades won <em>' + Math.round(w10) + '%</em>, ' + Math.round(d) + '% above your average.' :
           d <= -1 ? 'Your last 10 trades won <em class="dn">' + Math.round(w10) + '%</em>, ' + Math.round(-d) + '% below your average. Time to slow down?' : 'Your last 10 trades match your average win rate of <em>' + Math.round(wAll) + '%</em>.') + '</p></div>';
     }
