@@ -58,7 +58,11 @@ figure{margin:0}
 .also{display:grid;grid-template-columns:repeat(2,1fr);gap:32px 56px;margin-top:40px}
 .also p{margin-top:6px}
 
-.market{display:grid;grid-template-columns:1fr 1fr;gap:20px 72px}
+.market{display:grid;grid-template-columns:1fr 400px;gap:40px 72px;align-items:center}
+.market .txt{display:grid;gap:18px}
+.ways{background:var(--card);border-radius:28px}
+.ways>div{padding:30px 32px;display:grid;gap:8px}
+.ways>div+div{border-top:1px solid var(--line)}
 .price{display:grid;grid-template-columns:1fr 1fr;margin-top:40px;background:var(--card);border-radius:28px}
 .price>div{padding:36px;display:grid;gap:14px;align-content:start}
 .price>div+div{border-left:1px solid var(--line)}
