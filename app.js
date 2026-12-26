@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.74.3', BUILD = 'gr-v149';
+  const APP_VERSION = '0.75.0', BUILD = 'gr-v150';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1241,6 +1241,14 @@
     const wr = W.length / H.length * 100, ar = W.reduce((x, h) => x + h.r, 0) / W.length;
     const mult = Math.round((1 + wr * 0.01 + Math.max(0, ar - 1) / 0.02 * 0.01) * 100) / 100;
     return { n: W.length, mult, wr, ar, total: Math.round(W.length * mult * 100) / 100 };
+  }
+  // Once-per-session journaling earns XP too, but less than a full review (~50 XP a trade). Adrian 2026-12-26.
+  // Only the first `cap` trades of a session count, and a session without trades earns nothing, so it can't be farmed.
+  const END_XP = { trade: 10, answer: 5, cap: 10, minLen: 8 };
+  function endModeXp(notes) {
+    const n = Math.min((S.hist || []).length, END_XP.cap); if (!n) return 0;
+    const a = ['learned', 'changes', 'other'].filter((k) => notes && (notes[k] || '').trim().length >= END_XP.minLen).length;
+    return n * END_XP.trade + a * END_XP.answer;
   }
   function ensureEcon() {
     P.coins = P.coins || 0; P.accts = P.accts || [];
@@ -3002,8 +3010,8 @@
   // ---------- journal mode, session stats ----------
   function jmodeModal() {
     modal('<h3>How will you journal this session?</h3><p class="muted sm">Pick before your first trade. You can\'t change it mid-session.</p>' +
-      '<div class="jopt" data-jm="trade"><b>After every trade</b><span>Full review each time: checklist, honesty check, score and XP. Slower and strict.</span></div>' +
-      '<div class="jopt" data-jm="end"><b>Once, after the session</b><span>No review between trades. When you end, you answer a few reflection questions instead. Trades are not scored.</span></div>', 'nodismiss');
+      '<div class="jopt" data-jm="trade"><b>After every trade</b><span>Full review each time: checklist, honesty check, score and full XP. Slower and strict.</span></div>' +
+      '<div class="jopt" data-jm="end"><b>Once, after the session</b><span>No review between trades. When you end, you answer a few reflection questions instead. Trades are not scored, so you earn less XP: ' + END_XP.trade + ' per trade (first ' + END_XP.cap + ' trades) and ' + END_XP.answer + ' per answer.</span></div>', 'nodismiss');
     document.querySelectorAll('[data-jm]').forEach((b) => (b.onclick = () => { S.jmode = b.dataset.jm; saveP(); closeModal(); toast(S.jmode === 'trade' ? 'Journaling after every trade' : 'Journaling after the session'); }));
   }
   function sessStats() {
@@ -3049,7 +3057,7 @@
     o.count = L.length; return o;
   }
   // The Wrapped card for one session's stats vs the average of the others. done = true once the session is over.
-  function sessWrap(st, avg, live) {
+  function sessWrap(st, avg, live, xp) {
     const has = (v) => v != null && isFinite(v), lv = E.levelFor(P.xp || 0);
     const M = SMET.filter((m) => lv >= m[4] && has(st[m[0]]) && (st.n || m[0] === 'n' || m[0] === 'net'));
     const dfmt = (m, d) => (m[0] === 'wr' || m[0] === 'score' ? Math.round(Math.abs(d)) + '%' : m[0] === 'ret' ? Math.abs(d).toFixed(2) + '%' : m[0] === 'pf' ? Math.abs(d).toFixed(2) : m[0] === 'totR' || m[0] === 'avgR' ? Math.abs(d).toFixed(2) + 'R' : m[2](Math.abs(d)));
@@ -3070,11 +3078,11 @@
     let foot = st.n && tiles.length && avg ? '<p class="rcfoot">Arrows compare with your average of ' + plural(avg.count, 'session') + '.</p>' : '';
     if (st.n && nx) foot += '<p class="rcfoot">Level ' + nx[0] + ' unlocks ' + nx[1].toLowerCase() + '.</p>';
     return { html: wrapHTML({ title, sub, big: st.n ? (hasRet ? pct2(st.ret) : fmt(st.net)) : null, bigTo: hasRet ? st.ret : st.net, bigSub: hasRet ? fmt(st.net) : null, bigCls: st.net >= 0 ? 'up' : 'dn',
-      extra: S && !live && S.endCoins && S.endCoins.total > 0 ? '<div class="rcgold" style="--d:.3s">+' + S.endCoins.total.toFixed(2) + ' gold</div>' : '', lbl: st.n ? 'You also had' : '', tiles: st.n ? tiles : [], foot }),
+      extra: (S && !live && S.endCoins && S.endCoins.total > 0 ? '<div class="rcgold" style="--d:.3s">+' + S.endCoins.total.toFixed(2) + ' gold</div>' : '') + (xp ? '<div class="rcgold" style="--d:.4s">+' + xp + ' XP' + (E.levelFor((P.xp || 0) + xp) > lv ? ' &middot; Level ' + E.levelFor((P.xp || 0) + xp) + '!' : '') + '</div>' : ''), lbl: st.n ? 'You also had' : '', tiles: st.n ? tiles : [], foot }),
       fmt: hasRet ? pct2 : (v) => fmt(v) };
   }
-  function statsModal(st, avg, done) {
-    const w = sessWrap(st, avg, false);
+  function statsModal(st, avg, xp, done) {
+    const w = sessWrap(st, avg, false, xp);
     modal(w.html + '<button class="btn big" id="st_done">Done</button>', 'rcsheet nodismiss'); $('#st_done').onclick = done;
     countUp(w.fmt);
   }
@@ -3566,12 +3574,13 @@
       closeModal();
       const st = sessStats(), prev = sessAvg(P.sessLog);
       S.endCoins = S.jmode === 'end' ? endModeCoins() : null;
-      const fin = (notes) => statsModal(st, prev, () => {
+      const fin = (notes) => { const xp = S.jmode === 'end' ? endModeXp(notes) : 0; statsModal(st, prev, xp, () => {
+        P.xp = (P.xp || 0) + xp;
         if (S.endCoins && S.endCoins.total > 0) coinTx(S.endCoins.total, 'Session wins (' + S.endCoins.n + ')');
         P.sessLog = P.sessLog || []; P.sessLog.push({ st, notes, at: Date.now(), t0: S.startT, t1: E.t(S.cur), vid: S.vid, acct: S.acct || null, mode: S.jmode || 'trade' }); if (P.sessLog.length > 100) P.sessLog.shift();
         qEvent('session', { hist: S.hist || [], notes, vid: S.vid, mins: E.t(S.cur) - (S.startT || E.t(S.cur)) });
         P.sessionsDone++; P.session = null; S = null; saveP(); closeModal(); showTab('replay');
-      });
+      }); };
       if (S.jmode === 'end') reflectModal(fin); else fin(null);
     }
   }
