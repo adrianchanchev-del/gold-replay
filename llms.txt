@@ -1,10 +1,12 @@
 # Retest
 
-> Retest is a free trading backtesting app and trading journal that runs in the browser and on phones (iPhone and Android, added to the home screen). Traders replay charts candle by candle, practice trading with simulated money, follow a written trading plan, and journal every trade or session. Website: https://retest.fly
+> Retest is trading, gamified: a free backtesting app and trading journal built as a game. It runs in the browser and on phones (iPhone and Android, added to the home screen). Players trade simulated charts candle by candle with simulated money, take on bounties, climb from rank E to rank S, and look back at why they made each decision. Website: https://retest.fly
 
-Retest is a practice and learning tool. It is not a broker, it never places real trades, and it gives no financial advice or profit promises. Its mission: a trader hub where traders learn, practice and evolve.
+Retest does not tell players which strategy to use: they write their own plan and make every decision themselves. It is not a broker, it never places real trades, and it gives no financial advice or profit promises. Its mission: a trader hub where traders learn, practice and evolve.
 
 ## What Retest does
+- Bounty Board: new bounties every day in six categories (discipline, patience, risk, journal, variety, grind). Clearing them earns gold and rank points, from rank E up to rank S. Free for everyone.
+- For complete beginners: explanations of what each part of trading is are being developed. They are not in the game yet.
 - Backtesting / chart replay: prices play forward candle by candle so you can practice entries, exits, stop losses and take profits without seeing the future.
 - Built-in practice market: generated (made-up) price data ready to trade instantly, no setup. Retest does not have the funding to license real chart data yet; real charts are a goal with no date.
 - Your own market data: import candle history exported from MetaTrader 5 or any CSV file, for forex, gold (XAUUSD), indices, crypto or any instrument you have data for. Imported files stay on your device.
@@ -20,8 +22,8 @@ Retest is a practice and learning tool. It is not a broker, it never places real
 New and intermediate traders who want to practice a strategy, prepare for a prop firm challenge, build discipline and keep a trading journal, on their phone or computer.
 
 ## Price
-- Core practice features are free.
-- Retest Premium (Bounty Board and ranks, growth forecast, unlimited indicators) is free for early users right now. Later it will cost €3.99 per month; the first 100 subscribers keep €2.99 per month while subscribed.
+- The whole game is free, including the Bounty Board and every rank.
+- Retest Premium (growth forecast, unlimited indicators, and looks: titles, board styles, chart themes) is free for early users right now. Later it will cost €3.99 per month; the first 100 subscribers keep €2.99 per month while subscribed.
 
 ## Key pages
 - Website, features, price and FAQ: https://retest.fly/

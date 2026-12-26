@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.76.0', BUILD = 'gr-v152';
+  const APP_VERSION = '0.78.0', BUILD = 'gr-v154';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -500,6 +500,7 @@
   function showTab(t) {
     tab = t; pause();
     const live = !!S && !atStart; // a session is on screen in the Replay tab
+    pageTheme(t === 'replay' && live);
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
     if (!(t === 'replay' && live) && fsNow()) fsExit();
     if (t !== 'replay') destroyChart();
@@ -817,7 +818,7 @@
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
   const pro = () => sActive() || !window.Sync || !Sync.pro || Sync.pro();
   // Premium perks (Adrian 2026-12-18): all stats are free behind levels; levels themselves are not a Premium perk.
-  const PERKS = [['Growth forecast', 'Pick a starting amount and see where your account could go, built from the stats you have unlocked. It gets more accurate as you level up.'], ['Bounty Board and ranks', 'Take on bounties, earn gold and climb from rank E to S. Higher ranks mean harder bounties and real stakes.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.']];
+  const PERKS = [['Growth forecast', 'Pick a starting amount and see where your account could go, built from the stats you have unlocked. It gets more accurate as you level up.'], ['Bounty Board and ranks', 'Take on bounties, earn gold and climb from rank E to S. Higher ranks mean harder bounties and real stakes.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.'], ['Looks', 'Titles, Bounty Board styles and chart themes.']];
   // Small icons: a lock on things Premium unlocks, a crown for Premium itself.
   const LOCK = '<svg class="lockic" viewBox="0 0 24 24" aria-label="Premium"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
   const CROWN = '<svg class="crownic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg>';
@@ -832,6 +833,36 @@
       '<button class="btn big" id="np_go">See Premium</button><button class="btn ghost big" id="np_x">Not now</button>');
     $('#np_x').onclick = closeModal; tapOut();
     $('#np_go').onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
+  }
+  // ---- looks (Premium): titles, board styles, chart themes. Data in looks.js, choice in P.look, picked in Settings > Looks ----
+  // look(k) is what to show right now: without Premium it falls back to the free look, but the choice stays saved.
+  const LK = window.RTLOOKS;
+  const look = (k) => (pro() && P && P.look && P.look[k]) || '';
+  const lookPlate = (id) => LK.plate(id); // title badge as HTML, '' for no title
+  const chartTheme = () => LK.chart(look('chart'));
+  // Volume bars keep any color the user picked; only the default green and red follow the theme.
+  const themed = (c) => (c === '#26a69a' ? chartTheme().up : c === '#ef5350' ? chartTheme().dn : c);
+  const boardCls = () => { const b = look('board'); return b && LK.BOARDS.some((x) => x[0] === b) ? ' bd-' + b : ''; };
+  // The page around the chart takes the theme's background, so the chart never sits in a box of another color.
+  const pageTheme = (on) => { const id = on ? chartTheme().id : ''; if (id) document.documentElement.dataset.cth = id; else delete document.documentElement.dataset.cth; };
+  function setLook(k, id) {
+    if (id && !pro()) { needPro('Looks'); return false; }
+    P.look = Object.assign({}, P.look); if (id) P.look[k] = id; else delete P.look[k];
+    saveP(); return true;
+  }
+  const lookTile = (k, id, name, pic) => '<button class="lktile' + (look(k) === id ? ' on' : '') + '" data-lk="' + k + '" data-id="' + id + '" aria-pressed="' + (look(k) === id) + '">' + pic + '<span>' + (id ? lockIf() : '') + name + '</span></button>';
+  const chartTiles = () => '<div class="chips lkrow">' + LK.CHARTS.map((c) => lookTile('chart', c.id, c.name, LK.chartPic(c))).join('') + '</div>';
+  const looksHtml = () => '<div class="card lkcard"><b>Looks</b><h4>Title</h4><p class="muted sm">Shows next to your rank on the Bounty Board.</p>' +
+    '<div class="chips lkrow">' + [['', 'No title']].concat(LK.TITLES).map((t) => '<button class="lkt' + (look('title') === t[0] ? ' on' : '') + '" data-lk="title" data-id="' + t[0] + '" aria-pressed="' + (look('title') === t[0]) + '">' + (t[0] ? lockIf() + lookPlate(t[0]) : '<span class="tplate none">No title</span>') + '</button>').join('') + '</div>' +
+    '<h4>Bounty Board</h4><div class="chips lkrow">' + LK.BOARDS.map((b) => lookTile('board', b[0], b[1], LK.boardPic(b[0]))).join('') + '</div>' +
+    '<h4>Chart</h4>' + chartTiles() + '</div>';
+  function bindLooks(root, done) {
+    requestAnimationFrame(() => root.querySelectorAll('.lkrow').forEach((r) => { const on = r.querySelector('.on'); if (on) chipShow(r, on); })); // start each row at the chosen look
+    root.querySelectorAll('[data-lk]').forEach((b) => (b.onclick = () => {
+      if (!setLook(b.dataset.lk, b.dataset.id)) return;
+      root.querySelectorAll('[data-lk="' + b.dataset.lk + '"]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+      if (done) done();
+    }));
   }
   // Every change to the gold balance goes through here so it shows up in the gold history.
   function coinTx(d, why) {
@@ -1144,7 +1175,7 @@
     else if (cool) h += '<p class="muted sm center2">Back on the board in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</p>';
     else h += '<button class="btn big" id="q_take">Accept bounty</button>';
     h += '<button class="btn ghost big" id="q_x">Close</button>';
-    modal(h, 'tall qsheet'); tapOut();
+    modal(h, 'tall qsheet' + boardCls()); tapOut();
     $('#q_x').onclick = closeModal;
     const pn = $('#q_pin'); if (pn) pn.onclick = () => { x.pin = x.pin ? 0 : Date.now(); saveP(); qPins(); questSheet(d); };
     const tk = $('#q_take'); if (tk) tk.onclick = () => qAccept(d);
@@ -1190,17 +1221,18 @@
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + '<span class="qtk">' + esc(d.task) + '</span>' +
         '<span class="qcat">' + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
     };
-    let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; inactive') : '') + '</b>' +
+    let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; inactive') : '') + '</b>' + lookPlate(look('title')) +
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + new Date(q.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '. Clear a 3-star S mission to extend.' : 'Clear a 3-star S mission to make S active again.') + '</span>') +
-      '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span></div>' +
+      '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' +
       '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
-      '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
+      '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood' + boardCls() + '"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
       sealed.map((z) => '<button class="qcard sealed" data-seal="' + z[0] + '"><i class="qpin"></i><div class="qwax">' + z[0] + '</div><span class="qtk">' + z[1] + ' sealed</span></button>').join('') +
       (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div></div>' +
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
       '</div>';
     $('#view').innerHTML = h;
+    $('#q_looks').onclick = () => { setPage = 'looks'; showTab('settings'); };
     document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
     document.querySelectorAll('[data-qc]').forEach((b) => (b.onclick = () => { qCat = b.dataset.qc; renderBoard(); }));
     document.querySelectorAll('[data-seal]').forEach((b) => (b.onclick = () => toast('Reach rank ' + QRANKS[qRi(b.dataset.seal) - 1] + ' to break this seal')));
@@ -1622,23 +1654,23 @@
   }
   function mountChart() {
     destroyChart();
-    const LW = window.LightweightCharts;
+    const LW = window.LightweightCharts, TH = chartTheme(); pageTheme(true);
     chart = LW.createChart($('#chart'), {
-      autoSize: true, layout: { background: { color: '#141619' }, textColor: '#8d929a', fontSize: 11, panes: { separatorColor: '#24272c' }, attributionLogo: false },
-      grid: { vertLines: { color: '#1a1d21' }, horzLines: { color: '#1a1d21' } },
+      autoSize: true, layout: { background: { color: TH.bg }, textColor: TH.tx, fontSize: 11, panes: { separatorColor: TH.sep }, attributionLogo: false },
+      grid: { vertLines: { color: TH.grid }, horzLines: { color: TH.grid } },
       localization: { priceFormatter: (p) => p.toFixed(E.DEC) },
-      timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6, borderColor: '#2a2e39', barSpacing: 9, minBarSpacing: 3 },
-      rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.08, bottom: 0.14 } }, ...crossOpts(!!(P.set && P.set.cross)),
+      timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6, borderColor: TH.axis, barSpacing: 9, minBarSpacing: 3 },
+      rightPriceScale: { borderColor: TH.axis, scaleMargins: { top: 0.08, bottom: 0.14 } }, ...crossOpts(!!(P.set && P.set.cross)),
     });
     PZ.k = 1; PZ.off = 0; man = false;
-    const ct = ctype(), UP = '#26a69a', DN = '#ef5350';
-    const look = ct === 'hollow' ? [LW.CandlestickSeries, { upColor: 'rgba(0,0,0,0)', downColor: DN, borderVisible: true, borderUpColor: UP, borderDownColor: DN, wickUpColor: UP, wickDownColor: DN }]
+    const ct = ctype(), UP = TH.up, DN = TH.dn;
+    const ser = ct === 'hollow' ? [LW.CandlestickSeries, { upColor: 'rgba(0,0,0,0)', downColor: DN, borderVisible: true, borderUpColor: UP, borderDownColor: DN, wickUpColor: UP, wickDownColor: DN }]
       : ct === 'bars' || ct === 'hlc' ? [LW.BarSeries, { upColor: UP, downColor: DN, openVisible: ct === 'bars', thinBars: false }]
-      : ct === 'line' || ct === 'step' ? [LW.LineSeries, { color: '#4f8cff', lineWidth: 2, lineType: ct === 'step' ? 1 : 0, crosshairMarkerRadius: 3 }]
-      : ct === 'area' ? [LW.AreaSeries, { lineColor: '#4f8cff', topColor: 'rgba(79,140,255,.35)', bottomColor: 'rgba(79,140,255,0)', lineWidth: 2 }]
-      : ct === 'baseline' ? [LW.BaselineSeries, { baseValue: { type: 'price', price: 0 }, topLineColor: UP, topFillColor1: 'rgba(38,166,154,.28)', topFillColor2: 'rgba(38,166,154,.04)', bottomLineColor: DN, bottomFillColor1: 'rgba(239,83,80,.04)', bottomFillColor2: 'rgba(239,83,80,.28)', lineWidth: 2 }]
+      : ct === 'line' || ct === 'step' ? [LW.LineSeries, { color: TH.line, lineWidth: 2, lineType: ct === 'step' ? 1 : 0, crosshairMarkerRadius: 3 }]
+      : ct === 'area' ? [LW.AreaSeries, { lineColor: TH.line, topColor: hexA(TH.line, 0.35), bottomColor: hexA(TH.line, 0), lineWidth: 2 }]
+      : ct === 'baseline' ? [LW.BaselineSeries, { baseValue: { type: 'price', price: 0 }, topLineColor: UP, topFillColor1: hexA(UP, 0.28), topFillColor2: hexA(UP, 0.04), bottomLineColor: DN, bottomFillColor1: hexA(DN, 0.04), bottomFillColor2: hexA(DN, 0.28), lineWidth: 2 }]
       : [LW.CandlestickSeries, { upColor: UP, downColor: DN, borderVisible: false, wickUpColor: UP, wickDownColor: DN }];
-    series = chart.addSeries(look[0], Object.assign(look[1], {
+    series = chart.addSeries(ser[0], Object.assign(ser[1], {
       priceLineVisible: true,
       priceFormat: { type: 'price', precision: E.DEC, minMove: 1 / E.SC },
       // price-axis wheel zoom / pan is applied on top of the automatic range
@@ -1674,12 +1706,14 @@
   }
   function setCtype(t) {
     if (!S || t === ctype()) return; P.set.ctype = t; saveP();
-    const view = captureView(); mountChart(); loadTF(view); drawLines(); refreshHud();
+    reChart();
     const r = $('#c_ct'); if (r) r.innerHTML = CTICON[ctype()];
     toast(ctName());
   }
+  function reChart() { const view = captureView(); mountChart(); loadTF(view); drawLines(); refreshHud(); }
   function openCtypes() {
-    modal('<div class="ihead"><h3>Chart type</h3><button class="ib" id="ct_x" title="Close">' + UI.close + '</button></div><div class="ctlist">' + CTYPES.map((x) => '<button class="ctrow' + (x[0] === ctype() ? ' on' : '') + '" data-ct="' + x[0] + '"><span class="ctic">' + CTICON[x[0]] + '</span>' + x[1] + '</button>').join('') + '</div>', 'ind ctsheet');
+    modal('<div class="ihead"><h3>Chart type</h3><button class="ib" id="ct_x" title="Close">' + UI.close + '</button></div><div class="ctlist">' + CTYPES.map((x) => '<button class="ctrow' + (x[0] === ctype() ? ' on' : '') + '" data-ct="' + x[0] + '"><span class="ctic">' + CTICON[x[0]] + '</span>' + x[1] + '</button>').join('') + '</div><h4>Theme</h4>' + chartTiles(), 'ind ctsheet');
+    bindLooks($('#modal'), reChart);
     $('#ct_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
     document.querySelectorAll('[data-ct]').forEach((b) => (b.onclick = () => { closeModal(); setCtype(b.dataset.ct); }));
   }
@@ -1689,7 +1723,7 @@
     const L = (P.ind || []).map((e, i) => ({ e, i, d: RT.DEF[e.type] })).filter((x) => x.d);
     const open = !!(P.set && P.set.lgOpen), more = L.length > 2 && !open ? L.length - 2 : 0;
     el.classList.toggle('open', open);
-    el.innerHTML = (more ? L.slice(0, 2) : L).map(({ e, i, d }) => '<span class="lgc' + (e.on ? '' : ' off') + '"><button class="lgn" data-lg="' + i + '" title="Settings"><i style="background:' + e.col[d.outs[0].k] + '"></i>' + esc(RT.label(e)) + '</button><button class="lge" data-lgon="' + i + '" title="' + (e.on ? 'Hide' : 'Show') + '" aria-label="' + (e.on ? 'Hide ' : 'Show ') + esc(d.short) + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + (e.on ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" opacity=".4"/><path d="M4 4l16 16"/>') + '</svg></button></span>').join('') + (more ? '<button class="lgc lgm" id="lg_more">+' + more + ' more</button>' : L.length > 2 ? '<button class="lgc lgm" id="lg_more">Show less</button>' : '');
+    el.innerHTML = (more ? L.slice(0, 2) : L).map(({ e, i, d }) => '<span class="lgc' + (e.on ? '' : ' off') + '"><button class="lgn" data-lg="' + i + '" title="Settings"><i style="background:' + (d.pane === 'vol' ? themed(e.col[d.outs[0].k]) : e.col[d.outs[0].k]) + '"></i>' + esc(RT.label(e)) + '</button><button class="lge" data-lgon="' + i + '" title="' + (e.on ? 'Hide' : 'Show') + '" aria-label="' + (e.on ? 'Hide ' : 'Show ') + esc(d.short) + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + (e.on ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" opacity=".4"/><path d="M4 4l16 16"/>') + '</svg></button></span>').join('') + (more ? '<button class="lgc lgm" id="lg_more">+' + more + ' more</button>' : L.length > 2 ? '<button class="lgc lgm" id="lg_more">Show less</button>' : '');
     const lm = $('#lg_more'); if (lm) lm.onclick = (ev) => { ev.stopPropagation(); P.set.lgOpen = !open; saveP(); drawLegend(); };
     el.querySelectorAll('[data-lg]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); pause(); openInd(+b.dataset.lg); }));
     el.querySelectorAll('[data-lgon]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const e = P.ind[+b.dataset.lgon]; e.on = !e.on; saveP(); buildInd(); }));
@@ -1829,6 +1863,7 @@
     baseline: svg(Pa('M3 12H21', 'stroke-dasharray="2 2"') + Pa('M3 15L8 8L13 16L21 9')),
   };
   const UI = {
+    brush: svg(Pa('M20 4L11.5 12.5M14 15L9 10') + Pa('M9.5 12.5c-3 0-4 2-4 4 0 1.5-1 2.5-2 3 3.5 1 8.5.5 8.5-4')),
     chat: svg(Pa('M4 5H20V16H10L6 20V16H4Z') + Pa('M8 9.5H16M8 12.5H13')),
     cross: svg(Pa('M12 3V9M12 15V21M3 12H9M15 12H21')),
     pencil: svg(Pa('M4 20L5 15L16 4L20 8L9 19Z') + Pa('M14 6L18 10')),
@@ -2640,7 +2675,7 @@
     if (sel && !hit && d.type !== 'brush' && d.type !== 'highlighter') {
       // handles: hollow rings like TradingView, a bit bigger for fingers; grey when the drawing is locked
       const hr = touchy ? 6.5 : 5;
-      ctx.save(); ctx.fillStyle = '#141619'; ctx.strokeStyle = d.lock ? '#787b86' : isPos(d) ? '#4f8cff' : col; ctx.lineWidth = 2;
+      ctx.save(); ctx.fillStyle = chartTheme().bg; ctx.strokeStyle = d.lock ? '#787b86' : isPos(d) ? '#4f8cff' : col; ctx.lineWidth = 2;
       (isPos(d) ? handlePts(d).map(proj).filter(Boolean) : Q).slice(0, 14).forEach((q) => { ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, 6.3); ctx.fill(); ctx.stroke(); }); ctx.restore();
     }
   }
@@ -3083,7 +3118,7 @@
       const top = g.e.reduce((p, c) => (NEWS_IMP[c.imp] > NEWS_IMP[p.imp] ? c : p)), col = NCOL[top.imp], fut = g.t > now;
       if (fut && top.imp === 'high') { ctx.strokeStyle = 'rgba(239,83,80,.28)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, y - 20); ctx.stroke(); ctx.setLineDash([]); }
       ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 6.3);
-      if (fut) { ctx.fillStyle = '#141619'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); }
+      if (fut) { ctx.fillStyle = chartTheme().bg; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); }
       if (x - lastX > 44) { ctx.fillStyle = '#9aa4b2'; ctx.fillText(top.short + (g.e.length > 1 ? ' +' + (g.e.length - 1) : ''), x, y - 13); lastX = x; }
       if (mx != null && my != null && Math.abs(mx - x) < 10 && my > y - 24 && my < y + 12) hov = { x, g };
     });
@@ -3241,7 +3276,7 @@
       const pi = d.pane === 'own' ? ++pane : 0, out = [];
       d.outs.forEach((o) => {
         if (e.hide[o.k]) return;
-        const col = e.col[o.k] || o.color, ps = d.pane === 'vol' ? { priceScaleId: 'vol' } : {};
+        const col = d.pane === 'vol' ? themed(e.col[o.k] || o.color) : e.col[o.k] || o.color, ps = d.pane === 'vol' ? { priceScaleId: 'vol' } : {};
         let ser;
         if (o.kind === 'hist') ser = chart.addSeries(LW.HistogramSeries, Object.assign({ color: col, priceLineVisible: false, lastValueVisible: d.pane === 'own', priceFormat: d.pane === 'vol' ? { type: 'volume' } : undefined }, ps), pi);
         else ser = chart.addSeries(LW.LineSeries, Object.assign({ color: o.alpha ? hexA(col, o.alpha) : col, lineWidth: e.w, lineStyle: o.dash ? 2 : 0, lineVisible: !o.dots, pointMarkersVisible: !!o.dots, pointMarkersRadius: 1.6, priceLineVisible: false, lastValueVisible: d.pane === 'own', crosshairMarkerVisible: false }, ps), pi);
@@ -3261,7 +3296,7 @@
       let r; try { r = def.calc(HIST, e.inp); } catch (x) { return; }
       s.forEach(({ k, ser, o, col }) => {
         let data = r[k] || [];
-        if (o.kind === 'hist') data = data.map((p) => ({ time: p.time, value: p.value, color: hexA(((p.up != null ? p.up : p.value >= 0) ? col : (e.col[o.k + '_neg'] || o.neg || col)), o.alpha || 0.85) }));
+        if (o.kind === 'hist') data = data.map((p) => ({ time: p.time, value: p.value, color: hexA(((p.up != null ? p.up : p.value >= 0) ? col : (def.pane === 'vol' ? themed(e.col[o.k + '_neg'] || o.neg || col) : e.col[o.k + '_neg'] || o.neg || col)), o.alpha || 0.85) }));
         ser.setData(data);
       });
     });
@@ -5141,8 +5176,8 @@
   }
   // Settings is a menu: each row opens its own page with a Back button.
   let setPage = null;
-  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
-  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium' };
+  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['looks', 'Looks'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
+  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium', 'Looks': 'looks' };
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
     const cards = [...pg.querySelectorAll(':scope > .card')], have = {};
@@ -5186,7 +5221,7 @@
       '<button class="btn ghost" id="st_ind" style="margin-top:12px">Indicators&hellip;</button></div>' +
       '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
-      (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
+      looksHtml() + (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
       '<div class="card"><b>About</b><p><a class="btn ghost sm" href="./?site" target="_blank" rel="noopener">Retest website</a></p>' + (tipOn() ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Donate</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
@@ -5212,6 +5247,7 @@
     document.querySelectorAll('[data-rmimg]').forEach((b) => (b.onclick = () => { const a = loadImgs(); a.splice(+b.dataset.rmimg, 1); saveImgs(a); renderSettings(); }));
     document.querySelectorAll('[data-view]').forEach((im) => (im.onclick = () => showImg(+im.dataset.view)));
     if (window.Sync) window.Sync.bind($);
+    bindLooks($('.lkcard'));
     $('#p_unstick').onclick = () => { resetMovables(); toast('Panels reset'); };
     settingsNav();
     $('#p_reset').onclick = () => { modal('<h3>Reset everything?</h3><p>Deletes your plan, XP and journal on this device.</p><div class="tbtns"><button class="ghost2" id="rs_n">Cancel</button><button class="sell" id="rs_y">Delete</button></div>'); $('#rs_n').onclick = closeModal; $('#rs_y').onclick = () => { localStorage.removeItem(KEY); localStorage.removeItem(IKEY); location.reload(); }; };

@@ -7,7 +7,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 "Rethink Sans
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
 a{color:var(--ink);text-underline-offset:3px}
 h1,h2,h3{color:var(--ink);margin:0;text-wrap:balance}
-h1{font-size:clamp(38px,6.2vw,72px);line-height:1.02;letter-spacing:-.035em;font-weight:700;max-width:13ch}
+h1{font-size:clamp(60px,8.6vw,108px);line-height:.98;letter-spacing:-.04em;font-weight:700;max-width:9ch}
 h2{font-size:clamp(28px,3.8vw,44px);line-height:1.1;letter-spacing:-.025em;font-weight:700;max-width:20ch}
 h3{font-size:21px;line-height:1.3;letter-spacing:-.01em;font-weight:650}
 p{margin:0;max-width:60ch}
@@ -32,7 +32,24 @@ p{margin:0;max-width:60ch}
 /* playable replay */
 .play{position:relative}
 .play canvas{display:block;width:100%;height:300px}
-.desk{display:flex;gap:20px 32px;align-items:center;justify-content:space-between;min-height:148px;padding-top:18px;padding-bottom:18px}
+.try{display:grid;grid-template-columns:270px 1fr;gap:20px 48px;align-items:center;padding-top:6px;padding-bottom:18px}
+.desk{display:flex;gap:20px 32px;align-items:center;justify-content:space-between;min-height:176px}
+/* a bounty notice and the rank seals, drawn like the ones on the app's Bounty Board */
+.notice{position:relative;padding:28px 20px 24px;color:#3a2a17;font:16px/1.4 Georgia,"Times New Roman",serif;transform:rotate(-1.2deg);filter:drop-shadow(0 6px 8px rgba(0,0,0,.4))}
+.notice::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 30% 20%,rgba(255,255,255,.35),transparent 60%),linear-gradient(175deg,#f1e4c3,#e2cf9f);clip-path:polygon(0 3%,8% 0,19% 2%,31% 0,44% 2%,57% 0,70% 3%,83% 0,93% 2%,100% 0,98% 14%,100% 29%,97% 44%,100% 60%,98% 76%,100% 90%,97% 100%,85% 97%,72% 100%,60% 97%,47% 100%,34% 97%,21% 100%,9% 97%,0 100%,2% 84%,0 68%,3% 52%,0 36%,2% 19%)}
+.notice b{display:block;font-size:20px;line-height:1.2;padding-right:44px;margin-bottom:6px}
+.notice .pin{position:absolute;top:7px;left:50%;width:13px;height:13px;margin-left:-6px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8a7a,#b3261e 60%,#6d120d);box-shadow:0 2px 2px rgba(0,0,0,.4)}
+.seal,.ranks li{display:grid;place-items:center;border:3px solid;border-radius:50%;font:800 19px/1 Georgia,"Times New Roman",serif;transform:rotate(-12deg)}
+.notice .seal{position:absolute;top:18px;right:16px;width:38px;height:38px;color:#6b6f75}
+.notice .done{position:absolute;right:14px;bottom:18px;padding:5px 12px;border:3px solid #1f7a52;border-radius:6px;background:#eddfb9;color:#1f7a52;font:800 20px/1.1 Georgia,"Times New Roman",serif;transform:rotate(-9deg);opacity:0;visibility:hidden}
+.notice.cleared .done{opacity:1;visibility:visible;animation:stamp .28s ease-out}
+@keyframes stamp{from{opacity:0;transform:rotate(-9deg) scale(1.9)}}
+.climb{display:grid;gap:44px}
+.climb .txt{display:grid;gap:18px}
+.ranks{display:flex;align-items:flex-end;gap:clamp(10px,3.2vw,44px);margin:0;padding:0;list-style:none}
+.ranks li{flex:0 1 auto;width:clamp(38px,calc(var(--n)*1vw),calc(var(--n)*13px));aspect-ratio:1;font-size:clamp(18px,calc(var(--n)*.5vw),calc(var(--n)*6.4px));border-width:clamp(3px,.35vw,5px)}
+.ranks li:nth-child(1){--n:6}.ranks li:nth-child(2){--n:7}.ranks li:nth-child(3){--n:8}.ranks li:nth-child(4){--n:9}.ranks li:nth-child(5){--n:10.5}.ranks li:nth-child(6){--n:13}
+.rE{color:#9aa0a7}.rD{color:#46ab7a}.rC{color:#4b90d9}.rB{color:#9a6cd8}.rA{color:#dc7345}.rS{color:var(--gold)}
 .desk .msg{max-width:58ch}
 .desk .msg b{display:block;color:var(--ink);font-size:20px;line-height:1.35;font-weight:650}
 .desk .acts{display:flex;gap:10px;flex:none}
@@ -53,6 +70,7 @@ section.wrap{padding-top:112px}
 .row.flip{grid-template-columns:340px 1fr}.row.flip .shot{order:-1}
 .row .txt{display:grid;gap:18px}
 .shot div{height:600px;overflow:hidden;border-radius:30px;border:1px solid var(--line)}
+.shot .short{height:380px}
 .shot figcaption{color:var(--dim);font-size:14px;margin-top:12px}
 figure{margin:0}
 .also{display:grid;grid-template-columns:repeat(2,1fr);gap:32px 56px;margin-top:40px}
@@ -88,6 +106,8 @@ figure{margin:0}
  .hero{grid-template-columns:1fr;padding-top:24px}
  .hero .say{gap:16px}
  .play canvas{height:270px}
+ .try{grid-template-columns:1fr;gap:18px}
+ .notice{max-width:340px;padding:24px 18px 20px}
  .desk{flex-direction:column;align-items:stretch;min-height:212px;justify-content:flex-start}
  .desk .acts .btn{flex:1}
  .ticks{flex-direction:column;gap:0}
@@ -95,12 +115,12 @@ figure{margin:0}
  .steps{grid-template-columns:1fr;gap:52px}
  .crop div{height:390px;max-width:360px}
  .row,.row.flip{grid-template-columns:1fr;gap:32px}.row.flip .shot{order:0}
- .shot div{height:520px;max-width:340px}
+ .shot div{height:520px;max-width:340px}.shot .short{height:380px}
  .also,.market,.price{grid-template-columns:1fr}
  .price>div{padding:28px 24px}.price>div+div{border-left:0;border-top:1px solid var(--line)}
  .end{flex-direction:column;align-items:flex-start;padding-top:84px}
 }
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.notice.cleared .done{animation:none}}
 .sign{color:var(--ink);font-weight:650}
 
 /* People who already use Retest: the way back to the app stays on screen. From the home screen there is no browser
