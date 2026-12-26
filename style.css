@@ -429,7 +429,7 @@ html.sa .page{padding-top:0}
 /* v0.29.3: iOS Home Screen short-viewport bug (WebKit 301108/301994). A root taller than the
    short first viewport makes iOS grow the app to the full screen; 100vh is the large viewport.
    See github.com/LivingSparks10/ios-pwa-status-bar-gap. applyBx() re-measures on resize. */
-@media (display-mode: standalone), (display-mode: fullscreen){
+@media (display-mode: standalone){
   html,body{position:relative;top:auto;left:auto;right:auto;bottom:auto;height:100vh;min-height:calc(100% + env(safe-area-inset-top));overflow:hidden}
 }
 
@@ -1206,3 +1206,8 @@ html.sa #mmx{padding-top:40px}
 .mmnone{text-align:center;padding:48px 20px}
 .mmsteps{margin:10px 0 12px;padding-left:22px;font-size:15px;line-height:1.45;color:var(--tx2)}.mmsteps li{margin:7px 0}.mmsteps b{color:var(--tx);font-weight:600}
 .tisum em{font-style:normal}.tisum .srow:last-child{border-bottom:0}
+/* v0.75.1: magnet button next to the crosshair; phone buttons a touch narrower so the timeframe still fits */
+#rptop #c_mag{position:relative}
+#c_mag .mgb{right:1px;bottom:2px;color:var(--tx);background:var(--line)}
+@media (max-width:430px){#rptop .tb{width:31px}}
+@media (max-width:380px){#rptop .tb{width:28px}}
