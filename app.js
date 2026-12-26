@@ -498,14 +498,14 @@
     };
   }
   function showTab(t) {
-    tab = t; pause();
+    tab = t; pause(); sRoll();
     const live = !!S && !atStart; // a session is on screen in the Replay tab
     pageTheme(t === 'replay' && live);
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
     if (!(t === 'replay' && live) && fsNow()) fsExit();
     if (t !== 'replay') destroyChart();
     $('#app').innerHTML = (t === 'replay' && live ? '' : '<div id="brandbar"><button class="gosite" aria-label="Retest website"><img src="icon-192.png" alt=""><b>Retest</b></button></div>') + '<div id="view"></div><div class="dock">' + (t === 'replay' && live ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
-      [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Bounties']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
+      [['replay', 'Replay'], ['stats', 'Journal & Data']].concat([['board', 'Bounties'], ['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
       (t === 'replay' && live ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
     document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (b.dataset.tab !== tab) showTab(b.dataset.tab); });
     // The app icon exists on every tab and in the replay's top bar, so one listener covers both.
@@ -736,6 +736,7 @@
   function flushAlerts() {
     const mo = $('#modal'); if (!S || !S.alerts || !S.alerts.length || (mo && mo.classList.contains('on'))) return;
     const al = S.alerts.shift(); saveP();
+    if (al.ru) { rankUp(al.ru, () => { closeModal(); setTimeout(flushAlerts, 40); }); return; }
     modal('<h3>' + al.title + '</h3>' + al.html + '<button class="btn big" id="al_ok">' + (al.kind === 'fail' ? 'End session' : 'OK') + '</button>', 'tall nodismiss');
     $('#al_ok').onclick = () => { if (al.kind === 'fail') { closeModal(); runEnd(); } else { closeModal(); setTimeout(flushAlerts, 40); } };
   }
@@ -843,8 +844,11 @@
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
   const pro = () => sActive() || !window.Sync || !Sync.pro || Sync.pro();
-  // Premium perks (Adrian 2026-12-18): all stats are free behind levels; levels themselves are not a Premium perk.
-  const PERKS = [['Growth forecast', 'Pick a starting amount and see where your account could go, built from the stats you have unlocked. It gets more accurate as you level up.'], ['Bounty Board and ranks', 'Take on bounties, earn gold and climb from rank E to S. Higher ranks mean harder bounties and real stakes.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.'], ['Looks', 'Titles, Bounty Board styles and chart themes.']];
+  // The whole game is free: the board, every rank and all stats (Adrian 2026-12-26). Premium has two halves: feedback and looks.
+  const PERKS = [
+    ['Deeper feedback on your trading', [['Growth forecast', 'Pick a starting amount and see where your account could go, built from the stats you have unlocked. It gets more accurate as you level up.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.']]],
+    ['Your look', [['Looks', 'Titles, Bounty Board styles and chart themes.']]],
+  ];
   // Small icons: a lock on things Premium unlocks, a crown for Premium itself.
   const LOCK = '<svg class="lockic" viewBox="0 0 24 24" aria-label="Premium"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
   const CROWN = '<svg class="crownic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5Z" fill="currentColor"/></svg>';
@@ -853,7 +857,8 @@
   const TIP_URL = 'https://ko-fi.com/a_choo_stone';
   const tipOn = () => !!TIP_URL;
   const FREE_IND = 3;
-  const perksHtml = () => '<div class="perks">' + PERKS.map((p) => '<div class="perk"><b>' + CROWN + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>';
+  const perksHtml = () => PERKS.map((g) => '<div class="plh">' + g[0] + '</div><div class="perks">' + g[1].map((p) => '<div class="perk"><b>' + CROWN + p[0] + '</b><span class="muted sm">' + p[1] + '</span></div>').join('') + '</div>').join('') +
+    '<p class="muted sm perkfree">The whole game stays free. You can also earn Premium: reach rank S on the Bounty Board and keep S active.</p>';
   function needPro(what) {
     modal('<h3>' + esc(what) + '</h3><p class="muted sm">This is part of Retest Premium.</p>' + perksHtml() +
       '<button class="btn big" id="np_go">See Premium</button><button class="btn ghost big" id="np_x">Not now</button>');
@@ -899,13 +904,15 @@
     if (P.coinLog.length > 400) P.coinLog.splice(0, P.coinLog.length - 400);
   }
 
-  // ---------- mission board (Premium) ----------
+  // ---------- mission board (free for everyone) ----------
   // Quest notices on a wooden board. Ranks E to S. Rank points = stars x rank bonus; bars in QNEED.
-  // Everything lives in P.quest, which syncs with the profile, so it survives a Premium lapse.
+  // Everything lives in P.quest, which syncs with the profile, so it follows the player to every device.
   const QRANKS = ['E', 'D', 'C', 'B', 'A', 'S'];
   const QNEED = { E: 7, D: 11, C: 17, B: 26, A: 39 };
   const QPEN = { B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
-  const QDAY = 864e5, QKEEP = 60 * QDAY, QSLOTS = 3;
+  const QDAY = 864e5, QSLOTS = 3;
+  // Rank S pays for Premium in 30-day turns (sRoll). Hard S bounties come back after 14 days, so there is always one to clear.
+  const QTURN = 30 * QDAY, QBACK = 14 * QDAY, QGOOD = 90;
   const acctMade = (a) => +String(a.id || '').slice(1) || 0; // account ids are 'a' + creation time
   // 6 categories x 6 ranks x 5 bounties. Each row: kind, params, title. Stars go 1,1,2,2,3 within a rank;
   // gold comes from QGOLD. Task text and rules are written from the kind, so they always match how it is tracked.
@@ -1020,9 +1027,50 @@
     q.rank = q.rank || 'E'; q.pts = q.pts || 0; q.done = q.done || {}; q.hard = q.hard || {}; q.act = q.act || []; q.cool = q.cool || {}; q.sUntil = q.sUntil || 0;
     return q;
   }
-  // S rank keeps the board even after free Premium pauses, so they can win it back.
-  function boardOn() { return pro() || !!(P && P.quest && P.quest.rank === 'S'); }
+  // Cleared bounties stay off the board, except hard S ones: they return after QBACK.
+  const qHard = (d) => d.rank === 'S' && d.stars === 3;
+  const qHeld = (d) => { const at = QS().done[d.id]; return !!at && !(qHard(d) && Date.now() - at > QBACK); };
   function sActive() { return !!(P && P.quest && P.quest.rank === 'S' && P.quest.sUntil > Date.now()); }
+  // The five habits that keep S active, each as a % of the trades (or sessions) between two moments. pct is null when there is nothing to judge.
+  // The checklist does not count (Adrian 2026-12-26). Trades from before v0.79 have no stop or risk data, so they are skipped for those.
+  function sHabits(from, to) {
+    const inW = (x) => x.at > from && x.at <= to, all = P.tlog || [], L = all.filter(inW), bySid = {};
+    all.forEach((x) => { if (x.sid) (bySid[x.sid] = bySid[x.sid] || []).push(x); });
+    const rate = (A, ok) => (A.length ? Math.floor(A.filter(ok).length / A.length * 100 + 1e-9) : null);
+    // Steady risk: no more than a quarter above the trader's usual risk, the middle one of the 20 trades before it.
+    const risky = all.filter((x) => typeof x.rp === 'number'), pos = new Map(risky.map((x, i) => [x, i]));
+    const steady = (x) => { const i = pos.get(x), b = risky.slice(Math.max(0, i - 20), i).map((y) => y.rp).sort((u, v) => u - v); return b.length < 3 || x.rp <= b[Math.floor(b.length / 2)] * 1.25 + 1e-9; };
+    const calm = (x) => !(bySid[x.sid] || []).some((g) => g !== x && g.pnl < 0 && g.t1 <= x.t0 && x.t0 - g.t1 < 15);
+    const wrote = (l) => l.mode !== 'end' || Object.values(l.notes || {}).some((v) => v && String(v).trim());
+    return [
+      ['Never widen a stop', rate(L.filter((x) => x.wd != null), (x) => !x.wd)],
+      ['Steady risk size', rate(L.filter((x) => typeof x.rp === 'number'), steady)],
+      ['Always have a stop loss', rate(L.filter((x) => x.stp != null), (x) => x.stp)],
+      ['No trade within 15 minutes of a loss', rate(L.filter((x) => x.sid), calm)],
+      ['Journal every session', rate((P.sessLog || []).filter((l) => inW(l) && l.st && l.st.n > 0), wrote)],
+    ].map((h) => ({ name: h[0], pct: h[1], ok: h[1] == null || h[1] >= QGOOD }));
+  }
+  const sHardDone = (from, to) => QUESTS.some((d) => qHard(d) && P.quest.done[d.id] > from && P.quest.done[d.id] <= to);
+  const sPass = (from, to) => sHardDone(from, to) && sHabits(from, to).every((h) => h.ok);
+  // Runs when a tab opens and when a bounty or session ends. A finished turn is judged once: pass = 30 more days, else Premium pauses.
+  // While paused, the last 30 days are checked instead, so a good month always wins it back.
+  function sRoll() {
+    const q = P && P.quest; if (!q || q.rank !== 'S') return;
+    const now = Date.now(); if (q.sUntil > now) return;
+    let won = 0;
+    if (!q.sOff) while (q.sUntil && q.sUntil <= now && sPass(q.sUntil - QTURN, q.sUntil)) { q.sUntil += QTURN; won = 1; }
+    if (q.sUntil <= now && sPass(now - QTURN, now)) { q.sUntil = now + QTURN; won = 1; }
+    if (won && q.sUntil > now) { q.sOff = 0; saveP(); toast('Rank S is active. Premium is free until ' + sDate()); }
+    else if (!q.sOff) { q.sOff = 1; saveP(); toast('Rank S is paused. Open Bounties to win it back.'); }
+  }
+  const sDate = () => new Date(P.quest.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  // Board card for rank S: what keeps free Premium, and how this turn is going.
+  function sCard() {
+    const now = Date.now(), on = sActive(), from = on ? Math.min(now, P.quest.sUntil - QTURN) : now - QTURN, hard = sHardDone(from, now);
+    const row = (name, ok, val) => '<div class="srow"><span>' + name + '</span><b class="' + (ok == null ? 'muted' : ok ? 'up' : 'dn') + '">' + val + '</b></div>';
+    return '<div class="card scard"><b>' + (on ? 'Keep S active' : 'Win S back') + '</b><p class="muted sm">' + (on ? 'By ' + sDate() + ': one' : 'Over the last 30 days: one') + ' 3-star S bounty, and ' + QGOOD + '% or more on each habit.</p>' +
+      row('3-star S bounty', hard || null, hard ? 'Done' : 'Not yet') + sHabits(from, now).map((h) => row(h.name, h.pct == null ? null : h.ok, h.pct == null ? 'No data yet' : h.pct + '%')).join('') + '</div>';
+  }
   const qPts = (d) => (qRi(d.rank) > qRi(QS().rank) ? Math.ceil(d.stars * 1.5) : qRi(d.rank) < qRi(QS().rank) ? 0 : d.stars);
   const qFee = (d) => Math.min(coins(), Math.round(d.gold * 0.1 * 100) / 100);
   const STARS = (n) => '<span class="qstars">' + '&#9733;'.repeat(n) + '<i>' + '&#9733;'.repeat(3 - n) + '</i></span>';
@@ -1038,11 +1086,24 @@
     q.pts += pts;
     let up = '';
     while (QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; up = q.rank; }
-    if (up === 'S') q.sUntil = Date.now() + QKEEP;
-    if (q.rank === 'S' && d.rank === 'S' && d.stars === 3) q.sUntil = Date.now() + QKEEP;
+    if (up === 'S') { q.sUntil = Date.now() + QTURN; q.sOff = 0; }
     saveP();
-    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p><p>+' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + '</p>' +
-      (up ? '<p class="qup">Rank up! You are now rank <b>' + up + '</b>.' + (up === 'S' ? ' Premium is yours free while you keep S active.' : '') + '</p>' : ''));
+    if (up) { const ru = { up, id: d.id, pts }; if (S) { pushAlert({ kind: 'rank', ru }); setTimeout(flushAlerts, 60); } else rankUp(ru, closeModal); return; }
+    sRoll();
+    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p><p>+' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + '</p>');
+  }
+  // Rank-up celebration (Adrian 2026-12-26): a party, not an offer. Premium gets one small line at the bottom, nothing more.
+  function rankUp(ru, done) {
+    const d = qDef(ru.id), r = ru.up, next = QRANKS[qRi(r) + 1], old = QRANKS[qRi(r) - 1];
+    const bits = Array.from({ length: 26 }, (_, i) => '<i style="--x:' + ((i * 37) % 100) + '%;--dx:' + ((i * 53) % 90 - 45) + 'px;--d:' + (0.55 + (i * 29 % 90) / 100).toFixed(2) + 's;--c:' + ['#dcb45c', '#3f9b6e', '#3d7fc4', '#8a5cc8', '#d0663a'][i % 5] + ';--r:' + (i * 71 % 360) + 'deg"></i>').join('');
+    modal('<div class="ruwrap"><div class="rubits" aria-hidden="true">' + bits + '</div><div class="rustage" aria-hidden="true"><div class="rurays r' + r + '"></div><div class="qstamp ruold r' + old + '">' + old + '</div><div class="qstamp runew r' + r + '">' + r + '</div></div>' +
+      '<h2>You are now rank ' + r + '</h2><p>' + (r === 'S' ? 'The top of the board. Premium is yours free for the next 30 days, and for as long as you keep S active.' : 'Rank ' + next + ' bounties are now open on your board.') + '</p>' +
+      '<div class="rugot"><span>' + esc(d.title) + '</span><b>+' + d.gold.toLocaleString('en-US') + ' gold</b></div></div>' +
+      '<button class="btn big" id="ru_ok">Keep going</button><button class="btn ghost big" id="ru_board">See my bounties</button>' +
+      (r === 'S' || (window.Sync && Sync.isPremium && Sync.isPremium()) ? '' : '<button class="linkb ruprem" id="ru_prem">Want more feedback? Look at Premium</button>'), 'tall nodismiss rusheet');
+    $('#ru_ok').onclick = () => { done(); if (tab === 'board') renderBoard(); };
+    $('#ru_board').onclick = () => { closeModal(); showTab('board'); };
+    const pr = $('#ru_prem'); if (pr) pr.onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
   }
   function qFail(x) {
     const q = QS(), d = qDef(x.id), pen = QPEN[d.rank] || [0, 0], g = Math.min(coins(), Math.round(d.gold * pen[0] * 100) / 100);
@@ -1218,7 +1279,7 @@
   function qToday() {
     const q = QS(), dk = qDayKey(); if (!q.salt) q.salt = Math.random().toString(36).slice(2, 8);
     if (q.day && q.day.k === dk && Array.isArray(q.day.ids)) return new Set(q.day.ids);
-    const rnd = qRand(q.salt + dk), out = new Set(), held = (d) => !!q.done[d.id];
+    const rnd = qRand(q.salt + dk), out = new Set(), held = qHeld;
     const shuffle = (L) => { L = L.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; };
     QRANKS.forEach((r) => {
       const pick = [];
@@ -1234,12 +1295,11 @@
   }
   function qUntilMidnight() { const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const mins = Math.max(1, Math.round((m - n) / 6e4)); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; }
   function renderBoard() {
-    if (!boardOn()) { showTab('settings'); return; }
     const q = QS(), ri = qRi(q.rank), need = QNEED[q.rank];
     const cf = qCat, inCat = (d) => cf === 'all' || d.cat === cf;
-    const today = qToday(), vis = QUESTS.filter((d) => inCat(d) && !q.done[d.id] && qRi(d.rank) <= ri + 1 && (today.has(d.id) || q.act.some((y) => y.id === d.id))).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
+    const today = qToday(), vis = QUESTS.filter((d) => inCat(d) && !qHeld(d) && qRi(d.rank) <= ri + 1 && (today.has(d.id) || q.act.some((y) => y.id === d.id))).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
     const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && d.rank === r && !q.done[d.id]).length]).filter((z) => z[1]);
-    const cleared = QUESTS.filter((d) => q.done[d.id]);
+    const cleared = QUESTS.filter(qHeld);
     const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
     const note = (d, i) => {
       const x = q.act.find((y) => y.id === d.id), cool = !x && q.cool[d.id] > Date.now(), p = x ? qProg(x) : null;
@@ -1247,11 +1307,11 @@
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + '<span class="qtk">' + esc(d.task) + '</span>' +
         '<span class="qcat">' + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
     };
-    let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; inactive') : '') + '</b>' + lookPlate(look('title')) +
+    let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; paused') : '') + '</b>' + lookPlate(look('title')) +
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
-        : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + new Date(q.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '. Clear a 3-star S mission to extend.' : 'Clear a 3-star S mission to make S active again.') + '</span>') +
+        : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + sDate() : 'Free Premium is paused') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' +
-      '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
+      (q.rank === 'S' ? sCard() : '') + '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
       '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood' + boardCls() + '"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
       sealed.map((z) => '<button class="qcard sealed" data-seal="' + z[0] + '"><i class="qpin"></i><div class="qwax">' + z[0] + '</div><span class="qtk">' + z[1] + ' sealed</span></button>').join('') +
       (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div></div>' +
@@ -1620,7 +1680,7 @@
       '<div id="rptop"><button class="gosite rpbrand" title="Retest website" aria-label="Retest website"><img src="icon-192.png" alt=""></button><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
       '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button><button id="c_mag" class="tb"></button>' +
-      '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + (boardOn() ? '<span id="qinl" class="qpins" style="display:none"></span><div class="qbw"><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '<em id="qcount" hidden></em></button><div id="qpins" class="qpop"></div></div>' : '') + '</div>' +
+      '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + '<span id="qinl" class="qpins" style="display:none"></span><div class="qbw"><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '<em id="qcount" hidden></em></button><div id="qpins" class="qpop"></div></div></div>' +
       '<div id="chartwrap"><div id="chart"></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="hndo"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
@@ -3187,7 +3247,8 @@
   }
   function recordHist(t, sc) {
     S.hist = S.hist || [];
-    const rec = { id: t.id, at: Date.now(), t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc ? sc.total : null, max: sc ? sc.max : null, onplan: sc ? !sc.mistake : null, mood: t.mood || null, moodTxt: t.moodTxt || null };
+    const rec = { id: t.id, at: Date.now(), t0: t.t0, t1: t.t1, dir: t.dir, entry: t.entry, exit: t.exit, units: t.units, pnl: t.pnl, r: t.r, reason: t.reason, score: sc ? sc.total : null, max: sc ? sc.max : null, onplan: sc ? !sc.mistake : null, mood: t.mood || null, moodTxt: t.moodTxt || null,
+      stp: t.sl != null ? 1 : 0, wd: t.widened ? 1 : 0, rp: +t.riskPct || 0 }; // had a stop, widened it, risk %: rank S habits (sHabits)
     S.hist.push(rec);
     P.tlog = P.tlog || []; if (!P.tlog.some((x) => x.id === rec.id)) { P.tlog.push(Object.assign({}, rec, { acct: S.acct || null, mode: S.jmode || 'trade', sid: S.vid })); if (P.tlog.length > 5000) P.tlog.shift(); }
     const ac = AC(); if (ac) { ac.tr = ac.tr || []; if (!ac.tr.some((x) => x.id === rec.id)) ac.tr.push({ id: rec.id, t1: rec.t1, pnl: rec.pnl, r: rec.r }); }
@@ -3975,7 +4036,10 @@
         if (S.endCoins && S.endCoins.total > 0) coinTx(S.endCoins.total, 'Session wins (' + S.endCoins.n + ')');
         P.sessLog = P.sessLog || []; P.sessLog.push({ st, notes, at: Date.now(), t0: S.startT, t1: E.t(S.cur), vid: S.vid, acct: S.acct || null, mode: S.jmode || 'trade' }); if (P.sessLog.length > 100) P.sessLog.shift();
         qEvent('session', { hist: S.hist || [], notes, vid: S.vid, mins: E.t(S.cur) - (S.startT || E.t(S.cur)) });
-        P.sessionsDone++; P.session = null; S = null; saveP(); closeModal(); showTab('replay');
+        P.sessionsDone++; const later = (S.alerts || []).filter((y) => y.kind !== 'fail'); P.session = null; S = null; saveP(); closeModal(); showTab('replay');
+        // Bounties cleared by ending the session: the session is gone, so their messages show here, one after another.
+        const nextUp = () => { const y = later.shift(); if (!y) return; if (y.ru) rankUp(y.ru, () => { closeModal(); nextUp(); }); else { modal('<h3>' + y.title + '</h3>' + y.html + '<button class="btn big" id="al_ok">OK</button>', 'tall nodismiss'); $('#al_ok').onclick = () => { closeModal(); nextUp(); }; } };
+        nextUp();
       }); };
       if (S.jmode === 'end') reflectModal(fin); else fin(null);
     }

@@ -1345,3 +1345,27 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 .exstart{position:relative}.exstart p{margin:0 30px 12px 0}
 .exstart .exx{position:absolute;top:8px;right:14px}
 .exstart .exx svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+
+/* v0.79 the whole game is free: rank-up celebration and the rank S card (Adrian 2026-12-26) */
+.perkfree{margin:4px 0 12px}
+.qhi>.muted{display:block}
+.scard{margin:0 0 14px}.scard p{margin:4px 0 6px}
+.ruwrap{position:relative;text-align:center;padding:10px 0 4px;overflow:hidden}
+.rustage{position:relative;height:200px;display:grid;place-items:center}
+.rustage .qstamp{grid-area:1/1;z-index:1}
+.ruwrap h2,.ruwrap p,.rugot{position:relative;z-index:1}
+.rurays{position:absolute;left:50%;top:50%;margin:-170px 0 0 -170px;width:340px;height:340px;border-radius:50%;opacity:.3;background:repeating-conic-gradient(currentColor 0 10deg,transparent 10deg 24deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 68%);mask:radial-gradient(circle,#000 20%,transparent 68%);animation:ruin .6s .55s ease-out both,ruspin 40s linear infinite}
+.rustage .qstamp{width:128px;height:128px;border-width:6px;font-size:66px;opacity:1;background:var(--card)}
+.rustage .ruold{animation:ruout .35s .25s ease-in both}
+.rustage .runew{animation:rustamp .5s .55s cubic-bezier(.2,1.4,.4,1) both}
+.ruwrap h2{margin:6px 0 6px;font-size:28px;font-weight:700;letter-spacing:-.01em}
+.ruwrap p{margin:0 auto;max-width:320px;color:var(--tx2);font-size:16px;line-height:1.4}
+.rugot{display:inline-flex;gap:10px;align-items:baseline;margin:16px 0 6px;padding:8px 16px;border-radius:99px;background:rgba(220,180,92,.14)}.rugot b{color:var(--gold);white-space:nowrap}
+.rubits i{position:absolute;top:-14px;left:var(--x);width:8px;height:12px;border-radius:2px;background:var(--c);opacity:0;animation:rufall 2.4s var(--d) ease-in both}
+.linkb.ruprem{display:block;margin:14px auto 2px;font-size:13px;color:var(--mu)}
+@keyframes ruin{from{opacity:0}to{opacity:.3}}
+@keyframes ruspin{to{transform:rotate(360deg)}}
+@keyframes ruout{to{opacity:0;transform:rotate(-12deg) scale(.6)}}
+@keyframes rustamp{from{opacity:0;transform:rotate(8deg) scale(2.4)}to{opacity:1;transform:rotate(-12deg) scale(1)}}
+@keyframes rufall{0%{opacity:0;transform:none}10%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(var(--dx),380px) rotate(var(--r))}}
+@media (prefers-reduced-motion:reduce){.rurays,.rustage .runew{animation:none}.rustage .ruold,.rubits{display:none}}
