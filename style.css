@@ -1248,3 +1248,52 @@ html[data-cth] .island,html[data-cth] #favis{background:var(--card)}html[data-ct
 .bm-note+.bm-note{left:45px;top:20px;transform:rotate(2deg)}.bm-note+.bm-note+.bm-note{left:79px;top:23px;transform:rotate(-1.5deg)}
 .bm-note:before{content:"";position:absolute;top:3px;left:11px;width:5px;height:5px;border-radius:50%;background:var(--pin,#b3261e)}
 .bm-note:after{content:"";position:absolute;left:5px;right:5px;top:14px;height:13px;background:repeating-linear-gradient(0deg,var(--ink2,#5a4528) 0 1.5px,transparent 1.5px 5px);opacity:.55}
+
+/* Explanations (explain.js): what each part of trading is, with a small chart to try it on */
+.sheet.exsheet{height:92%;padding-top:14px}
+@media (min-width:700px){.sheet.exsheet{height:auto;max-height:92%}}
+.exhead{display:flex;align-items:center;justify-content:space-between;min-height:36px;margin-bottom:4px}
+.exhead h3{margin:0;font-size:22px}
+.exsheet>h3{margin:4px 0 6px;font-size:22px}
+.exx{width:36px;height:36px;margin-right:-6px;display:grid;place-items:center;background:none;border:0;color:var(--mu);cursor:pointer}
+.exx svg{width:22px;height:22px}
+.exsub{margin:0 0 6px;font-size:14px}
+.exlist{background:var(--raise);border-radius:16px;overflow:hidden;margin:6px 0 16px}
+.exlist button{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;background:none;border:0;border-bottom:1px solid var(--card);color:var(--tx);text-align:left;cursor:pointer}
+.exlist button:last-child{border-bottom:0}
+.exlist span{flex:1;min-width:0}.exlist b{display:block;font-size:16px;font-weight:500}.exlist i{display:block;font-style:normal;font-size:13px;color:var(--mu)}
+.exlist .rchev{width:18px;height:18px;color:var(--mu2);flex:none}
+.extick{width:20px;height:20px;color:var(--up);flex:none}
+.extext{margin:0 0 12px;color:var(--tx2)}.extext b,.exsay b,.explan b{color:var(--tx)}
+.exsay b.up{color:var(--up)}.exsay b.dn{color:var(--dn)}
+.exbox{background:var(--bg);border-radius:14px;overflow:hidden}
+.exchart{display:block;width:100%;height:auto}
+.exgrab,.exdrag{touch-action:none;cursor:ns-resize}
+.exdrag:focus{outline:0}.exdrag:focus-visible circle,.exgrab:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.extag{font-size:11px;font-weight:600;fill:#fff}
+.exlab{font-size:12px;fill:var(--tx2)}.exbig{font-size:26px;fill:var(--tx2)}
+.exsay{margin:12px 0;min-height:42px;color:var(--tx2)}
+.exbtns{display:flex;gap:8px}.exbtns .btn{flex:1}.exbtns:empty{display:none}
+.btn.exbuy{background:var(--up);color:#fff}.btn.exsell{background:var(--dn);color:#fff}
+.extry .chips{margin:0 0 10px}
+label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14px}
+.exsl input{flex:1;min-width:0;padding:0;background:none;accent-color:var(--acc);height:28px;touch-action:pan-y}
+.exsl b{min-width:62px;text-align:right;color:var(--tx);font-variant-numeric:tabular-nums}
+.exnums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.exnums div{background:var(--raise);border-radius:12px;padding:10px}
+.exnums i{display:block;font-style:normal;font-size:12px;line-height:1.3;color:var(--mu);min-height:32px}
+.exnums b{font-size:16px;font-variant-numeric:tabular-nums}
+.exlev{background:var(--bg);border-radius:14px;padding:14px;display:grid;gap:14px}
+.exlev div{display:grid;grid-template-columns:1fr auto;gap:6px 10px}
+.exlev i{font-style:normal;font-size:13px;color:var(--mu)}.exlev b{font-variant-numeric:tabular-nums}
+.exlev span{grid-column:1/-1;grid-row:2;height:8px;border-radius:4px;background:var(--raise);overflow:hidden}
+.exlev u{display:block;height:100%;background:var(--tx2);border-radius:4px}.exlev u.r{background:var(--dn)}
+.extwo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.extwo button{padding:0 0 10px;background:var(--bg);border:2px solid transparent;border-radius:14px;overflow:hidden;color:var(--tx);cursor:pointer}
+.extwo button.on{border-color:var(--acc)}.extwo span{font-size:14px}
+.explan{margin:0 0 10px;color:var(--tx2)}
+.exup{background:var(--raise);border-radius:14px;padding:12px 14px;margin-top:16px}
+.exup b{font-size:14px}.exup p{margin:2px 0 0;color:var(--tx2);font-size:14px}
+.exstart{position:relative}.exstart p{margin:0 30px 12px 0}
+.exstart .exx{position:absolute;top:8px;right:14px}
+.exstart .exx svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}

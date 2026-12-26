@@ -6,7 +6,7 @@ Retest does not tell players which strategy to use: they write their own plan an
 
 ## What Retest does
 - Bounty Board: new bounties every day in six categories (discipline, patience, risk, journal, variety, grind). Clearing them earns gold and rank points, from rank E up to rank S. Free for everyone.
-- For complete beginners: explanations of what each part of trading is are being developed. They are not in the game yet.
+- For complete beginners: 12 short explanations of what each part of trading is (candles, timeframes, trends, buying and selling, spread, stop loss, take profit, position size, risk and reward, leverage, a trading plan, reviewing a trade), each with something to try on a small chart. They do not tell players how to trade.
 - Backtesting / chart replay: prices play forward candle by candle so you can practice entries, exits, stop losses and take profits without seeing the future.
 - Built-in practice market: generated (made-up) price data ready to trade instantly, no setup. Retest does not have the funding to license real chart data yet; real charts are a goal with no date.
 - Your own market data: import candle history exported from MetaTrader 5 or any CSV file, for forex, gold (XAUUSD), indices, crypto or any instrument you have data for. Imported files stay on your device.
