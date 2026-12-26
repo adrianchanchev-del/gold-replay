@@ -4,8 +4,8 @@
   // People who already use Retest and came to look at the website.
   if (document.documentElement.classList.contains('known')) document.querySelectorAll('[data-go]').forEach((a) => { a.textContent = 'Open Retest'; });
 
-  const cv = document.getElementById('replay'), desk = document.getElementById('desk');
-  if (!cv || !desk) return;
+  const cv = document.getElementById('replay'), desk = document.getElementById('desk'), note = document.getElementById('notice');
+  if (!cv || !desk || !note) return;
   const cx = cv.getContext('2d'), LEVEL = 100, STOP = 99.4, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const STEPS = ['Price broke the level', 'It came back to the level', 'A candle then closed upwards'];
 
@@ -33,16 +33,17 @@
   let round = 0, bars, base, path, at, trade, timer;
   function start() {
     clearInterval(timer); seed = 7 + round * 5; bars = history(); base = bars.length; path = ROUNDS[round % ROUNDS.length]; at = -1; trade = null;
-    say('Your plan: price breaks the gold level, comes back to it, then a candle closes upwards. Only then you buy.',
-      'It just broke the level. Buy now, or wait?', [['Next candle', next, 'quiet'], ['Buy', buy]]);
+    note.classList.remove('cleared');
+    say('The bounty says when to buy. Whether you wait for it is your decision.',
+      'Price just broke the level. Buy now, or wait?', [['Next candle', next, 'quiet'], ['Buy', buy]]);
     draw();
   }
   function step() { at++; const o = bars[bars.length - 1].c; bars.push(bar(o, path[at], 0.12)); draw(); }
   function next() {
     step();
     if (at >= CONFIRM + 2) {
-      say('Leaving a trade alone is allowed. The plan only says when you may buy.', 'You let this one go.', [['Try again', again]]);
-    } else say('Your plan: break, come back, then a candle that closes upwards.',
+      say('Leaving a trade alone is a decision too. The bounty stays on the board.', 'You let this one go.', [['Try again', again]]);
+    } else say('Break the level, come back to it, then a candle that closes upwards.',
       at < RETEST ? 'Price is falling back towards the level.' : at === RETEST ? 'It touched the level. Has a candle closed upwards yet?' : 'That candle closed upwards.', [['Next candle', next, 'quiet'], ['Buy', buy]]);
   }
   function buy() {
@@ -67,12 +68,13 @@
     const wrong = real.findIndex((t, i) => said[i] && !t), missed = real.some((t, i) => t && !said[i]), clean = real.every(Boolean), won = trade.r > 0;
     trade.hide = false; draw();
     const text = wrong >= 0 ? 'You ticked "' + STEPS[wrong] + '", but on the chart that had not happened yet. Retest keeps track of that gap.'
-      : !clean ? (won ? 'You broke your plan and admitted it. It made money this time, which is how bad habits start.' : 'You broke your plan and admitted it. That is the first step to fixing it.')
-      : missed ? 'You did follow the plan, more than you gave yourself credit for.'
-      : won ? 'You followed your plan, and you said so.' : 'You followed your plan and lost anyway. That happens, and it still counts as a good trade.';
-    say(text, '', [['Try another', again, 'quiet'], ['Start free', () => { location.href = './?app'; }]]);
+      : !clean ? (won ? 'You bought before the bounty said to, and you were honest about it. It made money this time. Was it a good decision?' : 'You bought before the bounty said to, and you were honest about it. Would you make the same decision again?')
+      : missed ? 'You waited for all three, even though you didn’t tick them all.'
+      : won ? 'You waited for all three, and you know why you bought.' : 'You waited for all three and lost anyway. That happens in trading, and the bounty still counts.';
+    say(text, '', [['Try another', again, 'quiet'], ['Play free', () => { location.href = './?app'; }]]);
     const b = desk.querySelector('b'), s = document.createElement('span');
-    s.className = won ? 'win' : 'loss'; s.textContent = won ? 'Won twice what you risked.' : 'Lost what you risked.'; b.append(s);
+    s.className = won ? 'win' : 'loss'; s.textContent = won ? 'You won twice what you risked.' : 'You lost what you risked.';
+    b.append(clean ? 'Bounty cleared. ' : 'Bounty not cleared. ', s); note.classList.toggle('cleared', clean);
   }
   function again() { round++; start(); }
 
