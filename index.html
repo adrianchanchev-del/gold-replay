@@ -149,7 +149,7 @@
 <script>
 if (window.RETEST_APP) {
   document.getElementById('site').remove();
-  document.write('<div id="app"><div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><p class="muted sm">Loading&hellip;</p></div></div><div id="modal"></div><div id="toast"></div>' + ["lightweight-charts.js", "engine.js", "indicators.js", "news.js", "patterns.js", "csvdata.js", "practice.js", "sync.js", "tradeocr.js", "tradeimport.js", "app.js"].map(function (s) { return '<script src="' + s + '"><\/script>'; }).join(''));
+  document.write('<div id="app"><div class="center"><div class="logo">&#9672;</div><h2>Retest</h2><p class="muted sm">Loading&hellip;</p></div></div><div id="modal"></div><div id="toast"></div>' + ["lightweight-charts.js", "engine.js", "indicators.js", "news.js", "patterns.js", "csvdata.js", "practice.js", "sync.js", "tradeocr.js", "tradeimport.js", "looks.js", "app.js"].map(function (s) { return '<script src="' + s + '"><\/script>'; }).join(''));
 } else document.write('<script src="site/site.js"><\/script>');
 </script>
 <!-- Cloudflare Web Analytics (cookie-free visit counts) --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "d90f8000c7074541a6546d77c8e34eb3"}'></script>
