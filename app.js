@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.79.0', BUILD = 'gr-v155';
+  const APP_VERSION = '0.80.0', BUILD = 'gr-v156';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -573,6 +573,31 @@
     $('#un_x').onclick = closeModal;
     return true;
   }
+  // ---------- explanations (explain.js): what each part of trading is, for beginners ----------
+  // Finished ones are saved as P.set.exDone = { id: 1 }. The start screen card is for beginners, until they hide it or try them all.
+  function exOpen(id) {
+    pause();
+    const cx = {
+      show: (h) => { modal(h, 'exsheet'); tapOut(() => [...document.querySelectorAll('#modal input:not([type=range])')].some((i) => i.value.trim())); return $('#modal .sheet'); },
+      close: () => { closeModal(); if (tab === 'replay' && $('#ex_card')) renderStart(); },
+      isDone: (k) => !!(P.set.exDone || {})[k],
+      setDone: (k) => { P.set.exDone = Object.assign({}, P.set.exDone, { [k]: 1 }); saveP(); },
+      openPlan: () => { closeModal(); showTab('plan'); },
+      addPlan: (k, text) => { P.plan[k] = (P.plan[k] || []).filter(Boolean).concat(text); saveP(); if (tab === 'plan') renderPlan(); },
+    };
+    if (id) window.RTEXPLAIN.openOne(cx, id); else window.RTEXPLAIN.openList(cx);
+  }
+  function exCard() {
+    const L = window.RTEXPLAIN && window.RTEXPLAIN.LIST, d = P.set.exDone || {};
+    if (!L || P.set.exHide || !P.plan || P.plan.level !== 'beginner' || L.every((x) => d[x.id])) return '';
+    const n = L.filter((x) => d[x.id]).length;
+    return '<div class="card exstart" id="ex_card"><b>New to trading?</b><button class="exx" id="ex_hide" aria-label="Hide">' + UI.close + '</button><p class="muted sm">See what each part is and try it on a small chart.' + (n ? ' ' + n + ' of ' + L.length + ' tried.' : '') + '</p><button class="btn ghost" id="ex_go">Explanations</button></div>';
+  }
+  function bindExCard() {
+    const c = $('#ex_card'); if (!c) return;
+    $('#ex_go').onclick = () => exOpen();
+    $('#ex_hide').onclick = () => { P.set.exHide = true; saveP(); c.remove(); toast('You can find it in Settings, under Explanations'); };
+  }
   function renderStart() {
     ensureEcon();
     let days = dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0));
@@ -584,7 +609,8 @@
     $('#view').innerHTML = '<div class="page"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
       resumeCard() + '<div class="card" id="ac_box"></div>' +
       '<div class="card sessc"><b>Backtesting session</b><div class="two">' +
-      '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button></div></div></div>';
+      '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button></div></div>' + exCard() + '</div>';
+    bindExCard();
     $('#s_coin').onclick = coinHistory;
     const drawSess = () => {
       if (startIdx(selDay, SESSIONS[selSess][1]) < 0) selSess = SESSIONS.findIndex((s) => startIdx(selDay, s[1]) >= 0);
@@ -1648,7 +1674,7 @@
       '<div id="h_stats" class="stats4 rps' + (P.set.rpMore ? ' more' : '') + '"><span class="kv"><i>Balance</i><b id="h_bal"></b><em class="sub">Eq <u id="h_eq"></u></em></span><span class="kv"><i>P&amp;L</i><b id="h_pnl"></b><em class="sub">Day <u id="h_dpnl"></u></em></span>' + (hasDD() ? '<span class="kv"><i>DD room</i><b id="h_dd"></b><em class="sub">Max <u id="h_mdd"></u></em></span>' : '') + '<span class="kv"><i>Trades</i><b id="h_cnt"></b><em class="sub">Day <u id="h_dcnt"></u></em></span><span class="kv xs"><i>Win rate</i><b id="h_wr"></b><em class="sub">Day <u id="h_dwr"></u></em></span><span class="kv xs"><i>Avg Reward</i><b id="h_rr"></b><em class="sub">Day <u id="h_drr"></u></em></span></div></div>' +
       '</div>' +
       '<div class="dsec"><h4>Chart</h4>' + drow('rp_draw', UI.pencil, 'Drawing tools') + '<div id="rp_favw" class="dfavw"></div>' + '</div>' +
-      '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + drow('c_fb', UI.chat, 'Send feedback') + '</div>' +
+      '<div class="dsec"><h4>Session</h4>' + drow('c_hist', UI.list, 'Trade history') + drow('c_ex', UI.book, 'Explanations') + drow('c_fb', UI.chat, 'Send feedback') + '</div>' +
       '<div class="dsec dnw"><h4>News<button id="nw_opt" class="nopt">Options</button></h4><div id="h_news" class="dnews"></div><div id="h_nset" class="nset" hidden></div></div>' +
       '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
       '<div id="rptop"><button class="gosite rpbrand" title="Retest website" aria-label="Retest website"><img src="icon-192.png" alt=""></button><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
@@ -1681,6 +1707,7 @@
     if (crossBtn) { crossBtn.classList.toggle('on', !!P.set.cross); crossBtn.onclick = () => setCross(!P.set.cross); }
     $('#c_mag').onclick = cycleMagnet;
     $('#c_hist').onclick = () => { pause(); openHistory(); };
+    $('#c_ex').onclick = () => exOpen();
     $('#c_fb').onclick = () => { pause(); feedbackSheet(); };
     $('#c_note').onclick = toggleNote;
     { const cb = $('#c_board'); if (cb) cb.onclick = () => { const pop = $('#qpins'); if (pop) pop.classList.toggle('on'); }; qPins(); }
@@ -1924,6 +1951,7 @@
   };
   const UI = {
     brush: svg(Pa('M20 4L11.5 12.5M14 15L9 10') + Pa('M9.5 12.5c-3 0-4 2-4 4 0 1.5-1 2.5-2 3 3.5 1 8.5.5 8.5-4')),
+    book: svg(Pa('M12 6.5C10 5 7 4.5 4 5V18.5C7 18 10 18.5 12 20C14 18.5 17 18 20 18.5V5C17 4.5 14 5 12 6.5Z') + Pa('M12 6.5V20')),
     chat: svg(Pa('M4 5H20V16H10L6 20V16H4Z') + Pa('M8 9.5H16M8 12.5H13')),
     cross: svg(Pa('M12 3V9M12 15V21M3 12H9M15 12H21')),
     pencil: svg(Pa('M4 20L5 15L16 4L20 8L9 19Z') + Pa('M14 6L18 10')),
@@ -5154,6 +5182,7 @@
     { tab: 'replay', sel: '#ac_box', t: 'Your practice account', d: 'Practice money, not real money. Tap the name to switch or add accounts.' },
     { tab: 'replay', sel: '#s_coin', t: 'Your gold', d: 'You earn gold by practicing well. Tap it to see where it came from.' },
     { tab: 'replay', sel: '.sessc', t: 'Start practicing', d: 'Pick a day, or tap Random. You trade it candle by candle, as if it were live.' },
+    { tab: 'replay', sel: '#ex_card', t: 'New to trading?', d: 'Open this to see what each part of trading is. How you trade is up to you.' },
   ];
   const SPOT_TRADE = [
     { tab: 'replay', sel: '#chartwrap', t: 'The chart', d: 'Prices replay candle by candle. Pinch to zoom, drag to look around.' },
@@ -5240,7 +5269,7 @@
   }
   // Settings is a menu: each row opens its own page with a Back button.
   let setPage = null;
-  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['looks', 'Looks'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
+  const SET_MENU = [['tour', 'How Retest works'], ['explain', 'Explanations'], ['account', 'Account'], ['premium', 'Premium'], ['looks', 'Looks'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
   const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium', 'Looks': 'looks' };
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
@@ -5253,11 +5282,11 @@
       pg.classList.add('setmenu'); pg.classList.remove('setpage');
       const menu = document.createElement('div'); menu.className = 'smenu';
       const prem = have.premium ? '<button class="smprem" data-sp-go="premium">' + CROWN + '<span>Retest Premium</span>' + (window.Sync && Sync.onSale && !Sync.onSale() ? '<em>Free now</em>' : window.Sync && Sync.isPremium && Sync.isPremium() ? '<em class="pbadge">Active</em>' : '<em>Upgrade</em>') + chev + '</button>' : '';
-      menu.innerHTML = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback') && m[0] !== 'premium').map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
+      menu.innerHTML = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback' || m[0] === 'explain') && m[0] !== 'premium').map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
       h2.after(menu);
       if (prem) menu.insertAdjacentHTML('beforebegin', prem);
       pg.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
-        const k = b.dataset.spGo; if (k === 'tour') { tour(); return; } if (k === 'feedback') { feedbackSheet(); return; }
+        const k = b.dataset.spGo; if (k === 'tour') { tour(); return; } if (k === 'feedback') { feedbackSheet(); return; } if (k === 'explain') { exOpen(); return; }
         setPage = k; if (k === 'keys') kbOpen = true; renderSettings(); $('#view').scrollTop = 0;
       }));
       return;
