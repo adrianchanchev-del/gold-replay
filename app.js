@@ -4826,8 +4826,10 @@
   }
   // Settings is a menu: each row opens its own page with a Back button.
   let setPage = null;
-  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['premium', 'Premium'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
-  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium' };
+  // Official Discord invite (must be one that never expires). Empty = no Community page in Settings.
+  const COMM_URL = '';
+  const SET_MENU = [['tour', 'How Retest works'], ['account', 'Account'], ['community', 'Community'], ['premium', 'Premium'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
+  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'Community': 'community', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium' };
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
     const cards = [...pg.querySelectorAll(':scope > .card')], have = {};
@@ -4872,6 +4874,7 @@
       '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
       (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
+      (COMM_URL ? '<div class="card"><b>Community</b><p>This is the official Retest community on Discord. Join to talk trading, share your sessions and help shape what comes next.</p><a class="btn" href="' + COMM_URL + '" target="_blank" rel="noopener">Join the Discord</a></div>' : '') +
       '<div class="card"><b>About</b><p><a class="btn ghost sm" href="./?site" target="_blank" rel="noopener">Retest website</a></p>' + (tipOn() ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Donate</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
