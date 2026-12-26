@@ -1206,7 +1206,7 @@ html.sa #mmx{padding-top:40px}
 .mmnone{text-align:center;padding:48px 20px}
 .mmsteps{margin:10px 0 12px;padding-left:22px;font-size:15px;line-height:1.45;color:var(--tx2)}.mmsteps li{margin:7px 0}.mmsteps b{color:var(--tx);font-weight:600}
 .tisum em{font-style:normal}.tisum .srow:last-child{border-bottom:0}
-/* v0.75: magnet button next to the crosshair; phone buttons a touch narrower so the timeframe still fits */
+/* v0.75.1: magnet button next to the crosshair; phone buttons a touch narrower so the timeframe still fits */
 #rptop #c_mag{position:relative}
 #c_mag .mgb{right:1px;bottom:2px;color:var(--tx);background:var(--line)}
 @media (max-width:430px){#rptop .tb{width:31px}}
