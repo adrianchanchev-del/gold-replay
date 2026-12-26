@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.75.0', BUILD = 'gr-v150';
+  const APP_VERSION = '0.76.0', BUILD = 'gr-v151';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -864,12 +864,12 @@
       S: [['plan', { n: 100 }, 'Living Rulebook'], ['revenge', { n: 12, m: 5 }, 'Zero Tilt'], ['limits', { n: 20, row: 1 }, 'Iron Fence'], ['widen', { n: 80 }, 'Bedrock'], ['plan', { n: 40, row: 1 }, 'Perfect Forty']],
     },
     pat: {
-      E: [['calm', { n: 1, h: 4, m: 2 }, 'Wait For It'], ['note', { n: 1 }, 'Let It Pass'], ['news', { n: 1 }, 'Eye of the Storm'], ['tp', { n: 2 }, 'Let It Ride'], ['calm', { n: 1, h: 8, m: 1 }, 'One Shot']],
-      D: [['calm', { n: 2, h: 6, m: 2 }, 'Slow Hands'], ['note', { n: 3 }, 'Not My Setup'], ['news', { n: 3 }, 'Weather the Storm'], ['tp', { n: 5 }, 'Full Ride'], ['calm', { n: 2, h: 8, m: 1 }, 'Sniper']],
-      C: [['calm', { n: 3, h: 8, m: 2 }, 'The Long Wait'], ['note', { n: 6 }, 'Pass List'], ['news', { n: 6 }, 'Calm Waters'], ['tp', { n: 10 }, 'Target Practice'], ['calm', { n: 3, h: 12, m: 1 }, 'One and Done']],
-      B: [['calm', { n: 5, h: 8, m: 2 }, 'Hunter'], ['note', { n: 10 }, 'Selective'], ['news', { n: 10 }, 'Storm Chaser'], ['tp', { n: 15 }, 'Hold the Line'], ['calm', { n: 4, h: 16, m: 1 }, 'Deep Patience']],
-      A: [['calm', { n: 8, h: 8, m: 2 }, 'Ambush'], ['note', { n: 15 }, 'The Picky One'], ['news', { n: 15 }, 'Untouched'], ['tp', { n: 25 }, 'Diamond Hands'], ['calm', { n: 6, h: 24, m: 1 }, 'A Day for One']],
-      S: [['calm', { n: 12, h: 8, m: 2 }, 'Apex Predator'], ['note', { n: 25 }, 'Master of No'], ['news', { n: 25 }, 'Storm Proof'], ['tp', { n: 40 }, 'All the Way'], ['calm', { n: 10, h: 24, m: 1 }, 'The Monk']],
+      E: [['calm', { n: 2, m: 2 }, 'Wait For It'], ['note', { n: 1 }, 'Let It Pass'], ['hold', { n: 2, h: 1 }, 'Sit Tight'], ['tp', { n: 2 }, 'Let It Ride'], ['calm', { n: 2, m: 1 }, 'One Shot']],
+      D: [['calm', { n: 4, m: 2 }, 'Slow Hands'], ['note', { n: 3 }, 'Not My Setup'], ['hold', { n: 4, h: 1 }, 'Hold Steady'], ['tp', { n: 5 }, 'Full Ride'], ['calm', { n: 4, m: 1 }, 'Sniper']],
+      C: [['calm', { n: 6, m: 2 }, 'The Long Wait'], ['note', { n: 6 }, 'Pass List'], ['hold', { n: 6, h: 2 }, 'Let It Breathe'], ['tp', { n: 10 }, 'Target Practice'], ['calm', { n: 7, m: 1 }, 'One and Done']],
+      B: [['calm', { n: 10, m: 2 }, 'Hunter'], ['note', { n: 10 }, 'Selective'], ['hold', { n: 10, h: 2 }, 'Patient Profits'], ['tp', { n: 15 }, 'Hold the Line'], ['calm', { n: 10, m: 1 }, 'Deep Patience']],
+      A: [['calm', { n: 15, m: 2 }, 'Ambush'], ['note', { n: 15 }, 'The Picky One'], ['hold', { n: 15, h: 4 }, 'Slow Money'], ['tp', { n: 25 }, 'Diamond Hands'], ['calm', { n: 15, m: 1 }, 'A Day for One']],
+      S: [['calm', { n: 25, m: 2 }, 'Apex Predator'], ['note', { n: 25 }, 'Master of No'], ['hold', { n: 25, h: 4 }, 'Time in the Trade'], ['tp', { n: 40 }, 'All the Way'], ['calm', { n: 25, m: 1 }, 'The Monk']],
     },
     risk: {
       E: [['cap', { n: 5, cap: 1 }, 'Small Bites'], ['sl', { n: 5 }, 'Seatbelt'], ['profit', { pct: 2, cap: 1, id: 'steady' }, 'Steady Hand'], ['rr', { n: 1, R: 2 }, 'Double Up'], ['profit', { pct: 3, cap: 1 }, 'Measured Climb']],
@@ -896,12 +896,12 @@
       S: [['both', { n: 20 }, 'Two Edges'], ['tfs', { n: 7 }, 'Time Lord'], ['inds', { n: 6 }, 'Mad Scientist'], ['sess', { n: 12 }, 'World Trader'], ['own', { n: 40 }, 'Own Market Veteran']],
     },
     grind: {
-      E: [['trades', { n: 5 }, 'First Steps'], ['bars', { n: 100 }, 'Candle by Candle'], ['sessions', { n: 1 }, 'Opening Bell'], ['active', { n: 2 }, 'Coming Back'], ['days', { n: 3 }, 'Three Day Streak']],
-      D: [['trades', { n: 15 }, 'Warming Up'], ['bars', { n: 300 }, 'Bar Walker'], ['sessions', { n: 3 }, 'Regular'], ['active', { n: 4 }, 'Habit Forming'], ['days', { n: 5 }, 'Five Day Streak']],
-      C: [['trades', { n: 30 }, 'Workhorse'], ['bars', { n: 600 }, 'Slow Burn'], ['sessions', { n: 6 }, 'Committed'], ['active', { n: 7 }, 'A Week of Work'], ['days', { n: 7 }, 'Full Week']],
-      B: [['trades', { n: 60 }, 'Grinder'], ['bars', { n: 1000 }, 'Thousand Candles'], ['sessions', { n: 10 }, 'Double Digits'], ['active', { n: 12 }, 'Dedicated'], ['days', { n: 10 }, 'Ten Day Streak']],
-      A: [['trades', { n: 100 }, 'Centurion'], ['bars', { n: 2000 }, 'Marathon'], ['sessions', { n: 20 }, 'Veteran'], ['active', { n: 20 }, 'Devoted'], ['days', { n: 14 }, 'Two Week Streak']],
-      S: [['trades', { n: 200 }, 'Legend'], ['bars', { n: 4000 }, 'Ultra'], ['sessions', { n: 40 }, 'Lifer'], ['active', { n: 40 }, 'Obsessed'], ['days', { n: 30 }, 'Thirty Day Streak']],
+      E: [['trades', { n: 5 }, 'First Steps'], ['chart', { n: 1 }, 'First Chart Day'], ['sessions', { n: 1 }, 'Opening Bell'], ['active', { n: 2 }, 'Coming Back'], ['days', { n: 3 }, 'Three Day Streak']],
+      D: [['trades', { n: 15 }, 'Warming Up'], ['chart', { n: 3 }, 'Three Days Deep'], ['sessions', { n: 3 }, 'Regular'], ['active', { n: 4 }, 'Habit Forming'], ['days', { n: 5 }, 'Five Day Streak']],
+      C: [['trades', { n: 30 }, 'Workhorse'], ['chart', { n: 7 }, 'A Week of Charts'], ['sessions', { n: 6 }, 'Committed'], ['active', { n: 7 }, 'A Week of Work'], ['days', { n: 7 }, 'Full Week']],
+      B: [['trades', { n: 60 }, 'Grinder'], ['chart', { n: 14 }, 'Two Weeks Deep'], ['sessions', { n: 10 }, 'Double Digits'], ['active', { n: 12 }, 'Dedicated'], ['days', { n: 10 }, 'Ten Day Streak']],
+      A: [['trades', { n: 100 }, 'Centurion'], ['chart', { n: 30 }, 'A Month of Charts'], ['sessions', { n: 20 }, 'Veteran'], ['active', { n: 20 }, 'Devoted'], ['days', { n: 14 }, 'Two Week Streak']],
+      S: [['trades', { n: 200 }, 'Legend'], ['chart', { n: 90 }, 'A Quarter of Charts'], ['sessions', { n: 40 }, 'Lifer'], ['active', { n: 40 }, 'Obsessed'], ['days', { n: 30 }, 'Thirty Day Streak']],
     },
   };
   const QSES = ['Asia', 'London', 'New York'];
@@ -917,9 +917,9 @@
       case 'revenge': return ['End ' + plTxt(n, 'session') + ' of ' + p.m + '+ trades with zero revenge trades.', ['A revenge trade is a new trade within 15 minutes (chart time) of a loss.', 'Sessions with fewer than ' + p.m + ' trades do not count.']];
       case 'limits': return [p.row ? plTxt(n, 'session') + ' in a row without going past your daily limits.' : 'End ' + plTxt(n, 'session') + ' without going past your daily limits.', ['Stay within your plan\'s max trades and daily loss.', 'Only sessions with at least one trade count.'], 'You take a trade past your daily trade or loss limit.'];
       case 'widen': return [plTxt(n, 'trade') + ' in a row without widening your stop.', ['Moving your stop further away resets the count.'], 'You widen a stop loss.'];
-      case 'calm': return ['Sit through ' + plTxt(n, 'session') + ' of ' + p.h + '+ hours (chart time) taking ' + (p.m === 1 ? 'only 1 trade' : '1 or ' + p.m + ' trades') + '.', ['Chart time from session start to end must be ' + p.h + ' hours or more.', 'More than ' + plTxt(p.m, 'trade') + ' in the session and it does not count.']];
+      case 'calm': return ['Trade ' + plTxt(n, 'chart day') + ' taking ' + (p.m === 1 ? 'only 1 trade' : 'no more than ' + p.m + ' trades') + ' that day.', ['Counts per day on the chart, however long your session runs.', 'A chart day with more than ' + plTxt(p.m, 'trade') + ' does not count.', 'Progress is checked when you end the session.']];
       case 'note': return ['Skip ' + plTxt(n, 'setup') + ' on purpose and write a quick note on why.', ['Use the note button on the chart during a session.']];
-      case 'news': return ['Stay flat through ' + plTxt(n, 'high-impact news release') + '.', ['Have no open trade while the release time passes on the chart.', 'Turn on news in Settings if you don\'t see it.']];
+      case 'hold': return ['Hold ' + plTxt(n, 'winning trade') + ' for ' + p.h + '+ hour' + (p.h === 1 ? '' : 's') + ' of chart time before it closes.', ['Time from entry to exit on the chart.', 'Only winning trades count.']];
       case 'tp': return ['Close ' + plTxt(n, 'trade') + ' at your take profit, not earlier.', ['Only trades closed by their take profit count.']];
       case 'cap': return [plTxt(n, 'trade') + ' in a row risking ' + p.cap + '% or less.', ['Every trade must risk ' + p.cap + '% of the balance or less.'], 'You risk more than ' + p.cap + '% on a trade.'];
       case 'sl': return [plTxt(n, 'trade') + ' in a row, each with a stop loss.', ['Every trade must close with a stop loss set.'], 'You close a trade with no stop loss.'];
@@ -938,10 +938,10 @@
       case 'own': return ['Close ' + plTxt(n, 'trade') + ' on your own imported market.', ['Import MetaTrader data in Settings, then trade on it.']];
       case 'accts': return ['Close ' + plTxt(n, 'trade') + ' on each account type: Practice, Live and Funded prep.', ['All simulated accounts. No real money.']];
       case 'trades': return ['Close ' + plTxt(n, 'trade') + '.', ['Any account, any market.']];
-      case 'bars': return ['Replay ' + n.toLocaleString('en-US') + ' candles without skipping ahead.', ['Next candle and play both count.', 'Using "Next session" resets the count.']];
+      case 'chart': return ['Backtest ' + plTxt(n, 'day') + ' of chart time.', ['Chart time covered by your sessions adds up.', 'Only sessions with at least one trade count.']];
       case 'sessions': return ['Finish ' + plTxt(n, 'session') + ' with at least one trade.', ['End the session with the End button.']];
-      case 'active': return ['Backtest on ' + n + ' different days.', ['Finish a session with at least one trade on each day.']];
-      case 'days': return ['Backtest ' + n + ' days in a row.', ['Finish a session with at least one trade every day.', 'Missing a day resets the count.']];
+      case 'active': return ['Backtest on ' + n + ' different calendar days.', ['Finish a session with at least one trade on each day.']];
+      case 'days': return ['Backtest ' + n + ' calendar days in a row.', ['Finish a session with at least one trade every real day.', 'Missing a day resets the count.']];
     }
     return ['', []];
   }
@@ -1006,16 +1006,19 @@
       case 'tfs': case 'inds': return of((x.set || []).length);
       case 'active': return of((x.set || []).length, 'days');
       case 'days': return of(c, 'days');
-      case 'bars': return of(c, 'candles');
+      case 'chart': return { f: Math.min(1, (x.cm || 0) / (n * 1440)), txt: ((x.cm || 0) / 1440).toFixed(1) + ' of ' + n + ' days' };
+      case 'calm': return of(qCalmDays(x, p.m), 'days');
+      case 'hold': return of(x.hd || 0);
     }
     return of(c);
   }
   const qDayKey = () => { const t = new Date(); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); };
   const qPrevDay = () => { const t = new Date(Date.now() - QDAY); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); };
   const qAcctKind = (a) => (!a || a.demo ? 'practice' : a.type === 'funded' ? 'funded' : 'live');
+  const qCalmDays = (x, m) => Object.values(x.dc || {}).filter((v) => v >= 1 && v <= m).length;
   const qAdd = (x, k) => { x.set = x.set || []; if (!x.set.includes(k)) x.set.push(k); };
   // events: 'trade' (closed trade), 'review' (after-trade review), 'session' (session ended), 'note' (quick note),
-  // 'refl' (reflection added), 'bars' (new candles), 'skip' (next session), 'news' (flat through a release),
+  // 'refl' (reflection added),
   // 'acct' (account opened), 'stage' (funded), 'payout', 'fail'
   function qEvent(type, o) {
     if (!P || !P.quest || !P.quest.act || !P.quest.act.length) return;
@@ -1034,6 +1037,8 @@
         else if (d.k === 'tp') { if (t.reason === 'TP') hit(); }
         else if (d.k === 'rr') { if (t.pnl > 0 && t.r >= p.R - 1e-9) hit(); }
         else if (d.k === 'trades') hit();
+        else if (d.k === 'hold') { if (t.pnl > 0 && t.t1 - t.t0 >= p.h * 60) { x.hd = (x.hd || 0) + 1; if (x.hd >= p.n) done(); } }
+        else if (d.k === 'calm') { const k = DV + ':' + Math.floor(t.t0 / 1440); x.dc = x.dc || {}; x.dc[k] = (x.dc[k] || 0) + 1; const ks = Object.keys(x.dc); if (ks.length > 300) delete x.dc[ks[0]]; }
         else if (d.k === 'own') { if (DS && !DS.practice) hit(); }
         else if (d.k === 'limits') { if (t.ctx && (t.ctx.overTrades || t.ctx.dailyBreach)) x.bad = S && S.vid; }
         else if (d.k === 'both') { if (t.dir > 0) x.l = (x.l || 0) + 1; else x.s = (x.s || 0) + 1; if (x.l >= p.n && x.s >= p.n) done(); }
@@ -1053,7 +1058,8 @@
         else if (nT) {
           if (d.k === 'sessions') hit();
           else if (d.k === 'limits') { if (x.bad && x.bad === o.vid) brk(); else hit(); }
-          else if (d.k === 'calm') { if (nT <= p.m && o.mins >= p.h * 60) hit(); }
+          else if (d.k === 'calm') { if (qCalmDays(x, p.m) >= p.n) done(); }
+          else if (d.k === 'chart') { x.cm = (x.cm || 0) + Math.max(0, o.mins || 0); if (x.cm >= p.n * 1440) done(); }
           else if (d.k === 'revenge' && nT >= p.m) {
             const L = H.slice().sort((u, v) => u.t0 - v.t0);
             const rev = L.some((h, i) => L.slice(0, i).some((g) => g.pnl < 0 && g.t1 <= h.t0 && h.t0 - g.t1 < 15));
@@ -1065,9 +1071,6 @@
       }
       if (type === 'note' && d.k === 'note') hit();
       if (type === 'refl' && d.k === 'refl') hit();
-      if (type === 'news' && d.k === 'news') hit(o.n || 1);
-      if (type === 'bars' && d.k === 'bars') hit(o.n || 0);
-      if (type === 'skip' && d.k === 'bars') x.c = 0;
       if (d.k === 'ground' && a && acctMade(a) >= x.at) {
         const big = a.type === 'funded' && a.cfg && a.cfg.size >= 200000;
         if (type === 'acct' && a.type === 'live' && a.size0 <= 100) x.live = 1;
@@ -1078,10 +1081,8 @@
       }
       if (JSON.stringify(x) !== before) ch = 1;
     });
-    if (ch || type !== 'bars') { saveP(); qPins(); }
+    saveP(); qPins();
   }
-  // which kinds care about candles or news, so the replay loop only reports them when needed
-  const qWants = (kind) => !!(P && P.quest && P.quest.act && P.quest.act.some((x) => { const d = qDef(x.id); return d && d.k === kind; }));
   function qAccept(d) {
     const q = QS();
     if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' bounties at once'); return; }
@@ -3207,13 +3208,13 @@
     updateInd();
   }
   function advance(n) {
-    let crossed = false, stepped = 0, trimmed = false, nb = 0; const tA = E.t(S.cur), wasOpen = !!S.open;
+    let crossed = false, stepped = 0, trimmed = false; const tA = E.t(S.cur);
     for (let k = 0; k < n; k++) {
       if (S.cur >= E.n() - 1) { pause(); toast('End of loaded data'); break; }
       S.cur++; stepped++; applyEnv();
       S.run = E.mergeBar(S.run, S.tf, S.cur);
       const last = HIST[HIST.length - 1];
-      if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; nb++; if (HIST.length > 3000) { if (!trimView) trimView = captureView(); HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
+      if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; if (HIST.length > 3000) { if (!trimView) trimView = captureView(); HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
       if (series && !trimmed) mainUpd(S.run);
       dayRoll();
       if (S.open) {
@@ -3223,8 +3224,6 @@
       { const f = acctForce(); if (f) { sync(crossed, stepped, trimmed); finishTrade(E.close(S.cur), E.t(S.cur), f); return; } }
     }
     sync(crossed, stepped, trimmed); newsTick(tA); refreshHud();
-    if (nb && qWants('bars')) qEvent('bars', { n: nb });
-    if (!wasOpen && !S.open && qWants('news')) { const tB = E.t(S.cur), k = tB > tA && tB - tA <= 2880 ? newsIn(tA + 1, tB, 'high').filter((e) => e.t > tA && e.t <= tB).length : 0; if (k) qEvent('news', { n: k }); }
     flushAlerts();
   }
   function nextCandle() {
@@ -3241,7 +3240,6 @@
     const idx = E.find(target - 1) + 1;
     if (idx <= S.cur) { toast('No more data'); return; }
     advance(Math.min(idx, E.n() - 1) - S.cur);
-    if (qWants('bars')) qEvent('skip');
   }
   function play() {
     if (timer) return;
