@@ -1248,3 +1248,19 @@ html[data-cth] .island,html[data-cth] #favis{background:var(--card)}html[data-ct
 .bm-note+.bm-note{left:45px;top:20px;transform:rotate(2deg)}.bm-note+.bm-note+.bm-note{left:79px;top:23px;transform:rotate(-1.5deg)}
 .bm-note:before{content:"";position:absolute;top:3px;left:11px;width:5px;height:5px;border-radius:50%;background:var(--pin,#b3261e)}
 .bm-note:after{content:"";position:absolute;left:5px;right:5px;top:14px;height:13px;background:repeating-linear-gradient(0deg,var(--ink2,#5a4528) 0 1.5px,transparent 1.5px 5px);opacity:.55}
+/* ---------- leaderboard ---------- */
+.lbgo{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--tx);cursor:pointer}
+.lbgo>span,.lbme>span,.lbn{flex:1;min-width:0}
+.lbgo b,.lbgo i,.lbme b,.lbme i,.lbn b,.lbn i{display:block;font-style:normal;overflow:hidden;text-overflow:ellipsis}
+.lbgo b,.lbme b,.lbn b{font-weight:600}.lbn b{white-space:nowrap}
+.lbgo i,.lbme i,.lbn i{font-size:12px;color:var(--mu);margin-top:2px}
+.lbgo svg{flex:none;width:20px;height:20px;color:var(--mu);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lbgo .lbico{width:24px;height:24px;fill:none;stroke:var(--tx2);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.lbme{display:flex;align-items:center;gap:12px}.lbme .btn{flex:none}
+.lbpage{padding-bottom:90px}.lbpage .jdhead .btn{flex:none}
+.lblist{background:var(--card);border-radius:16px;overflow:hidden;margin-top:12px}
+.lbrow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--line)}
+.lbrow:first-child{border-top:0}.lbrow.me{background:var(--raise)}
+.lbpos{flex:none;width:28px;text-align:center;color:var(--mu);font-variant-numeric:tabular-nums}
+.lbrow.top .lbpos{color:var(--gold);font-weight:700}
+.lbv{flex:none;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}

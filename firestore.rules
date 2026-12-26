@@ -6,6 +6,26 @@ service cloud.firestore {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Leaderboard: only players who joined have an entry, with just the fields below. Signed-in players can read the top of it;
+    // each player can write or delete only their own entry. The app deletes it when they leave or delete their account.
+    match /leaderboard/{uid} {
+      function okEntry(d) {
+        return d.keys().hasOnly(['n', 'lv', 'rk', 'rs', 'st', 'wk', 'at', 't']) && d.keys().hasAll(['n', 'lv', 'rk', 'rs', 'st', 'wk', 'at'])
+          && d.n is string && d.n.matches('^[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{1,14}[\\p{L}\\p{N}]$')
+          && d.lv is int && d.lv >= 1 && d.lv <= 9999
+          && d.rk in ['E', 'D', 'C', 'B', 'A', 'S']
+          && d.rs is int && d.rs >= 0 && d.rs <= 5999
+          && d.st is int && d.st >= 0 && d.st <= 99999
+          && d.wk is map && d.wk.size() == 1 && d.wk.keys()[0].matches('^w20[0-9]{6}$')
+          && d.wk.values()[0] is int && d.wk.values()[0] >= 0 && d.wk.values()[0] <= 490
+          && d.at is int
+          && (!('t' in d) || (d.t is string && d.t.matches('^[A-Za-z0-9_-]{1,24}$')));
+      }
+      allow get: if request.auth != null;
+      allow list: if request.auth != null && request.query.limit <= 50;
+      allow create, update: if request.auth != null && request.auth.uid == uid && okEntry(request.resource.data);
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
     // Premium status. Users can read their own, nobody can write it from the app.
     // Only the Premium worker writes it, using a Firebase service account (which skips these rules).
     match /entitlements/{uid} {

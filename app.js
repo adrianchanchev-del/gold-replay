@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.77.0', BUILD = 'gr-v153';
+  const APP_VERSION = '0.78.0', BUILD = 'gr-v154';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -207,10 +207,11 @@
       if (th) { setTimeout(() => toast(th), 1200); history.replaceState(null, '', location.pathname); } }
     if (window.Sync) window.Sync.attach({
       getP: () => P, getImgs: loadImgs, perks: () => perksHtml(),
-      refresh: () => { if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
+      refresh: () => { if (tab === 'lead' && lbState() !== lbSeen) renderLead(); if (tab === 'settings' && !document.activeElement.matches('input')) renderSettings(); },
       applyRemote: (p, imgs, m) => { frozen = true; p._m = m; localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(IKEY, JSON.stringify(imgs || [])); localStorage.setItem('retest.sync.m', String(m)); location.reload(); },
       wipe: () => { frozen = true; goldDrop(); try { indexedDB.deleteDatabase('retest.media'); } catch (e) {} localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
       fresh: () => freshStart(),
+      board: () => lbEntry(),
       authChanged: () => goldGuard(),
       ask: (html, onDev, onCloud) => { modal(html); $('#sy_dev').onclick = () => { closeModal(); onDev(); }; $('#sy_cl').onclick = () => { closeModal(); onCloud(); }; }
     });
@@ -505,7 +506,7 @@
     if (!(t === 'replay' && live) && fsNow()) fsExit();
     if (t !== 'replay') destroyChart();
     $('#app').innerHTML = (t === 'replay' && live ? '' : '<div id="brandbar"><button class="gosite" aria-label="Retest website"><img src="icon-192.png" alt=""><b>Retest</b></button></div>') + '<div id="view"></div><div class="dock">' + (t === 'replay' && live ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
-      [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Bounties']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
+      [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Bounties']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + ((t === 'lead' ? lbFrom : t) === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
       (t === 'replay' && live ? '' : '<button id="fb_btn" class="fbfab' + (P.set.fbSent ? ' mini' : '') + '" aria-label="Send feedback">' + UI.chat + '<span>Feedback</span></button>') + '</div>';
     document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (b.dataset.tab !== tab) showTab(b.dataset.tab); });
     // The app icon exists on every tab and in the replay's top bar, so one listener covers both.
@@ -515,6 +516,7 @@
     else if (t === 'stats') renderStats();
     else if (t === 'settings') renderSettings();
     else if (t === 'board') renderBoard();
+    else if (t === 'lead') renderLead();
     else renderPlan();
   }
 
@@ -1224,7 +1226,7 @@
     let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; inactive') : '') + '</b>' + lookPlate(look('title')) +
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + new Date(q.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '. Clear a 3-star S mission to extend.' : 'Clear a 3-star S mission to make S active again.') + '</span>') +
-      '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' +
+      '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' + lbBtn() +
       '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
       '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood' + boardCls() + '"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
       sealed.map((z) => '<button class="qcard sealed" data-seal="' + z[0] + '"><i class="qpin"></i><div class="qwax">' + z[0] + '</div><span class="qtk">' + z[1] + ' sealed</span></button>').join('') +
@@ -1232,10 +1234,118 @@
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
       '</div>';
     $('#view').innerHTML = h;
+    bindLb();
     $('#q_looks').onclick = () => { setPage = 'looks'; showTab('settings'); };
     document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
     document.querySelectorAll('[data-qc]').forEach((b) => (b.onclick = () => { qCat = b.dataset.qc; renderBoard(); }));
     document.querySelectorAll('[data-seal]').forEach((b) => (b.onclick = () => toast('Reach rank ' + QRANKS[qRi(b.dataset.seal) - 1] + ' to break this seal')));
+  }
+  // ---------- leaderboard (free for everyone; opt-in) ----------
+  // Ranks discipline, never profit. Nobody is listed until they pick a nickname and join (P.lb = { on, n }).
+  // Only lbEntry() is ever shared: nickname, level, bounty rank, clean streak and this week's points (Firestore leaderboard/{uid}).
+  // Weeks run Monday to Sunday in UTC, so they turn over at the same moment for every player.
+  const LB = { perDay: 5, plan: 10, honest: 1, session: 10, top: 50 };
+  const LBT = [['week', 'This week'], ['streak', 'Clean streak'], ['rank', 'Bounty rank']];
+  const LBNAME = /^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,14}[\p{L}\p{N}]$/u, LBNO = /admin|moderator|retest|fuck|shit|cunt|nigg|fagg|hitler|nazi/i;
+  let lbTab = 'week', lbFrom = 'stats', lbSeq = 0;
+  const LBICO = '<svg class="lbico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13H9M9 20V6H15V20M15 10H20V20M3 20H21"/></svg>';
+  const lbCache = {};
+  const lbMonday = () => { const n = new Date(); return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() - (n.getUTCDay() + 6) % 7); };
+  const lbWeek = () => 'w' + new Date(lbMonday()).toISOString().slice(0, 10).replace(/-/g, '');
+  // Only the first 5 trades of a day count, so trading more is never the way to win.
+  function lbPoints() {
+    const from = lbMonday(), days = {}, day = (at) => (days[Math.floor(at / 864e5)] = days[Math.floor(at / 864e5)] || { n: 0, p: 0, s: 0 });
+    (P.tlog || []).filter((x) => x.at >= from).sort((a, b) => a.at - b.at).forEach((x) => {
+      const d = day(x.at); if (++d.n > LB.perDay || !x.max) return;
+      d.p += Math.round(x.score / x.max * LB.plan) + (x.honesty || 0) * LB.honest;
+    });
+    (P.sessLog || []).forEach((l) => {
+      if (!(l.at >= from) || !l.st || !l.st.n || !l.notes) return;
+      if (['learned', 'changes', 'other'].some((k) => (l.notes[k] || '').trim().length >= END_XP.minLen)) day(l.at).s = LB.session;
+    });
+    return Object.values(days).reduce((a, d) => a + d.p + d.s, 0);
+  }
+  function lbEntry() {
+    if (!P || !P.lb || !P.lb.on) return null;
+    const q = P.quest || {}, rk = q.rank || 'E';
+    const e = { n: P.lb.n, lv: Math.min(9999, E.levelFor(P.xp || 0)), rk, rs: qRi(rk) * 1000 + Math.min(999, Math.floor(q.pts || 0)), st: Math.min(99999, P.streak || 0), wk: { [lbWeek()]: lbPoints() } };
+    if (look('title')) e.t = look('title'); // the title they picked, shown as a small badge
+    return e;
+  }
+  const lbTitle = (x) => (x.t ? lookPlate(x.t) : '');
+  // 'in', 'out', 'wait' (Firebase has not answered yet) or 'off' (no connection)
+  const lbState = () => (!window.Sync ? 'off' : Sync.signedIn() ? 'in' : Sync.offline() ? 'off' : Sync.authKnown() ? 'out' : 'wait');
+  let lbSeen = '';
+  function lbOpen() { if (tab !== 'lead') lbFrom = tab; showTab('lead'); }
+  const lbBtn = () => '<button class="card lbgo" data-lb>' + LBICO + '<span><b>Leaderboard</b><i>Ranked by discipline, not profit</i></span>' + UI.next + '</button>';
+  const bindLb = () => document.querySelectorAll('[data-lb]').forEach((b) => (b.onclick = lbOpen));
+  function renderLead() {
+    const on = P.lb && P.lb.on, st = lbSeen = lbState(), signed = st === 'in', me = lbEntry();
+    $('#view').innerHTML = '<div class="page lbpage"><div class="phead jdhead"><button class="ib" id="lb_back" aria-label="Back">' + UI.back + '</button><h2>Leaderboard</h2><button class="btn ghost sm" id="lb_how">How it works</button></div>' +
+      (st === 'wait' ? '<p class="muted center2">Loading&hellip;</p></div>' : st === 'off' ? '<div class="card muted">No connection. The leaderboard needs the internet.</div></div>'
+        : !signed ? '<div class="card"><b>Sign in to see the leaderboard</b><p class="muted sm">It is free. You need an account so your place can be saved.</p><button class="btn" id="lb_in">Sign in or create account</button></div></div>'
+        : (on ? '<div class="card lbme"><span><b>' + esc(P.lb.n) + '</b><i>' + plural(me.wk[lbWeek()], 'point') + ' this week &middot; clean streak ' + me.st + '</i></span><button class="btn ghost sm" id="lb_edit">Edit</button></div>'
+          : '<div class="card lbme"><span><b>You are not on the board</b><i>Pick a nickname to join. Nothing is shown until you do.</i></span><button class="btn sm" id="lb_join">Join</button></div>') +
+        '<div class="chips">' + LBT.map((t) => '<button class="chip' + (t[0] === lbTab ? ' on' : '') + '" data-lbt="' + t[0] + '">' + t[1] + '</button>').join('') + '</div><div id="lb_list"></div></div>');
+    $('#lb_back').onclick = () => showTab(lbFrom);
+    $('#lb_how').onclick = lbHow;
+    if (!signed) { const b = $('#lb_in'); if (b) b.onclick = () => { setPage = 'account'; showTab('settings'); }; return; }
+    const j = $('#lb_join') || $('#lb_edit'); j.onclick = lbJoin;
+    document.querySelectorAll('[data-lbt]').forEach((b) => (b.onclick = () => { lbTab = b.dataset.lbt; renderLead(); }));
+    lbLoad();
+  }
+  async function lbLoad() {
+    const box = $('#lb_list'), t = lbTab, seq = ++lbSeq, key = t + lbWeek(), c = lbCache[key];
+    const field = t === 'week' ? 'wk.' + lbWeek() : t === 'streak' ? 'st' : 'rs';
+    if (!c) box.innerHTML = '<p class="muted center2">Loading&hellip;</p>';
+    let L = c && Date.now() - c.at < 60000 ? c.L : null;
+    if (!L) {
+      try { L = await Sync.board(field, LB.top); lbCache[key] = { at: Date.now(), L }; }
+      catch (e) { if (seq === lbSeq && tab === 'lead') box.innerHTML = '<div class="card muted">The leaderboard could not load. Check your connection and try again.</div>'; return; }
+    }
+    if (seq !== lbSeq || tab !== 'lead') return;
+    const val = (x) => (t === 'week' ? (x.wk || {})[lbWeek()] || 0 : t === 'streak' ? x.st : x.rs);
+    const show = (x) => (t === 'rank' ? '<span class="qstamp r' + (QRANKS.includes(x.rk) ? x.rk : 'E') + '">' + esc(x.rk) + '</span>' : '<b class="lbv">' + Number(val(x)).toLocaleString('en-US') + '</b>');
+    const sub = (x) => 'Level ' + Number(x.lv) + (t === 'rank' ? ' &middot; ' + (Number(x.rs) % 1000) + ' rank points' : ' &middot; Rank ' + esc(x.rk));
+    let pos = 0, prev = null;
+    box.innerHTML = L.length ? '<div class="lblist">' + L.map((x, i) => {
+      const v = val(x); if (v !== prev) { pos = i + 1; prev = v; }
+      return '<div class="lbrow' + (x.me ? ' me' : '') + (pos <= 3 ? ' top' : '') + '"><span class="lbpos">' + pos + '</span><span class="lbn"><b>' + esc(x.n) + (x.me ? ' (you)' : '') + '</b>' + lbTitle(x) + '<i>' + sub(x) + '</i></span>' + show(x) + '</div>';
+    }).join('') + '</div>' + (P.lb && P.lb.on && !L.some((x) => x.me) ? '<p class="muted sm center2">' + (L.length >= LB.top ? 'You are not in the top ' + LB.top + ' yet.' : 'You show up here once you have a score.') + '</p>' : '')
+      : '<div class="card muted">Nobody is on this board yet. ' + (t === 'week' ? 'Review a trade to take the first spot.' : 'Be the first.') + '</div>';
+  }
+  function lbHow() {
+    modal('<h3>How the leaderboard works</h3><p class="sm">Profit never counts. You climb by following your own plan.</p>' +
+      '<div class="srow"><span>Reviewed trade, by how well it followed your plan</span><b>0 to ' + LB.plan + '</b></div>' +
+      '<div class="srow"><span>Honest review</span><b>+' + 2 * LB.honest + '</b></div>' +
+      '<div class="srow"><span>Session journal, once a day</span><b>+' + LB.session + '</b></div>' +
+      '<p class="sm">Only your first ' + LB.perDay + ' trades each day count, so trading more does not help. Points start again every Monday (UTC).</p>' +
+      '<p class="sm"><b>Clean streak</b> is how many reviewed trades in a row followed your plan. <b>Bounty rank</b> comes from the Bounty Board.</p>' +
+      '<p class="muted sm">See a rude nickname? Report it with the Feedback button.</p><button class="btn big" id="lb_ok">Got it</button>');
+    $('#lb_ok').onclick = closeModal; tapOut();
+  }
+  // Join, rename or leave. Joining says exactly what other players will see.
+  function lbJoin() {
+    const on = P.lb && P.lb.on, nick = (P.lb && P.lb.n) || (P.profile && P.profile.nick) || '';
+    modal('<h3>' + (on ? 'Your leaderboard profile' : 'Join the leaderboard') + '</h3><label for="lb_n">Nickname</label><input id="lb_n" maxlength="16" autocomplete="off" spellcheck="false" value="' + esc(LBNAME.test(nick) ? nick : '') + '" placeholder="3 to 16 letters or numbers">' +
+      '<p class="sm">Other signed-in players will see your nickname, level, title, bounty rank, clean streak and weekly points. They never see your email, trades, journal or results.</p>' +
+      '<p class="muted sm">Do not use your full name. You can leave any time, and your entry is deleted.</p><p class="sm dn" id="lb_err"></p>' +
+      '<button class="btn big" id="lb_ok">' + (on ? 'Save' : 'Join') + '</button>' + (on ? '<button class="btn ghost big" id="lb_leave">Leave the leaderboard</button>' : '') + '<button class="btn ghost big" id="lb_x">Cancel</button>');
+    const say = (t) => { const e = $('#lb_err'); if (e) e.textContent = t; };
+    const run = async (next, fn) => {
+      const old = P.lb, b = $('#lb_ok'); b.disabled = true; say(''); P.lb = next;
+      try { await fn(); } catch (e) { P.lb = old; b.disabled = false; say('That did not work. Check your connection and try again.'); return; }
+      saveP(); Object.keys(lbCache).forEach((k) => delete lbCache[k]);
+      closeModal(); if (tab === 'lead') renderLead();
+    };
+    $('#lb_x').onclick = closeModal; tapOut();
+    $('#lb_ok').onclick = () => {
+      const n = $('#lb_n').value.trim().replace(/\s+/g, ' ');
+      if (!LBNAME.test(n)) return say('Use 3 to 16 letters or numbers.');
+      if (LBNO.test(n)) return say('Pick another nickname.');
+      run({ on: true, n }, () => Sync.boardPut(lbEntry()));
+    };
+    if (on) $('#lb_leave').onclick = () => run({ on: false, n: P.lb.n }, () => Sync.boardDel());
   }
   const coinIco = '<svg class="coinico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="#dcb45c"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#a8832f" stroke-width="1.4"/></svg>';
   // Gold amount, plus "/goal" when the user has set a gold goal.
@@ -1883,6 +1993,7 @@
     skip: svg(Pa('M3 5L11 12L3 19Z', 'fill="currentColor"') + Pa('M11 5L19 12L11 19Z', 'fill="currentColor"') + Pa('M21 5V19', 'stroke-width="2.2"')),
     close: svg(Pa('M6 6L18 18M18 6L6 18')),
     back: svg(Pa('M15 5L8 12L15 19')),
+    next: svg(Pa('M9 5L16 12L9 19')),
     menu: svg(Pa('M4 7H20M4 12H20M4 17H20')),
     collapse: svg(Pa('M9 4V9H4') + Pa('M15 4V9H20') + Pa('M9 20V15H4') + Pa('M15 20V15H20')),
     lock: svg(Pa('M6 11H18V20H6Z') + Pa('M8.5 11V8a3.5 3.5 0 0 1 7 0V11')),
@@ -3683,6 +3794,7 @@
       else { const J = filteredTrades(); h += filterBar() + (tradeHistory(J) || '<div class="card muted">No trades match these filters.</div>'); }
     } else h += '<div class="phead"><h2>Journal &amp; Data</h2></div>' + jdHome();
     $('#view').innerHTML = h + '</div>';
+    bindLb();
     const top = () => { $('#view').scrollTop = 0; window.scrollTo(0, 0); };
     const bk = $('#jd_back'); if (bk) bk.onclick = () => { jdSub = null; renderStats(); top(); };
     document.querySelectorAll('#view [data-jsub]').forEach((b) => (b.onclick = () => { jdSub = b.dataset.jsub; renderStats(); top(); }));
@@ -3705,6 +3817,7 @@
     jdW = innerWidth;
     const J = filteredTrades(), lv = E.levelFor(P.xp), lo = E.xpForLevel(lv), hi = E.xpForLevel(lv + 1);
     let h = '<div class="card lvl"><div class="lvrow"><span class="lvn">Level ' + lv + '</span><span class="muted sm">' + P.xp + ' / ' + hi + ' XP</span></div><div class="bar"><i style="width:' + Math.min(100, (P.xp - lo) / (hi - lo) * 100) + '%"></i></div></div>';
+    h += lbBtn();
     h += '<div class="jdtop"><section class="jdl"><h3 class="jdh">Your stats</h3>' + filterBar() + statsData(J, lv) + '</section><section class="jdr">' + forecastCard(J, lv) + '</section></div>';
     h += jdRow('Journal', 'journal', jItems(true), 'No journal entries yet. They appear after each reviewed trade.');
     h += jdRow('Sessions', 'sessions', sItems('all', true), 'No sessions yet.');
