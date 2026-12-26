@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.76.0', BUILD = 'gr-v152';
+  const APP_VERSION = '0.77.0', BUILD = 'gr-v153';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -167,9 +167,12 @@
   }
 
   // ---------- data ----------
-  async function loadData() {
+  // practice = true: use the practice market even when the user has their own data set active (Party Play).
+  let forced = false;
+  async function loadData(practice) {
     const box = $('#app');
-    const dsId = window.CsvData ? CsvData.active() : '';
+    const dsId = window.CsvData && !practice ? CsvData.active() : '';
+    forced = !!practice;
     if (dsId) {
       try {
         const set = await CsvData.get(dsId);
@@ -194,6 +197,20 @@
     E.LOT = 100; E.LOTN = '100 units';
   }
 
+  // Party Play needs the one chart everybody has. on = switch to the practice market, off = back to the user's own data.
+  async function partyData(on) {
+    if (on === forced) return;
+    if (!(window.CsvData && CsvData.active())) { forced = on; return; } // already on the practice market
+    destroyChart(); await loadData(on); selDay = null; showTab('replay');
+  }
+  const Party = window.PartyPlay({
+    $, esc, modal, closeModal, tapOut, toast, E,
+    getP: () => P, getS: () => S, saveP, pause, advance, fmtDay: (d) => fmtDay(d), sessName: (t) => sessName(t),
+    get SESSIONS() { return SESSIONS; }, startIdx, days: startDays, dv: () => DV, partyDv: window.Practice.DV,
+    busy: sessBusy, acctOk: acctReady, begin: beginAt, data: partyData, auth: authSheet,
+    refresh: () => { if (tab === 'replay' && (!S || atStart)) showTab('replay'); }
+  });
+
   // ---------- boot ----------
   async function boot() {
     P = loadP() || newProfile();
@@ -211,10 +228,10 @@
       applyRemote: (p, imgs, m) => { frozen = true; p._m = m; localStorage.setItem(KEY, JSON.stringify(p)); localStorage.setItem(IKEY, JSON.stringify(imgs || [])); localStorage.setItem('retest.sync.m', String(m)); location.reload(); },
       wipe: () => { frozen = true; goldDrop(); try { indexedDB.deleteDatabase('retest.media'); } catch (e) {} localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
       fresh: () => freshStart(),
-      authChanged: () => goldGuard(),
+      authChanged: () => { goldGuard(); Party.signedIn(); },
       ask: (html, onDev, onCloud) => { modal(html); $('#sy_dev').onclick = () => { closeModal(); onDev(); }; $('#sy_cl').onclick = () => { closeModal(); onCloud(); }; }
     });
-    try { await loadData(); } catch (e) {
+    try { await loadData(!!(P.session && P.session.party)); } catch (e) { // a party session runs on the practice market
       $('#app').innerHTML = '<div class="center"><h2>Could not load data</h2><p class="muted">' + esc(e.message) + '</p><button class="btn" onclick="location.reload()">Retry</button></div>';
       return;
     }
@@ -572,18 +589,38 @@
     $('#un_x').onclick = closeModal;
     return true;
   }
+  function startDays() { return dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0)); }
+  // The account a new session would use, if it can trade. Otherwise says why and returns null.
+  function acctReady() {
+    const a = curAcct();
+    if (!a) { toast('Create a trading account first'); AD = fundDraft('two'); acctForm(); return null; }
+    if (a.status !== 'active') { toast('This account is ' + a.status + '. Start a new attempt first.'); return null; }
+    return a;
+  }
+  // Start a session at candle idx. party = { c: code, h: host } when it is a Party Play session.
+  function beginAt(idx, party) {
+    const a1 = acctReady(); if (!a1) return;
+    const bal = a1.bal, t = E.t(idx);
+    S = P.session = { dv: DV, cur: idx, tf: (P.set && P.set.tf) || 15, vid: Date.now(), startBal: bal, balance: bal, trades: 0, open: null, dayKey: Math.floor(t / 1440), dayStartBal: bal, dayTrades: 0, startT: t, acct: a1.id, alerts: [] };
+    if (party) S.party = party;
+    if (a1.stage === 'phase' && a1.phaseDay == null) a1.phaseDay = S.dayKey;
+    if (a1.stage === 'funded' && a1.cycleDay == null) a1.cycleDay = S.dayKey;
+    if (a1.dayKey !== S.dayKey) acctDay(); else { S.dayStartBal = a1.dayStart; S.dayTrades = a1.dTr || 0; }
+    S.dayStartBal = a1.dayStart; a1.mcall = 0; a1.timeUp = false;
+    atStart = false; saveP(); closeModal(); showTab('replay'); setTimeout(flushAlerts, 300);
+  }
   function renderStart() {
     ensureEcon();
-    let days = dayList().filter((d) => SESSIONS.some((s) => startIdx(d, s[1]) >= 0));
+    let days = startDays();
     if (!days.length) { $('#view').innerHTML = '<div class="page"><h2>No data</h2></div>'; return; }
     if (selDay == null || !days.includes(selDay)) selDay = days[days.length - 1];
     if (!curAcct() && (P.accts || []).length) { const L = P.accts, pick = L.slice().reverse().find((x) => x.status === 'active' && !x.old) || L[0]; P.curAcct = pick.id; saveP(); }
     const a0 = curAcct();
     const d0 = fmtDay(days[0]), d1 = fmtDay(days[days.length - 1]);
     $('#view').innerHTML = '<div class="page"><div class="phead"><h2>New session</h2>' + coinPill('s_coin') + '</div>' +
-      resumeCard() + '<div class="card" id="ac_box"></div>' +
-      '<div class="card sessc"><b>Backtesting session</b><div class="two">' +
-      '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button></div></div></div>';
+      resumeCard() + Party.card() + '<div class="card" id="ac_box"></div>' +
+      '<div class="card sessc"><b>Backtesting session</b><div class="two sgo">' +
+      '<button class="btn" id="s_pick">Choose day</button><button class="btn ghost" id="s_rand">Random</button><button class="btn ghost" id="s_party">Party play</button></div></div></div>';
     $('#s_coin').onclick = coinHistory;
     const drawSess = () => {
       if (startIdx(selDay, SESSIONS[selSess][1]) < 0) selSess = SESSIONS.findIndex((s) => startIdx(selDay, s[1]) >= 0);
@@ -608,21 +645,12 @@
       const pick = opts[Math.floor(Math.random() * opts.length)]; selDay = pick[0]; selSess = pick[1]; begin();
     };
     bindAcctBox(a0);
+    Party.bind();
     function begin() {
-      const a1 = curAcct(), idx = startIdx(selDay, SESSIONS[selSess][1]);
-      if (!a1) { toast('Create a trading account first'); AD = fundDraft('two'); acctForm(); return; }
-      const bal = a1.bal;
+      const idx = startIdx(selDay, SESSIONS[selSess][1]);
+      if (!acctReady()) return;
       if (idx < 0) { toast('No data for that session'); return; }
-      const t = E.t(idx);
-      if (a1 && a1.status !== 'active') { toast('This account is ' + a1.status + '. Start a new attempt first.'); return; }
-      S = P.session = { dv: DV, cur: idx, tf: (P.set && P.set.tf) || 15, vid: Date.now(), startBal: bal, balance: bal, trades: 0, open: null, dayKey: Math.floor(t / 1440), dayStartBal: bal, dayTrades: 0, startT: t, acct: a1 ? a1.id : null, alerts: [] };
-      if (a1) {
-        if (a1.stage === 'phase' && a1.phaseDay == null) a1.phaseDay = S.dayKey;
-        if (a1.stage === 'funded' && a1.cycleDay == null) a1.cycleDay = S.dayKey;
-        if (a1.dayKey !== S.dayKey) acctDay(); else { S.dayStartBal = a1.dayStart; S.dayTrades = a1.dTr || 0; }
-        S.dayStartBal = a1.dayStart; a1.mcall = 0; a1.timeUp = false;
-      }
-      atStart = false; saveP(); closeModal(); showTab('replay'); setTimeout(flushAlerts, 300);
+      beginAt(idx);
     }
   }
 
@@ -1614,6 +1642,7 @@
     drawMenuFavs();
     const KEEP = { c_cross: 1 }; // toggles stay in the menu; everything else closes it
     document.querySelectorAll('#rpdrawer [data-fw]').forEach((r) => { if (r.dataset.fw === 'rp_draw') return; r.onclick = () => { const id = r.dataset.fw; if (!KEEP[id]) dMenu(false); $('#' + id).click(); }; });
+    Party.mount();
     drawTradebar(); refreshHud(); drawLines();
     cancelAnimationFrame(ovRaf); ovRaf = requestAnimationFrame(ovLoop);
     if (S.pending) (S.pending.check ? resultStep(S.pending) : checklistStep(S.pending));
@@ -3290,6 +3319,7 @@
     put('h_rr', rt(rs), rs); put('h_drr', rt(rd), rd);
     acctChip(); { const hc = $('#h_coin'); if (hc) { hc.innerHTML = coinIco + goldTxt(); hc.onclick = coinHistory; } }
     if (S.open) updateOpenPanel();
+    if (S.party) Party.touch();
     drawNewsList();
   }
 
@@ -3597,7 +3627,7 @@
         if (S.endCoins && S.endCoins.total > 0) coinTx(S.endCoins.total, 'Session wins (' + S.endCoins.n + ')');
         P.sessLog = P.sessLog || []; P.sessLog.push({ st, notes, at: Date.now(), t0: S.startT, t1: E.t(S.cur), vid: S.vid, acct: S.acct || null, mode: S.jmode || 'trade' }); if (P.sessLog.length > 100) P.sessLog.shift();
         qEvent('session', { hist: S.hist || [], notes, vid: S.vid, mins: E.t(S.cur) - (S.startT || E.t(S.cur)) });
-        P.sessionsDone++; P.session = null; S = null; saveP(); closeModal(); showTab('replay');
+        P.sessionsDone++; const pt = S.party; if (pt) Party.finish(S); P.session = null; S = null; saveP(); closeModal(); if (pt) Party.after(); else showTab('replay');
       }); };
       if (S.jmode === 'end') reflectModal(fin); else fin(null);
     }
