@@ -501,6 +501,7 @@
     tab = t; pause();
     const live = !!S && !atStart; // a session is on screen in the Replay tab
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
+    if (!(t === 'replay' && live) && fsNow()) fsExit();
     if (t !== 'replay') destroyChart();
     $('#app').innerHTML = (t === 'replay' && live ? '' : '<div id="brandbar"><button class="gosite" aria-label="Retest website"><img src="icon-192.png" alt=""><b>Retest</b></button></div>') + '<div id="view"></div><div class="dock">' + (t === 'replay' && live ? '<div id="tradebar"></div>' : '') + '<nav class="nav">' +
       [['replay', 'Replay'], ['stats', 'Journal & Data']].concat(boardOn() ? [['board', 'Bounties']] : [], [['plan', 'Plan'], ['settings', 'Settings']]).map((x) => '<button data-tab="' + x[0] + '" class="' + (t === x[0] ? 'on' : '') + '">' + ICON[x[0]] + '<span>' + x[1] + '</span></button>').join('') + '</nav>' +
@@ -1559,7 +1560,7 @@
       '<div class="dsec dend">' + drow('c_end', UI.close, 'End session', 'endi') + '</div></aside><aside id="dtpanel" aria-label="Drawing tools"></aside>' +
       '<div id="rptop"><button class="gosite rpbrand" title="Retest website" aria-label="Retest website"><img src="icon-192.png" alt=""></button><button id="rp_menu" class="tb" title="Menu">' + UI.menu + '</button><span class="tsep"></span>' +
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
-      '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button>' +
+      '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button><button id="c_mag" class="tb"></button>' +
       '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + (boardOn() ? '<span id="qinl" class="qpins" style="display:none"></span><div class="qbw"><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '<em id="qcount" hidden></em></button><div id="qpins" class="qpop"></div></div>' : '') + '</div>' +
       '<div id="chartwrap"><div id="chart"></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
@@ -1580,11 +1581,12 @@
     $('#view').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tfmw')) { const p = $('#tf_panel'); if (p) p.classList.remove('on'); } });
     $('#c_ind').onclick = () => { pause(); openInd(); };
     $('#c_ct').onclick = () => { pause(); openCtypes(); };
-    setFs(!!(P.set && P.set.fschart));
-    $('#c_fs').onclick = () => setFs(!document.body.classList.contains('fschart'), true);
+    setFs(fsAble() ? fsNow() : !!(P.set && P.set.fschart));
+    $('#c_fs').onclick = toggleFs;
     wireCross();
     const crossBtn = $('#c_cross');
-    if (crossBtn) { crossBtn.classList.toggle('on', !!P.set.cross); crossBtn.onclick = () => { setCross(!P.set.cross); crossBtn.classList.toggle('on', !!P.set.cross); }; }
+    if (crossBtn) { crossBtn.classList.toggle('on', !!P.set.cross); crossBtn.onclick = () => setCross(!P.set.cross); }
+    $('#c_mag').onclick = cycleMagnet;
     $('#c_hist').onclick = () => { pause(); openHistory(); };
     $('#c_fb').onclick = () => { pause(); feedbackSheet(); };
     $('#c_note').onclick = toggleNote;
@@ -1879,14 +1881,19 @@
     const l = chart.timeScale().coordinateToLogical(x), p = series.coordinateToPrice(y);
     if (l == null || p == null) return null;
     let o = { t: l2t(l), p: E.rp(p), l };
-    const mg = (P.set && P.set.magnet) || 0;
-    if (snap && mg && HIST.length) {
-      const i = Math.max(0, Math.min(HIST.length - 1, Math.round(l))), b = HIST[i];
-      let best = null;
-      [b.open, b.high, b.low, b.close].forEach((pr) => { const py = yp(pr); if (py == null) return; const dd = Math.abs(py - y); if (!best || dd < best.d) best = { d: dd, p: pr }; });
-      if (best && (mg === 2 || best.d <= 22)) o = { t: b.time, p: best.p, l: i };
-    }
+    const m = snap && magSnap(x, y); if (m) o = m;
     return o;
+  }
+  // Magnet: the open, high, low or close of the candle under x that is nearest to y, or null when nothing should snap
+  // (magnet off, weak magnet and too far away, the empty space after the last candle, a lower indicator pane).
+  function magSnap(x, y) {
+    const mg = (P.set && P.set.magnet) || 0; if (!mg || !HIST.length || !chart) return null;
+    const l = chart.timeScale().coordinateToLogical(x); if (l == null) return null;
+    const i = Math.round(l), b = HIST[i]; if (!b) return null;
+    try { if (y > chart.panes()[0].getHeight()) return null; } catch (e) {}
+    let best = null;
+    [b.open, b.high, b.low, b.close].forEach((pr) => { const py = yp(pr); if (py == null) return; const dd = Math.abs(py - y); if (!best || dd < best.d) best = { d: dd, p: pr }; });
+    return best && (mg === 2 || best.d <= 22) ? { t: b.time, p: best.p, l: i } : null;
   }
   function distSeg(px, py, a, b) {
     const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
@@ -2245,10 +2252,17 @@
     closeFavPop(); const rp = $('.rp'); if (rp && id !== 'cur') rp.classList.remove('dtopen', 'dopen');
     setDirty(); drawTb(); drawFav();
   }
-  function cycleMagnet() { P.set.magnet = ((P.set.magnet || 0) + 1) % 3; saveP(); drawTb(); toast(magLabel()); }
+  function setMagnet(v) {
+    P.set.magnet = v; saveP(); setDirty(); drawTb();
+    // With a mouse the crosshair costs nothing, so show it: a magnet with no crosshair looks like it does nothing.
+    if (v && !P.set.cross && !touchDev()) setCross(true);
+  }
+  function cycleMagnet() { setMagnet(((P.set.magnet || 0) + 1) % 3); toast(['Magnet off', 'Weak magnet: snaps when close to a candle', 'Strong magnet: always snaps to the candle'][P.set.magnet]); }
+  const magBadge = () => { const mg = (P.set && P.set.magnet) || 0; return UI.magnet + (mg ? '<span class="mgb">' + (mg === 1 ? 'W' : 'S') + '</span>' : ''); };
   function toggleFav(id) { let f = dfavs().slice(); f = f.includes(id) ? f.filter((x) => x !== id) : f.concat(id); P.set.dfavs = f; saveP(); drawFav(); drawToolPanel(); drawMenuFavs(); }
   function drawTb() {
     const el = $('#dtb'); if (!el) return;
+    { const mb = $('#c_mag'); if (mb) { mb.innerHTML = magBadge(); mb.title = magLabel(); mb.classList.toggle('on', !!(P.set && P.set.magnet)); } }
     const mg = (P.set && P.set.magnet) || 0, d = dSel != null && S.draws ? S.draws[dSel] : null;
     // The drawing bar only shows while a tool is in use. A selected drawing gets its own floating toolbar (drawEdit).
     const open = dTool !== 'cur';
@@ -2258,8 +2272,7 @@
       setOvMode(); drawEdit(); return;
     }
     el.innerHTML = '<button id="dt_x" class="ib" title="Done (Esc)">' + UI.close + '</button>' + (dTool !== 'cur' && TOOL[dTool] ? '<button id="dt_cur" class="ib on" title="' + TOOL[dTool].name + ' (tap to stop)">' + TOOL[dTool].icon + '</button>' : '') +
-      '<button id="dt_mag" class="ib' + (mg ? ' on' : '') + '" title="' + magLabel() + '">' + UI.magnet + (mg ? '<span class="mgb">' + (mg === 1 ? 'W' : 'S') + '</span>' : '') + '</button>' +
-      '';
+      '<button id="dt_mag" class="ib' + (mg ? ' on' : '') + '" title="' + magLabel() + '">' + magBadge() + '</button>';
     const dc = $('#dt_cur'); if (dc) dc.onclick = () => { pickTool('cur'); };
     $('#dt_x').onclick = () => { dSel = null; dGrab = false; pickTool('cur'); requestAnimationFrame(fitMargins); };
     $('#dt_mag').onclick = cycleMagnet;
@@ -2295,7 +2308,7 @@
   const lineSvg = (w, ls) => { const da = dashFor(ls || 0, w); return '<svg class="lnp" viewBox="0 0 40 12" aria-hidden="true"><path d="M3 6H37" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="' + (ls === 2 ? 'round' : 'butt') + '"' + (da.length ? ' stroke-dasharray="' + da.join(' ') + '"' : '') + '/></svg>'; };
   const sameW = (a, b) => Math.abs((a || 1.5) - b) < 0.01;
   const selDraw = () => (dTool === 'cur' && dSel != null && S && S.draws ? S.draws[dSel] || null : null);
-  let deFor = null, dePop = '';
+  let deFor = null, dePop = '', dTap = null; // dTap: where the chart was last pressed
   function drawEdit() {
     const wrap = $('#chartwrap'); let el = $('#dedit'); const d = wrap ? selDraw() : null;
     if (!d) { if (el) el.remove(); closeDePop(); deFor = null; return; }
@@ -2324,14 +2337,18 @@
   function placeEdit(d) {
     const el = $('#dedit'), wrap = $('#chartwrap'); if (!el || !wrap) return;
     if (P.set.pos && P.set.pos.edit) { placeMovable('edit'); return; }
-    const ps = plotSize(), Q = d.pts.map(proj).filter(Boolean), ew = el.offsetWidth, eh = el.offsetHeight;
+    // Sit next to the part of the drawing that is on screen. When none of its points are (an extended line, or the chart
+    // was scrolled away from them), sit next to where it was tapped. Whatever happens, stay inside the chart.
+    const ps = plotSize(), ew = el.offsetWidth, eh = el.offsetHeight;
+    let Q = d.pts.map(proj).filter((q) => q && q.x >= 0 && q.y >= 0 && q.x <= ps.pw && q.y <= ps.ph);
+    if (!Q.length && dTap) Q = [dTap];
     let left = (ps.pw - ew) / 2, top = 8;
     if (Q.length) {
       const xs = Q.map((q) => q.x), ys = Q.map((q) => q.y), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
       left = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 - ew / 2;
       top = y0 - eh - 18; if (top < 8) top = y1 + 18; if (top + eh > ps.ph - 8) top = 8;
     }
-    left = Math.max(6, Math.min(wrap.clientWidth - ew - 6, left));
+    left = Math.max(6, Math.min(wrap.clientWidth - ew - 6, left)); top = Math.max(6, Math.min(wrap.clientHeight - eh - 6, top));
     el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.right = el.style.bottom = 'auto'; el.style.transform = 'none';
   }
   function closeDePop() { const p = $('#depop'); if (p) { if (p.dataset.custom) { addRecent(p.dataset.custom); saveP(); } p.remove(); } if (dePop) { dePop = ''; const a = document.querySelector('#dedit .act'); if (a) a.classList.remove('act'); } }
@@ -2416,7 +2433,7 @@
     $('#dt_back').onclick = () => rp.classList.remove('dtopen');
     $('#dt_x2').onclick = () => rp.classList.remove('dtopen', 'dopen');
     $('#dt_fc').onchange = (e) => { P.set.favChart = e.target.checked; saveP(); drawFav(); };
-    pn.querySelectorAll('[data-mg]').forEach((b) => (b.onclick = () => { P.set.magnet = +b.dataset.mg; saveP(); drawTb(); drawToolPanel(); }));
+    pn.querySelectorAll('[data-mg]').forEach((b) => (b.onclick = () => { setMagnet(+b.dataset.mg); drawToolPanel(); }));
     pn.querySelectorAll('[data-dg]').forEach((b) => (b.onclick = () => { const gi = +b.dataset.dg; let o = ((P.set && P.set.dtGroups) || [0]).slice(); o = o.includes(gi) ? o.filter((x) => x !== gi) : o.concat(gi); P.set.dtGroups = o; saveP(); drawToolPanel(); }));
     pn.querySelectorAll('[data-pt]').forEach((b) => (b.onclick = () => pickTool(b.dataset.pt)));
     pn.querySelectorAll('[data-pf]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); toggleFav(b.dataset.pf); }));
@@ -2480,7 +2497,7 @@
   function watchMovables() {
     const wrap = $('#chartwrap'); if (!wrap) return;
     if (movableRO) { try { movableRO.disconnect(); } catch (e) {} }
-    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note', 'edit'].forEach(placeMovable); fitMargins(); });
+    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note'].forEach(placeMovable); { const d = selDraw(); if (d) placeEdit(d); } fitMargins(); });
     movableRO.observe(wrap);
   }
   function resetMovables() { if (P.set) delete P.set.pos; saveP(); ['.island', '#favis', '#qnote'].forEach((s) => { const el = $(s); if (el) el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; }); }
@@ -2496,7 +2513,7 @@
       if (!st) return; st = null; const wr = $('#chartwrap'); P.set.pos = P.set.pos || {};
       P.set.pos[key] = { fx: parseFloat(el.style.left) / wr.clientWidth, fy: parseFloat(el.style.top) / wr.clientHeight }; saveP(); fitMargins();
     };
-    g.ondblclick = () => { if (P.set.pos) delete P.set.pos[key]; saveP(); el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; };
+    g.ondblclick = () => { if (P.set.pos) delete P.set.pos[key]; saveP(); el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; if (key === 'edit') { const d = selDraw(); if (d) placeEdit(d); } };
   }
 
   // ---------- painting ----------
@@ -2542,7 +2559,7 @@
     const d = new Date(tsec * 1000), hm = String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
     return withDate ? d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + hm : hm;
   }
-  const ovOwns = () => dTool !== 'cur' || dGrab;
+  const ovOwns = () => dTool !== 'cur' || dGrab || !!dDrag;
   const showXh = () => mx != null && (ovOwns() || (HIST.length && mx > xl(HIST.length - 1) + 2));
   function ovExtras(ctx, ps) {
     const n = HIST.length; if (!n) return;
@@ -2562,13 +2579,15 @@
     }
     // own crosshair readout while a drawing is selected / a tool is active, and over the empty future area
     if (showXh() && mx >= 0 && mx <= ps.pw && my >= 0 && my <= ps.ph) {
-      const l = chart.timeScale().coordinateToLogical(mx), p = series.coordinateToPrice(my);
-      const own = ovOwns();
+      // follows the magnet whenever the point being placed or dragged does (a whole drawing being moved doesn't snap)
+      const own = ovOwns(), pt = own && (dDrag ? dDrag.h >= 0 : dTool !== 'cur'), m = pt ? magSnap(mx, my) : null;
+      const cx = m ? xl(m.l) : pt ? xl(chart.timeScale().coordinateToLogical(mx)) : mx, cy = m ? yp(m.p) : my; // points sit on whole candles
+      const l = chart.timeScale().coordinateToLogical(cx), p = m ? m.p : series.coordinateToPrice(cy);
       if (own) { ctx.save(); ctx.strokeStyle = 'rgba(154,164,178,.55)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
-      ctx.beginPath(); ctx.moveTo(Math.round(mx) + .5, 0); ctx.lineTo(Math.round(mx) + .5, ps.ph); ctx.moveTo(0, Math.round(my) + .5); ctx.lineTo(ps.pw, Math.round(my) + .5); ctx.stroke(); ctx.restore(); }
-      const pill = (txt, cx, cy) => { const w = ctx.measureText(txt).width + 12; ctx.fillStyle = '#363c4e'; ctx.fillRect(cx - w / 2, cy - 9, w, 18); ctx.fillStyle = '#e6edf3'; ctx.fillText(txt, cx, cy); };
-      if (l != null) { const lab = tlabel(l2t(l), true); const w = ctx.measureText(lab).width + 12; pill(lab, Math.max(w / 2, Math.min(ps.pw - w / 2, mx)), ps.ph + 14); }
-      if (p != null && own) pill(p.toFixed(E.DEC), ps.pw + (ps.w - ps.pw) / 2, my);
+      ctx.beginPath(); ctx.moveTo(Math.round(cx) + .5, 0); ctx.lineTo(Math.round(cx) + .5, ps.ph); ctx.moveTo(0, Math.round(cy) + .5); ctx.lineTo(ps.pw, Math.round(cy) + .5); ctx.stroke(); ctx.restore(); }
+      const pill = (txt, X, Y) => { const w = ctx.measureText(txt).width + 12; ctx.fillStyle = '#363c4e'; ctx.fillRect(X - w / 2, Y - 9, w, 18); ctx.fillStyle = '#e6edf3'; ctx.fillText(txt, X, Y); };
+      if (l != null) { const lab = tlabel(l2t(l), true); const w = ctx.measureText(lab).width + 12; pill(lab, Math.max(w / 2, Math.min(ps.pw - w / 2, cx)), ps.ph + 14); }
+      if (p != null && own) pill(p.toFixed(E.DEC), ps.pw + (ps.w - ps.pw) / 2, cy);
     }
   }
   function ovLoop() {
@@ -2729,6 +2748,7 @@
     };
     ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', () => { dDrag = null; });
     ov.addEventListener('dblclick', () => { if (dDraft && dDraft.n === 0) finishDraft(); });
+    wrap.addEventListener('pointerdown', (e) => { touchy = e.pointerType !== 'mouse'; if (!e.target.closest('#dedit,#depop')) { dTap = localXY(e); mx = dTap.x; my = dTap.y; } }, true);
     // cursor mode with a mouse: click a drawing to pick it up
     wrap.addEventListener('pointerdown', (e) => {
       if (e.button === 2 || e.target.closest('#dtb,#dedit,#depop,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm')) return;
@@ -2790,7 +2810,7 @@
         setDirty();
       });
     }, { capture: true, passive: false });
-    wrap.addEventListener('pointerdown', (e) => { touchy = e.pointerType !== 'mouse'; }, true);
+    
     // right-click menu
     wrap.addEventListener('contextmenu', (e) => { e.preventDefault(); const { x, y } = localXY(e); openCtx(x, y); });
     wrap.addEventListener('pointerdown', (e) => { if (!e.target.closest('#ctxm')) closeCtx(); }, true);
@@ -4486,13 +4506,19 @@
       if (!P.set.cross || !e.touches || e.touches.length !== 1 || dTool !== 'cur') return;
       const r = el.getBoundingClientRect(), x = e.touches[0].clientX - r.left, y = e.touches[0].clientY - r.top;
       try {
-        const pr = series.coordinateToPrice(y), tm = chart.timeScale().coordinateToTime(x);
+        const m = magSnap(x, y), pr = m ? m.p : series.coordinateToPrice(y), tm = m ? m.t : chart.timeScale().coordinateToTime(x);
         if (pr != null && tm != null) chart.setCrosshairPosition(pr, tm, series);
       } catch (x2) {}
     };
     const clear = () => { try { chart.clearCrosshairPosition(); } catch (x2) {} };
     el.addEventListener('touchstart', put, { passive: true, capture: true });
     el.addEventListener('touchmove', put, { passive: true, capture: true });
+    // Mouse: the chart moves its own crosshair first, then the magnet pulls it onto the candle.
+    el.addEventListener('mousemove', (e) => {
+      if (!P.set.cross || e.buttons || dTool !== 'cur') return;
+      const r = el.getBoundingClientRect(), m = magSnap(e.clientX - r.left, e.clientY - r.top);
+      if (m) try { chart.setCrosshairPosition(m.p, m.t, series); } catch (x2) {}
+    });
     el.addEventListener('touchcancel', clear, { passive: true, capture: true });
   }
   // Bottom edge. iOS Home Screen apps (WebKit bug 301994, iOS 26.1+) can hand the page a viewport
@@ -4511,7 +4537,7 @@
     const ae = document.activeElement;
     if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; // keyboard up: sizes are not trustworthy
     const root = document.documentElement;
-    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; // not display-mode: fullscreen, which is also true for a normal browser tab in full screen
     const portrait = window.innerHeight >= window.innerWidth;
     const [top, bot] = insets();
     const sh = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
@@ -4558,18 +4584,25 @@
   // turn it off to drag the chart around again.
   const touchDev = () => matchMedia('(pointer: coarse)').matches;
   const crossOpts = (on) => ({ crosshair: { mode: on ? 0 : 2 }, handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: !(on && touchDev()), vertTouchDrag: !(on && touchDev()) } });
-  function setCross(on) { P.set.cross = !!on; saveP(); try { chart.applyOptions(crossOpts(on)); if (!on) chart.clearCrosshairPosition(); } catch (e) {} if (on && touchDev()) toast('Crosshair on: one finger moves it, turn it off to scroll'); }
-  // Fullscreen chart: hides the top info/stats row and the bottom tab bar (keeps
-  // the timeframe row and the trade dock, since both stay useful mid-session).
-  // Full screen: hides the tab bar and the extras around the chart, and asks the browser for real full screen
-  // where it allows it (computers, Android). iPhone Safari does not allow it; the Home Screen app is already full screen.
-  function setFs(on, user) {
+  function setCross(on) { P.set.cross = !!on; saveP(); { const b = $('#c_cross'); if (b) b.classList.toggle('on', !!on); } try { chart.applyOptions(crossOpts(on)); if (!on) chart.clearCrosshairPosition(); } catch (e) {} if (on && touchDev()) toast('Crosshair on: one finger moves it, turn it off to scroll'); }
+  // Full screen: hides the tab bar and asks the browser for real full screen where it allows it (computers, Android,
+  // iPad). There the browser is the one source of truth: the layout follows 'fullscreenchange', so leaving with Esc or a
+  // swipe can never leave the button and the layout out of step. iPhones don't allow it, so there only the tab bar hides.
+  const fsAble = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const fsNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  function fsExit() { try { const r = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  function setFs(on) {
     document.body.classList.toggle('fschart', on);
-    if (P.set) { P.set.fschart = on; saveP(); }
-    if (user) { try { const d = document; if (on && !d.fullscreenElement && d.documentElement.requestFullscreen) d.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); else if (!on && d.fullscreenElement) d.exitFullscreen().catch(() => {}); } catch (e) {} }
     const b = $('#c_fs'); if (b) { b.innerHTML = on ? UI.collapse : UI.expand; b.title = on ? 'Exit full screen' : 'Full screen'; }
     setTimeout(() => ['isl', 'fav', 'note'].forEach(placeMovable), 60);
   }
+  function toggleFs() {
+    if (!fsAble()) { const on = !document.body.classList.contains('fschart'); P.set.fschart = on; saveP(); setFs(on); return; }
+    if (fsNow()) { fsExit(); return; }
+    const el = document.documentElement, no = () => toast('Your browser did not allow full screen');
+    try { const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(no); } catch (e) { no(); }
+  }
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach((n) => document.addEventListener(n, () => { if ($('#c_fs')) setFs(fsNow()); }));
   async function forceRefresh() {
     try { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } catch (e) {}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
