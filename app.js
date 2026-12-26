@@ -1563,7 +1563,7 @@
       '<div class="tfrow"><div class="tfmw"><button class="tfm" id="tf_menu"></button><div id="tf_panel" class="tfpanel"></div></div><div class="tfpins" id="tf_pins"></div></div><span class="tsep"></span>' +
       '<button id="c_ct" class="tb" title="Chart type">' + CTICON[ctype()] + '</button><button id="c_ind" class="tb fx" title="Indicators">fx</button><button id="c_cross" class="tb" title="Crosshair">' + UI.cross + '</button><button id="c_mag" class="tb"></button>' +
       '<span class="tgrow"></span><button id="c_note" class="tb" title="Quick note">' + UI.note + '</button><button id="c_fs" class="tb" title="Full screen">' + UI.expand + '</button>' + (boardOn() ? '<span id="qinl" class="qpins" style="display:none"></span><div class="qbw"><button id="c_board" class="tb" title="Bounty Board">' + ICON.board + '<em id="qcount" hidden></em></button><div id="qpins" class="qpop"></div></div>' : '') + '</div>' +
-      '<div id="chartwrap"><div id="chart"></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
+      '<div id="chartwrap"><div id="chart"></div><div id="ilg" class="ilg"></div><canvas id="ov"></canvas><div id="hnd"></div><div id="hndo"></div><div id="dtb"></div><div id="favis" class="favis"></div><div id="ctxm" class="ctxm"></div>' +
       '<div class="island"><div class="grip" data-grip="isl" title="Drag to move (double-click to reset)">' + UI.grip + '</div><div class="fxbar"><button id="c_play" class="pl">' + UI.play + '</button><button id="c_next" title="Next candle">' + UI.step + '</button><button id="c_sess" title="Next session">' + UI.skip + '</button><div class="spw"><button id="c_speed" title="Playback speed"></button><div id="c_menu" class="spmenu"></div></div></div></div></div></div>';
     if (!S.vid) S.vid = Date.now();
     trackDraws();
@@ -1614,7 +1614,7 @@
     drawMenuFavs();
     const KEEP = { c_cross: 1 }; // toggles stay in the menu; everything else closes it
     document.querySelectorAll('#rpdrawer [data-fw]').forEach((r) => { if (r.dataset.fw === 'rp_draw') return; r.onclick = () => { const id = r.dataset.fw; if (!KEEP[id]) dMenu(false); $('#' + id).click(); }; });
-    drawTradebar(); refreshHud(); drawLines();
+    drawOrder(); drawTradebar(); refreshHud(); drawLines();
     cancelAnimationFrame(ovRaf); ovRaf = requestAnimationFrame(ovLoop);
     if (S.pending) (S.pending.check ? resultStep(S.pending) : checklistStep(S.pending));
     else if (!S.jmode) jmodeModal();
@@ -1941,26 +1941,41 @@
     return e;
   }
 
-  // ---- long / short position stats (TradingView style) ----
+  // ---- long / short position (TradingView's tool: same inputs, numbers and compact mode) ----
+  // Settings live in d.o; anything missing falls back to POSD, so older drawings keep working.
+  // acct, risk, lev, lot: null = follow the account, the plan and the market.
+  const POSD = { acct: null, rm: '%', risk: null, lev: null, lot: null, qp: null, lc: '#9aa4b2', lw: 1, tc: '#26a69a', sc: '#ef5350', xc: '#ffffff', fs: 11, pl: true, cmp: false, show: true, tfs: null };
+  const posO = (d) => Object.assign({}, POSD, d.o || {});
+  const posC = new WeakMap(); // worked-out numbers per drawing; kept out of the saved data
+  let axTags = [];            // price tags to draw on the axis this frame
   function posStats(d) {
-    const key = [d.pts[0].t, d.pts[0].p, d.pts[1].p, d.pts[2].p, S.cur, S.balance].join('|');
-    if (d._c && d._c.key === key) return d._c.v;
-    const long = d.type === 'longpos', en = d.pts[0].p, tp = d.pts[1].p, sl = d.pts[2].p;
-    const dist = Math.abs(en - sl), units = dist > 0.005 ? E.size(S.balance, P.plan.risk.pct, en, sl).units || 0 : 0;
-    const risk = units * dist, reward = units * Math.abs(tp - en), rr = dist > 0 ? Math.abs(tp - en) / dist : 0;
-    let status = 'pending', res = null;
-    const i0 = E.find(Math.floor(d.pts[0].t / 60));
-    if (i0 >= 0 && d.pts[0].t <= E.t(S.cur) * 60) {
-      status = 'open';
-      for (let i = i0 + 1; i <= S.cur; i++) {
-        const b = E.bar(i);
-        if (long ? b.l <= sl : b.h >= sl) { status = 'stop'; break; }
-        if (long ? b.h >= tp : b.l <= tp) { status = 'target'; break; }
-      }
-      if (status === 'open') res = units * (E.close(S.cur) - en) * (long ? 1 : -1);
+    const o = posO(d), key = JSON.stringify([d.pts, d.o, S.cur, S.balance, P.plan.risk.pct, E.LEV]), was = posC.get(d);
+    if (was && was.key === key) return was.v;
+    const long = d.type === 'longpos', dir = long ? 1 : -1, en = d.pts[0].p, tp = d.pts[1].p, sl = d.pts[2].p, dist = Math.abs(en - sl);
+    const acct = o.acct || S.balance, lot = o.lot || E.LOT || 100, lev = o.lev || E.LEV, risk = o.rm === '$' && o.risk ? o.risk : acct * (o.risk && o.rm === '%' ? o.risk : P.plan.risk.pct) / 100;
+    const raw = dist > 0 && en > 0 ? Math.min(risk / (dist * lot), acct * lev / (en * lot)) : 0, qd = o.qp != null ? o.qp : lotDec(raw), k = Math.pow(10, qd);
+    const qty = Math.floor(raw * k + 1e-9) / k, units = qty * lot;
+    // Entered once price touches the entry inside the box; ends at the target, the stop or the right edge.
+    let status = 'wait', px = null, t0 = null, t1 = null;
+    const a = Math.min(d.pts[0].t, d.pts[1].t) / 60, i0 = Math.max(0, E.find(Math.ceil(a) - 1) + 1), edge = E.find(Math.floor(Math.max(d.pts[0].t, d.pts[1].t) / 60)), i1 = Math.min(S.cur, edge);
+    for (let i = i0; i <= i1; i++) {
+      const b = E.bar(i);
+      if (status === 'wait') { if (b.l <= en && b.h >= en) { status = 'open'; t0 = b.t * 60; } continue; }
+      if (long ? b.l <= sl : b.h >= sl) { status = 'stop'; px = sl; t1 = b.t * 60; break; }
+      if (long ? b.h >= tp : b.l <= tp) { status = 'target'; px = tp; t1 = b.t * 60; break; }
     }
-    const v = { long, en, tp, sl, units, risk, reward, rr, status, open: res };
-    d._c = { key, v }; return v;
+    if (status === 'open') { px = E.close(i1); t1 = E.t(i1) * 60; if (S.cur > edge) status = 'closed'; }
+    const v = { long, en, tp, sl, qty, qd, units, acct, risk: units * dist, reward: units * Math.abs(tp - en), rr: dist > 0 ? Math.abs(tp - en) / dist : 0, status, t0, t1, px, pnl: px == null ? null : units * (px - en) * dir };
+    posC.set(d, { key, v }); return v;
+  }
+  // Grab points like TradingView: entry, target and stop on the left edge, width in the middle of the right edge.
+  const handlePts = (d) => (isPos(d) ? [d.pts[0], { t: d.pts[0].t, p: d.pts[1].p }, { t: d.pts[0].t, p: d.pts[2].p }, { t: d.pts[1].t, p: d.pts[0].p }] : d.pts);
+  function dragPos(d, h, u) {
+    const s = d.type === 'longpos' ? 1 : -1, tick = 1 / E.SC, [en, tp, sl] = d.pts, keep = (p, lo) => E.rp(s > 0 === lo ? Math.max(p, en.p + (s > 0 ? tick : -tick) * (lo ? 1 : -1)) : Math.min(p, en.p + (s > 0 ? tick : -tick) * (lo ? 1 : -1)));
+    if (h === 1) tp.p = keep(u.p, true);
+    else if (h === 2) sl.p = keep(u.p, false);
+    else if (h === 3) { if (Math.abs(t2l(u.t) - t2l(en.t)) >= 1) tp.t = sl.t = u.t; }
+    else { const lo = Math.min(tp.p, sl.p) + tick, hi = Math.max(tp.p, sl.p) - tick; en.p = E.rp(Math.max(lo, Math.min(hi, u.p))); if (Math.abs(t2l(u.t) - t2l(tp.t)) >= 1) en.t = u.t; }
   }
 
   // ---- shape renderers: (ctx, projected points, drawing, env) ----
@@ -2149,15 +2164,35 @@
     for (let x = 0; x <= e.pw; x += 3) { const y = Q[0].y + (Q[1].y - Q[0].y) * Math.sin((x - Q[0].x) / dx * Math.PI / 2); if (x) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke();
   };
   function posDraw(c, Q, d, e) {
-    const st = posStats(d), x0 = Math.min(Q[0].x, Q[1].x), w = Math.abs(Q[1].x - Q[0].x), a = Q[0], b = Q[1], s = Q[2];
-    c.globalAlpha = 0.22; c.fillStyle = '#26a69a'; c.fillRect(x0, Math.min(a.y, b.y), w, Math.abs(b.y - a.y)); c.fillStyle = '#ef5350'; c.fillRect(x0, Math.min(a.y, s.y), w, Math.abs(s.y - a.y)); c.globalAlpha = 1;
-    c.lineWidth = 1; c.strokeStyle = '#26a69a'; e.L({ x: x0, y: b.y }, { x: x0 + w, y: b.y }); c.strokeStyle = '#ef5350'; e.L({ x: x0, y: s.y }, { x: x0 + w, y: s.y }); c.strokeStyle = '#9aa4b2'; e.L({ x: x0, y: a.y }, { x: x0 + w, y: a.y });
-    const cx = x0 + w / 2, dir = st.long ? 1 : -1;
-    e.tag('Target: ' + sgn(st.tp - st.en) + f2(st.tp - st.en) + ' (' + sgn(st.tp - st.en) + f2(pctOf(st.en, st.tp)) + '%)  ' + fmt(st.reward), cx, b.y + (b.y < a.y ? -13 : 13), '#1b8a7f', '#fff', 'c');
-    e.tag('Stop: ' + sgn(st.sl - st.en) + f2(st.sl - st.en) + ' (' + sgn(st.sl - st.en) + f2(pctOf(st.en, st.sl)) + '%)  -' + fmt(st.risk).replace('-', ''), cx, s.y + (s.y < a.y ? -13 : 13), '#c8433f', '#fff', 'c');
-    const stat = st.status === 'target' ? 'Target hit +' + fmt(st.reward).replace('$', '$') : st.status === 'stop' ? 'Stopped -' + fmt(st.risk) : st.status === 'open' ? 'Open P&L ' + fmt(st.open) : 'Not entered yet';
-    e.tag(stat + '  |  Qty ' + st.units + ' ' + E.UNIT + '  |  R:R ' + st.rr.toFixed(2), cx, a.y, '#363c4e', '#fff', 'c');
-    void dir;
+    const o = posO(d), st = posStats(d), x0 = Math.min(Q[0].x, Q[1].x), x1 = Math.max(Q[0].x, Q[1].x), w = x1 - x0, y = Q[0].y, yt = Q[1].y, ys = Q[2].y;
+    const box = (col, a, xa, ya, xb, yb) => { c.globalAlpha = a; c.fillStyle = col; c.fillRect(Math.min(xa, xb), Math.min(ya, yb), Math.abs(xb - xa), Math.abs(yb - ya)); c.globalAlpha = 1; };
+    e.dash([]);
+    box(o.tc, 0.2, x0, y, x1, yt); box(o.sc, 0.2, x0, y, x1, ys);
+    if (e.hit) return; // the whole box can be grabbed; labels are not part of it
+    // how far the trade got: a stronger patch from the entry candle to where price is (or where it ended)
+    if (st.t0 != null) {
+      const xa = Math.max(x0, xl(t2l(st.t0))), xb = Math.min(x1, xl(t2l(st.t1))), yb = yp(st.px);
+      if (yb != null && xb >= xa) { box(st.pnl >= 0 ? o.tc : o.sc, 0.22, xa, y, xb, yb); c.strokeStyle = o.lc; c.lineWidth = 1; e.dash([4, 4]); e.L({ x: xa, y }, { x: xb, y: yb }); e.dash([]); }
+    }
+    c.lineWidth = o.lw; [[yt, o.tc], [ys, o.sc], [y, o.lc]].forEach(([yy, col]) => { c.strokeStyle = col; e.L({ x: x0, y: yy }, { x: x1, y: yy }); });
+    if (o.pl) axTags.push([st.tp, o.tc, '#fff'], [st.sl, o.sc, '#fff'], [st.en, '#5b616c', '#fff']);
+    if (!o.show && !e.sel && !(mx != null && mx >= x0 && mx <= x1 && my >= Math.min(yt, ys) && my <= Math.max(yt, ys))) return;
+    const D = E.DEC, off = (p) => Math.abs(p - st.en), pc = (p) => Math.abs(pctOf(st.en, p)).toFixed(2) + '%', tk = (p) => Math.round(off(p) * E.SC), q = st.qty.toFixed(st.qd), sg = (v) => (v > 0 ? '+' : '') + fmt(v);
+    const line = (n, p, amt) => (o.cmp ? off(p).toFixed(D) + ' (' + pc(p) + ') ' + fmt(amt) : n + ': ' + off(p).toFixed(D) + ' (' + pc(p) + ') ' + tk(p) + ', Amount: ' + fmt(amt));
+    const pl = st.pnl == null ? null : sg(st.pnl), done = st.status === 'open' ? 'Open P&L: ' : 'Closed P&L: ';
+    const mid = o.cmp ? [(pl == null ? '--' : pl) + ' ~ ' + q, st.rr.toFixed(2)] : [(pl == null ? 'Not filled yet' : done + pl) + ', Qty: ' + q + ' lots', 'Risk/Reward Ratio: ' + st.rr.toFixed(2)];
+    const cx = x0 + w / 2, up = yt < ys, half = (o.fs + 8) / 2 + 4;
+    posTag(c, [line('Target', st.tp, st.acct + st.reward)], cx, yt + (up ? -half : half), o.tc, o, e.pw);
+    posTag(c, [line('Stop', st.sl, st.acct - st.risk)], cx, ys + (up ? half : -half), o.sc, o, e.pw);
+    posTag(c, mid, cx, y, st.pnl == null || Math.abs(st.pnl) < 0.005 ? '#434956' : st.pnl > 0 ? o.tc : o.sc, o, e.pw);
+  }
+  // Centred label. Slides sideways to stay readable near the chart's edges while its box is still in view.
+  function posTag(c, lines, x, y, bg, o, pw) {
+    c.font = '500 ' + o.fs + 'px -apple-system,Segoe UI,Roboto,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const lh = o.fs + 4, w = Math.max(...lines.map((l) => c.measureText(l).width)) + 14, h = lines.length * lh + 4;
+    if (x > 0 && x < pw && w < pw) x = Math.max(w / 2 + 2, Math.min(pw - w / 2 - 2, x));
+    c.fillStyle = bg; rrect(c, x - w / 2, y - h / 2, w, h, 4); c.fill(); c.fillStyle = o.xc;
+    lines.forEach((l, i) => c.fillText(l, x, y + (i - (lines.length - 1) / 2) * lh + 0.5));
   }
   RD.longpos = posDraw; RD.shortpos = posDraw;
   RD.forecast = (c, Q, d, e) => {
@@ -2317,7 +2352,7 @@
     const pos = isPos(d), col = d.color || DCOL, w = d.w || 1.5, ls = d.ls || 0;
     const b = (k, t, ic, cls) => '<button class="ib' + (cls ? ' ' + cls : '') + (dePop === k ? ' act' : '') + '" data-de="' + k + '" title="' + t + '" aria-label="' + t + '">' + ic + '</button>';
     el.innerHTML = '<div class="grip" data-grip="edit" title="Drag to move">' + UI.grip + '</div>' +
-      (pos ? '' : b('col', 'Color', '<span class="dcb">' + UI.pencil + '<i style="background:' + col + '"></i></span>') + b('w', 'Line width', lineSvg(Math.min(w, 4), 0)) + b('ls', 'Line style', lineSvg(2, ls === 0 ? 1 : ls))) +
+      (pos ? '<button class="detr" data-de="order">Trade</button>' + b('tc', 'Target color', '<span class="dsw" style="--c:' + posO(d).tc + '"></span>') + b('sc', 'Stop color', '<span class="dsw" style="--c:' + posO(d).sc + '"></span>') : b('col', 'Color', '<span class="dcb">' + UI.pencil + '<i style="background:' + col + '"></i></span>') + b('w', 'Line width', lineSvg(Math.min(w, 4), 0)) + b('ls', 'Line style', lineSvg(2, ls === 0 ? 1 : ls))) +
       (TEXTY[d.type] ? b('txt', 'Edit text', UI.text) : '') +
       b('set', 'Settings', UI.sliders) + '<span class="sep"></span>' +
       b('lock', d.lock ? 'Unlock' : 'Lock', d.lock ? UI.lock : UI.unlock, d.lock ? 'on' : '') + b('clone', 'Clone', UI.clone) + b('del', 'Delete', UI.trash, 'dn');
@@ -2327,10 +2362,11 @@
   }
   function commitEdit() { saveP(); setDirty(); drawEdit(); }
   function editAct(k, d) {
-    if (k === 'col' || k === 'w' || k === 'ls') { openDePop(k, d); return; }
+    if (k === 'col' || k === 'w' || k === 'ls' || k === 'tc' || k === 'sc') { openDePop(k, d); return; }
     closeDePop();
     if (k === 'txt') { const t = askText(d.text); if (t) { d.text = t; commitEdit(); } }
-    else if (k === 'set') openDrawSet(d);
+    else if (k === 'order') orderFromDraw(d);
+    else if (k === 'set') (isPos(d) ? openPosSet : openDrawSet)(d);
     else if (k === 'lock') { d.lock = !d.lock; if (d.lock) dGrab = false; setOvMode(); commitEdit(); toast(d.lock ? 'Locked in place' : 'Unlocked'); }
     else if (k === 'clone') cloneSel();
     else if (k === 'del') delSel();
@@ -2347,18 +2383,19 @@
     if (Q.length) {
       const xs = Q.map((q) => q.x), ys = Q.map((q) => q.y), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
       left = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2 - ew / 2;
-      top = y0 - eh - 18; if (top < 8) top = y1 + 18; if (top + eh > ps.ph - 8) top = 8;
+      const gap = isPos(d) ? 36 : 18; top = y0 - eh - gap; if (top < 8) top = y1 + gap; if (top + eh > ps.ph - 8) top = 8;
     }
     left = Math.max(6, Math.min(wrap.clientWidth - ew - 6, left)); top = Math.max(6, Math.min(wrap.clientHeight - eh - 6, top));
     el.style.left = left + 'px'; el.style.top = top + 'px'; el.style.right = el.style.bottom = 'auto'; el.style.transform = 'none';
   }
-  function closeDePop() { const p = $('#depop'); if (p) { if (p.dataset.custom) { addRecent(p.dataset.custom); saveP(); } p.remove(); } if (dePop) { dePop = ''; const a = document.querySelector('#dedit .act'); if (a) a.classList.remove('act'); } }
+  function closeDePop() { const p = $('#depop'); if (p) { if (p.dataset.custom) { addRecent(p.dataset.custom); if (deFor && isPos(deFor) && S && (S.draws || []).includes(deFor)) { p.dataset.custom = ''; posSave(deFor); } saveP(); } p.remove(); } if (dePop) { dePop = ''; const a = document.querySelector('#dedit .act'); if (a) a.classList.remove('act'); } }
   function openDePop(k, d) {
     if (dePop === k) { closeDePop(); return; }
     closeDePop(); const wrap = $('#chartwrap'), bar = $('#dedit'), bt = bar && bar.querySelector('[data-de="' + k + '"]'); if (!bt) return;
     dePop = k; bt.classList.add('act');
     const p = document.createElement('div'); p.id = 'depop'; p.className = 'depop';
-    if (k === 'col') p.innerHTML = palHtml(d.color, 'pc') + '<div class="cpbox"></div>';
+    const pk = k === 'tc' || k === 'sc' ? k : '', cur = pk ? posO(d)[pk] : d.color, put = (c) => { if (pk) { d.o = d.o || {}; d.o[pk] = c; } else d.color = c; };
+    if (k === 'col' || pk) p.innerHTML = palHtml(cur, 'pc') + '<div class="cpbox"></div>';
     else if (k === 'w') p.innerHTML = DWID.map((x) => '<button class="dpr' + (sameW(d.w, x) ? ' on' : '') + '" data-pw="' + x + '">' + lineSvg(x, 0) + '<span>' + x + 'px</span></button>').join('');
     else p.innerHTML = DSTY.map((n, i) => '<button class="dpr' + ((d.ls || 0) === i ? ' on' : '') + '" data-ps="' + i + '">' + lineSvg(2, i) + '<span>' + n + '</span></button>').join('');
     wrap.appendChild(p);
@@ -2367,9 +2404,9 @@
     p.style.top = top + 'px'; p.style.left = Math.max(6, Math.min(wrap.clientWidth - p.offsetWidth - 6, bb.left - wr.left - 6)) + 'px';
     const place = () => { let t = top; if (t + p.offsetHeight > wrap.clientHeight - 6) t = Math.max(6, br.top - wr.top - p.offsetHeight - 6); p.style.top = t + 'px'; };
     p.querySelectorAll('[data-pc]').forEach((x) => (x.onclick = () => {
-      if (x.dataset.pc !== '+') { d.color = x.dataset.pc; closeDePop(); commitEdit(); return; }
+      if (x.dataset.pc !== '+') { put(x.dataset.pc); closeDePop(); if (pk) posSave(d); else commitEdit(); return; }
       const bx = p.querySelector('.cpbox'); if (bx.innerHTML) { bx.innerHTML = ''; place(); return; }
-      x.classList.add('on'); colorPicker(bx, d.color, (c) => { d.color = c; p.dataset.custom = c; setDirty(); p.querySelectorAll('.dpal .on').forEach((o) => o.classList.toggle('on', o.classList.contains('dplus'))); const cb = document.querySelector('#dedit .dcb i'); if (cb) cb.style.background = c; }); place();
+      x.classList.add('on'); colorPicker(bx, cur, (c) => { put(c); p.dataset.custom = c; setDirty(); p.querySelectorAll('.dpal .on').forEach((o) => o.classList.toggle('on', o.classList.contains('dplus'))); const cb = document.querySelector(pk ? '#dedit [data-de="' + pk + '"] .dsw' : '#dedit .dcb i'); if (cb) { if (pk) cb.style.setProperty('--c', c); else cb.style.background = c; } }); place();
     }));
     p.querySelectorAll('[data-pw]').forEach((x) => (x.onclick = () => { d.w = +x.dataset.pw; closeDePop(); commitEdit(); }));
     p.querySelectorAll('[data-ps]').forEach((x) => (x.onclick = () => { d.ls = +x.dataset.ps; closeDePop(); commitEdit(); }));
@@ -2383,15 +2420,15 @@
   }
   // Settings: everything about one drawing on a sheet (text, look, exact prices, lock).
   function openDrawSet(d) {
-    const tl = TOOL[d.type], pos = isPos(d), many = d.pts.length > 6 || /^(brush|highlighter)$/.test(d.type);
-    const nm = (i) => pos ? ['Entry', 'Target', 'Stop'][i] : d.pts.length === 1 ? 'Price' : d.pts.length === 2 ? ['Start', 'End'][i] : 'Point ' + (i + 1);
+    const tl = TOOL[d.type], many = d.pts.length > 6 || /^(brush|highlighter)$/.test(d.type);
+    const nm = (i) => d.pts.length === 1 ? 'Price' : d.pts.length === 2 ? ['Start', 'End'][i] : 'Point ' + (i + 1);
     let custom = '', cpOpen = false;
     const look = () => '<div class="dsl">Color</div>' + palHtml(d.color, 'sc') + '<div class="cpbox"></div>' +
       '<div class="dsl">Line</div><div class="dsseg">' + DWID.map((x) => '<button data-sw="' + x + '"' + (sameW(d.w, x) ? ' class="on"' : '') + ' title="' + x + 'px">' + lineSvg(x, 0) + '</button>').join('') + '</div>' +
       '<div class="dsseg">' + DSTY.map((n, i) => '<button data-ss="' + i + '"' + ((d.ls || 0) === i ? ' class="on"' : '') + '>' + lineSvg(2, i) + '<span>' + n + '</span></button>').join('') + '</div>';
     modal('<div class="dshh"><b>' + esc(tl ? tl.name : 'Drawing') + '</b><button class="ib" id="ds_x" aria-label="Close">' + UI.close + '</button></div>' +
       (TEXTY[d.type] ? '<div class="dsl">Text</div><input id="ds_t" value="' + esc(d.text || '') + '" maxlength="120">' : '') +
-      (pos ? '' : '<div id="ds_look">' + look() + '</div>') +
+      '<div id="ds_look">' + look() + '</div>' +
       (many ? '' : '<div class="dsl">' + (d.pts.length > 1 ? 'Prices' : 'Price') + '</div>' + d.pts.map((q, i) => '<label class="dsrow"><span>' + nm(i) + '</span><input type="number" step="any" inputmode="decimal" data-sp="' + i + '" value="' + (+q.p).toFixed(E.DEC) + '"></label>').join('')) +
       '<label class="dtog dslock"><span>Lock in place</span><input type="checkbox" id="ds_l"' + (d.lock ? ' checked' : '') + '><i></i></label>' +
       '<div class="dsbtns"><button class="btn ghost" id="ds_del">Delete</button><button class="btn" id="ds_ok">Done</button></div>', 'dset');
@@ -2412,6 +2449,79 @@
     $('#ds_x').onclick = done; $('#ds_ok').onclick = done;
     $('#modal').onclick = (e) => { if (e.target.id === 'modal') done(); };
     $('#ds_del').onclick = () => { closeModal(); delSel(); };
+  }
+  // ---- long / short position settings: Inputs, Style and Visibility, as in TradingView ----
+  // Style choices are remembered for the next position you draw.
+  let posTab = 'in';
+  const POSKEEP = ['lc', 'lw', 'tc', 'sc', 'xc', 'fs', 'pl', 'cmp', 'show', 'qp'];
+  function posSave(d) { const k = {}; POSKEEP.forEach((x) => { if (d.o && d.o[x] !== undefined) k[x] = d.o[x]; }); P.set.posDef = k; commitEdit(); }
+  function openPosSet(d) {
+    const long = d.type === 'longpos', s = long ? 1 : -1; let colOpen = '', custom = '';
+    const set = (k, v) => { d.o = d.o || {}; if (v === undefined || v === POSD[k]) delete d.o[k]; else d.o[k] = v; setDirty(); };
+    const inp = (id, name, val, ph, unit) => '<label class="dsrow"><span>' + name + (unit ? ' <em>' + unit + '</em>' : '') + '</span><input type="text" inputmode="decimal" autocomplete="off" data-pi="' + id + '" value="' + (val == null ? '' : val) + '"' + (ph != null ? ' placeholder="' + ph + '"' : '') + '></label>';
+    const tog = (k, name, v) => '<label class="dtog"><span>' + name + '</span><input type="checkbox" data-pk="' + k + '"' + (v ? ' checked' : '') + '><i></i></label>';
+    const lvls = () => { const [en, tp, sl] = d.pts; return { en: en.p.toFixed(E.DEC), tp: tp.p.toFixed(E.DEC), sl: sl.p.toFixed(E.DEC), tpt: Math.round(Math.abs(tp.p - en.p) * E.SC), slt: Math.round(Math.abs(sl.p - en.p) * E.SC) }; };
+    const body = () => {
+      const o = posO(d), L = lvls();
+      if (posTab === 'in') return inp('acct', 'Account size', o.acct, S.balance.toFixed(2), '$') +
+        '<div class="dsrow"><span>Risk</span><div class="dsrk"><div class="segs"><button data-prm="%"' + (o.rm === '%' ? ' class="on"' : '') + '>%</button><button data-prm="$"' + (o.rm === '$' ? ' class="on"' : '') + '>$</button></div><input type="text" inputmode="decimal" autocomplete="off" aria-label="Risk" data-pi="risk" value="' + (o.risk == null ? '' : o.risk) + '" placeholder="' + (o.rm === '%' ? P.plan.risk.pct : (S.balance * P.plan.risk.pct / 100).toFixed(2)) + '"></div></div>' +
+        inp('en', 'Entry price', L.en) + inp('lev', 'Leverage', o.lev, E.LEV, '1:') + inp('lot', 'Lot size', o.lot, E.LOT || 100, 'units') +
+        '<div class="dsl">Profit level</div><div class="dspair">' + inp('tpt', 'Ticks', L.tpt) + inp('tp', 'Price', L.tp) + '</div><div class="dsl">Stop level</div><div class="dspair">' + inp('slt', 'Ticks', L.slt) + inp('sl', 'Price', L.sl) + '</div>' +
+        '<label class="dsrow"><span>Qty precision</span><select data-pq><option value="">Default</option>' + [0, 1, 2, 3, 4, 5, 6].map((n) => '<option value="' + n + '"' + (o.qp === n ? ' selected' : '') + '>' + (n ? (0).toFixed(n) : '0') + '</option>').join('') + '</select></label>';
+      if (posTab === 'st') {
+        const col = (k, name) => '<div class="dsrow"><span>' + name + '</span><button class="dscol' + (colOpen === k ? ' on' : '') + '" data-pcol="' + k + '" aria-label="' + name + ' color" style="--c:' + o[k] + '"></button></div>' + (colOpen === k ? palHtml(o[k], 'pp') + '<div class="cpbox"></div>' : '');
+        return col('lc', 'Lines') + '<div class="dsseg">' + DWID.map((x) => '<button data-plw="' + x + '"' + (sameW(o.lw, x) ? ' class="on"' : '') + ' title="' + x + 'px">' + lineSvg(x, 0) + '</button>').join('') + '</div>' +
+          col('tc', 'Target color') + col('sc', 'Stop color') + col('xc', 'Text') + '<div class="dsseg">' + [10, 11, 12, 14, 16].map((x) => '<button data-pfs="' + x + '"' + (o.fs === x ? ' class="on"' : '') + '>' + x + '</button>').join('') + '</div>' +
+          tog('pl', 'Price labels', o.pl) + tog('cmp', 'Compact stats mode', o.cmp) + tog('show', 'Always show stats', o.show);
+      }
+      return '<div class="dsl">Show on these timeframes</div><div class="chips">' + TFS.map((t) => '<button class="chip' + (!o.tfs || o.tfs.includes(t[0]) ? ' on' : '') + '" data-ptf="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
+        '<label class="dtog dslock"><span>Lock in place</span><input type="checkbox" id="ds_l"' + (d.lock ? ' checked' : '') + '><i></i></label>';
+    };
+    modal('<div class="dshh"><b>' + (long ? 'Long' : 'Short') + ' position</b><button class="ib" id="ds_x" aria-label="Close">' + UI.close + '</button></div>' +
+      '<div class="opseg" id="ps_t">' + [['in', 'Inputs'], ['st', 'Style'], ['vis', 'Visibility']].map((t) => '<button data-pt2="' + t[0] + '">' + t[1] + '</button>').join('') + '</div><div id="ps_b" class="psb"></div>' +
+      '<div class="dsbtns"><button class="btn ghost" id="ds_del">Delete</button><button class="btn" id="ds_ok">Done</button></div>', 'dset pset');
+    const done = () => { if (custom) addRecent(custom); closeModal(); posSave(d); drawTb(); };
+    const each = (sel, f) => document.querySelectorAll('#ps_b ' + sel).forEach(f);
+    const paint = () => {
+      document.querySelectorAll('[data-pt2]').forEach((b) => { b.classList.toggle('on', b.dataset.pt2 === posTab); b.onclick = () => { posTab = b.dataset.pt2; colOpen = ''; paint(); }; });
+      $('#ps_b').innerHTML = body();
+      const sync = (skip) => { const L = lvls(); each('[data-pi]', (x) => { const k = x.dataset.pi; if (k !== skip && L[k] != null) x.value = L[k]; }); };
+      each('[data-pi]', (x) => {
+        x.oninput = () => {
+          const k = x.dataset.pi, v = opNum(x.value), [en, tp, sl] = d.pts, tick = 1 / E.SC; let ok = true;
+          if (/^(acct|risk|lev|lot)$/.test(k)) { ok = v == null || (v > 0 && (k !== 'risk' || posO(d).rm !== '%' || v <= 100)); if (ok) set(k, v == null ? undefined : v); }
+          else if (!(v > 0)) ok = false;
+          else if (k === 'tpt') tp.p = E.rp(en.p + s * Math.round(v) * tick); else if (k === 'slt') sl.p = E.rp(en.p - s * Math.round(v) * tick);
+          else { const p = E.rp(v), a = k === 'en' ? p : en.p, b = k === 'tp' ? p : tp.p, z = k === 'sl' ? p : sl.p; ok = s * (b - a) > 0 && s * (a - z) > 0; if (ok) { en.p = a; tp.p = b; sl.p = z; } }
+          x.closest('.dsrow').classList.toggle('bad', !ok); setDirty(); if (ok) sync(k);
+        };
+      });
+      each('[data-prm]', (x) => (x.onclick = () => { if (posO(d).rm === x.dataset.prm) return; set('rm', x.dataset.prm); set('risk', undefined); paint(); }));
+      each('[data-pq]', (x) => (x.onchange = () => set('qp', x.value === '' ? undefined : +x.value)));
+      each('[data-pk]', (x) => (x.onchange = () => set(x.dataset.pk, x.checked)));
+      each('[data-plw]', (x) => (x.onclick = () => { set('lw', +x.dataset.plw); paint(); }));
+      each('[data-pfs]', (x) => (x.onclick = () => { set('fs', +x.dataset.pfs); paint(); }));
+      each('[data-pcol]', (x) => (x.onclick = () => { colOpen = colOpen === x.dataset.pcol ? '' : x.dataset.pcol; paint(); }));
+      each('[data-pp]', (x) => (x.onclick = () => {
+        if (x.dataset.pp !== '+') { set(colOpen, x.dataset.pp); paint(); return; }
+        const bx = document.querySelector('#ps_b .cpbox'), k = colOpen; if (bx.innerHTML) { bx.innerHTML = ''; return; }
+        colorPicker(bx, posO(d)[k], (c) => { set(k, c); custom = c; const sw = document.querySelector('[data-pcol="' + k + '"]'); if (sw) sw.style.setProperty('--c', c); });
+      }));
+      each('[data-ptf]', (x) => (x.onclick = () => { const all = TFS.map((t) => t[0]), t = +x.dataset.ptf; let f = (posO(d).tfs || all).slice(); f = f.includes(t) ? f.filter((y) => y !== t) : f.concat(t); set('tfs', f.length === all.length ? undefined : f); x.classList.toggle('on', f.includes(t)); }));
+      const lk = $('#ds_l'); if (lk) lk.onchange = () => { d.lock = lk.checked; if (d.lock) dGrab = false; };
+    };
+    paint();
+    $('#ds_x').onclick = done; $('#ds_ok').onclick = done;
+    $('#modal').onclick = (e) => { if (e.target.id === 'modal') done(); };
+    $('#ds_del').onclick = () => { closeModal(); delSel(); };
+  }
+  // "Trade" on a position drawing: its entry, stop and target go into the order panel, the volume is left for the trader.
+  function orderFromDraw(d) {
+    if (S.open) { toast('Close your open trade first'); return; }
+    if (S.pending) return;
+    const dir = d.type === 'longpos' ? 1 : -1, en = d.pts[0].p, q = quote(dir), near = Math.abs(en - q) <= Math.max(E.SPREAD, defaultDist() * 0.1), F = (p) => E.rp(p).toFixed(E.DEC);
+    openOrder(dir, { kind: near ? 'market' : dir * (q - en) > 0 ? 'limit' : 'stop', price: F(en), sl: F(d.pts[2].p), tp: F(d.pts[1].p) });
+    if (OP) { dSel = null; dGrab = false; drawTb(); setOvMode(); setDirty(); }
   }
   // Drawing tools: a side panel over the menu, grouped the way TradingView groups them.
   const DGROUPS = [['Trend line tools', ['Lines', 'Channels', 'Pitchforks']], ['Gann and Fibonacci', ['Fibonacci', 'Gann']], ['Patterns', ['Patterns', 'Elliott waves', 'Cycles']],
@@ -2482,7 +2592,7 @@
 
   // ---- movable islands ----
   function placeMovable(key) {
-    const el = key === 'fav' ? $('#favis') : key === 'note' ? $('#qnote') : key === 'edit' ? $('#dedit') : $('.island'), wrap = $('#chartwrap'); if (!el || !wrap) return;
+    const el = key === 'fav' ? $('#favis') : key === 'note' ? $('#qnote') : key === 'edit' ? $('#dedit') : key === 'op' ? $('#opanel') : $('.island'), wrap = $('#chartwrap'); if (!el || !wrap) return;
     const p = P.set && P.set.pos && P.set.pos[key]; if (!p) return;
     const W = wrap.clientWidth, H = wrap.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
     if (!W || !H) return; // layout not settled yet; a pending resize-observer pass will place it
@@ -2498,10 +2608,10 @@
   function watchMovables() {
     const wrap = $('#chartwrap'); if (!wrap) return;
     if (movableRO) { try { movableRO.disconnect(); } catch (e) {} }
-    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note'].forEach(placeMovable); { const d = selDraw(); if (d) placeEdit(d); } fitMargins(); });
+    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note', 'op'].forEach(placeMovable); { const d = selDraw(); if (d) placeEdit(d); } fitMargins(); });
     movableRO.observe(wrap);
   }
-  function resetMovables() { if (P.set) delete P.set.pos; saveP(); ['.island', '#favis', '#qnote'].forEach((s) => { const el = $(s); if (el) el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; }); }
+  function resetMovables() { if (P.set) delete P.set.pos; saveP(); ['.island', '#favis', '#qnote', '#opanel'].forEach((s) => { const el = $(s); if (el) el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; }); }
   function bindGrip(g, el, key) {
     if (!g) return; let st = null;
     g.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); const r = el.getBoundingClientRect(); st = { dx: e.clientX - r.left, dy: e.clientY - r.top }; try { g.setPointerCapture(e.pointerId); } catch (x) {} };
@@ -2519,9 +2629,9 @@
 
   // ---------- painting ----------
   function paintOne(ctx, d, sel, pw, ph, hit) {
-    const r = RD[d.type]; if (!r) return;
+    const r = RD[d.type]; if (!r || (d.o && d.o.tfs && !d.o.tfs.includes(S.tf))) return;
     const Q = d.pts.map(proj); if (!Q.length || Q.some((q) => !q)) return;
-    const col = d.color || DCOL, e = mkEnv(ctx, pw, ph, d);
+    const col = d.color || DCOL, e = mkEnv(ctx, pw, ph, d); e.hit = hit; e.sel = sel;
     e.base = hit ? [] : dashFor(d.ls || 0, d.w || 1.5);
     ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = hit ? 12 : (d.w || 1.5); ctx.setLineDash(e.base); ctx.lineJoin = 'round'; ctx.lineCap = d.ls === 2 && !hit ? 'round' : 'butt'; ctx.globalAlpha = 1;
     try { r(ctx, Q, d, e); } catch (x) { /* a bad drawing must never break the chart */ }
@@ -2530,8 +2640,8 @@
     if (sel && !hit && d.type !== 'brush' && d.type !== 'highlighter') {
       // handles: hollow rings like TradingView, a bit bigger for fingers; grey when the drawing is locked
       const hr = touchy ? 6.5 : 5;
-      ctx.save(); ctx.fillStyle = '#141619'; ctx.strokeStyle = d.lock ? '#787b86' : col; ctx.lineWidth = 2;
-      Q.slice(0, 14).forEach((q) => { ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, 6.3); ctx.fill(); ctx.stroke(); }); ctx.restore();
+      ctx.save(); ctx.fillStyle = '#141619'; ctx.strokeStyle = d.lock ? '#787b86' : isPos(d) ? '#4f8cff' : col; ctx.lineWidth = 2;
+      (isPos(d) ? handlePts(d).map(proj).filter(Boolean) : Q).slice(0, 14).forEach((q) => { ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, 6.3); ctx.fill(); ctx.stroke(); }); ctx.restore();
     }
   }
   function draftPts() {
@@ -2543,7 +2653,7 @@
     const cv = $('#ov'), wrap = $('#chartwrap'); if (!cv || !wrap || !chart || !series || !S) return;
     const ps = plotSize(), dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(ps.w * dpr) || cv.height !== Math.round(ps.h * dpr)) { cv.width = Math.round(ps.w * dpr); cv.height = Math.round(ps.h * dpr); cv.style.width = ps.w + 'px'; cv.style.height = ps.h + 'px'; }
-    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, ps.w, ps.h);
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, ps.w, ps.h); axTags = [];
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, ps.pw, ps.ph); ctx.clip();
     if (!S.hideMk) (S.hist || []).forEach((h) => {
       const a = proj({ t: h.t0 * 60, p: h.entry }), b = proj({ t: h.t1 * 60, p: h.exit }); if (!a || !b) return;
@@ -2552,8 +2662,14 @@
     });
     (S.draws || []).forEach((d, i) => paintOne(ctx, d, i === dSel, ps.pw, ps.ph));
     const dp = draftPts(); if (dp) paintOne(ctx, { type: dDraft.type, pts: dp, color: DCOL, w: 1.5, text: '' }, true, ps.pw, ps.ph);
+    paintOrder(ctx, ps);
     ctx.restore();
+    axTags.forEach(([p, bg, fg]) => { const y = yp(p); if (y != null && y > 0 && y < ps.ph) axTag(ctx, p.toFixed(E.DEC), y, bg, fg, ps); });
     ovExtras(ctx, ps);
+  }
+  function axTag(c, txt, y, bg, fg, ps) {
+    c.font = '11px -apple-system,Segoe UI,Roboto,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = bg;
+    c.fillRect(ps.pw + 1, y - 8, ps.w - ps.pw - 1, 16); c.fillStyle = fg; c.fillText(txt, ps.pw + (ps.w - ps.pw) / 2, y + 0.5);
   }
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function tlabel(tsec, withDate) {
@@ -2598,7 +2714,7 @@
       const lr = chart.timeScale().getVisibleLogicalRange(), n = HIST.length, c = n ? HIST[n - 1].close : 0, w = $('#chartwrap'), man = isManual();
       if (!man && !series.priceScale().options().autoScale) { man = true; viewTouched = true; }
       const ab = $('#c_auto'); if (ab) ab.classList.toggle('on', !man);
-      const sig = [lr ? lr.from.toFixed(3) + lr.to.toFixed(3) : '', series.priceToCoordinate(c), series.priceToCoordinate(c + 10), S.cur, n, w.clientWidth, w.clientHeight, dVer, dSel, S.tf, S.hideMk ? 1 : 0, showXh() ? Math.round(mx) + ',' + Math.round(my) : '', my != null && my > w.clientHeight - 70 ? 'n' + Math.round(mx) : ''].join('|');
+      const sig = [lr ? lr.from.toFixed(3) + lr.to.toFixed(3) : '', series.priceToCoordinate(c), series.priceToCoordinate(c + 10), S.cur, n, w.clientWidth, w.clientHeight, dVer, dSel, S.tf, S.hideMk ? 1 : 0, showXh() || (S.draws || []).some((d) => d.o && d.o.show === false) ? Math.round(mx) + ',' + Math.round(my) : '', my != null && my > w.clientHeight - 70 ? 'n' + Math.round(mx) : ''].join('|');
       if (sig !== ovSig) { ovSig = sig; ovDraw(); }
     } catch (e) {}
     ovRaf = requestAnimationFrame(ovLoop);
@@ -2650,7 +2766,7 @@
   function hitTest(x, y) {
     const ds = S.draws || []; if (!ds.length) return null;
     if (dSel != null && ds[dSel] && !ds[dSel].lock && !/^(brush|highlighter)$/.test(ds[dSel].type)) {
-      const Q = ds[dSel].pts.map(proj), R = touchy ? 22 : 14;
+      const Q = handlePts(ds[dSel]).map(proj), R = touchy ? 22 : 14;
       for (let k = 0; k < Q.length; k++) if (Q[k] && Math.hypot(x - Q[k].x, y - Q[k].y) < R) return { i: dSel, h: k };
     }
     const ps = plotSize(); hcv = hcv || document.createElement('canvas');
@@ -2687,7 +2803,7 @@
     if (n === 1) {
       if (dTool === 'longpos' || dTool === 'shortpos') {
         const dir = dTool === 'longpos' ? 1 : -1, dist = defaultDist(), t1 = l2t(u.l + 30);
-        addDraw({ type: dTool, pts: [{ t: u.t, p: u.p }, { t: t1, p: E.rp(u.p + dir * dist * Math.max(1, P.plan.risk.minRR)) }, { t: t1, p: E.rp(u.p - dir * dist) }] }); return;
+        addDraw({ type: dTool, o: Object.assign({}, P.set.posDef), pts: [{ t: u.t, p: u.p }, { t: t1, p: E.rp(u.p + dir * dist * Math.max(1, P.plan.risk.minRR)) }, { t: t1, p: E.rp(u.p - dir * dist) }] }); return;
       }
       const o = { type: dTool, pts: [{ t: u.t, p: u.p }] };
       if (TEXTY[dTool]) { const t = askText(''); if (!t) { dTool = 'cur'; drawTb(); setOvMode(); return; } o.text = t; }
@@ -2728,9 +2844,7 @@
         const u = unproj(x, y, dDrag.h >= 0); if (!u) return; const d = S.draws[dDrag.i]; if (!d) return; dDrag.moved = true;
         if (dDrag.h >= 0) {
           if (isPos(d)) {
-            if (dDrag.h === 0) d.pts[0] = { t: u.t, p: u.p };
-            else if (dDrag.h === 1) { d.pts[1] = { t: u.t, p: u.p }; d.pts[2] = { t: u.t, p: d.pts[2].p }; }
-            else d.pts[2] = { t: d.pts[1].t, p: u.p };
+            dragPos(d, dDrag.h, u);
           } else d.pts[dDrag.h] = { t: u.t, p: u.p };
         } else { const dl = u.l - dDrag.l0, dp = u.p - dDrag.p0; d.pts = dDrag.orig.map((q) => ({ t: l2t(t2l(q.t) + dl), p: E.rp(q.p + dp) })); }
         setDirty();
@@ -2752,7 +2866,7 @@
     wrap.addEventListener('pointerdown', (e) => { touchy = e.pointerType !== 'mouse'; if (!e.target.closest('#dedit,#depop')) { dTap = localXY(e); mx = dTap.x; my = dTap.y; } }, true);
     // cursor mode with a mouse: click a drawing to pick it up
     wrap.addEventListener('pointerdown', (e) => {
-      if (e.button === 2 || e.target.closest('#dtb,#dedit,#depop,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm')) return;
+      if (e.button === 2 || e.target.closest('#opanel,#oppick,#dtb,#dedit,#depop,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm')) return;
       if (dTool !== 'cur' || dGrab || e.target === ov) return;
       const { x, y } = localXY(e), h = (S.draws || []).length ? hitTest(x, y) : null;
       if (!h) { if (dSel != null) { dSel = null; setDirty(); drawTb(); } return; }
@@ -2766,7 +2880,7 @@
     }, true);
     // dragging the plot or the price axis vertically unlocks the price scale (stays until you reset it)
     wrap.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('#dtb,#dedit,#depop,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm') || e.target === ov) return;
+      if (e.button !== 0 || e.target.closest('#opanel,#oppick,#dtb,#dedit,#depop,#favis,#toolpanel,#qnote,.island,.hd,.spw,#c_auto,#ctxm') || e.target === ov) return;
       viewTouched = true;
       const rr = wrap.getBoundingClientRect(); let pw2 = 56; try { pw2 = chart.priceScale('right').width(); } catch (x2) {}
       const onAxis = e.clientX - rr.left >= rr.width - pw2 && e.clientY - rr.top < rr.height - 26;
@@ -2786,7 +2900,7 @@
     wrap.addEventListener('pointerleave', () => { mx = null; my = null; }, true);
     // wheel over the price axis: zoom the price scale (shift = pan up/down)
     wrap.addEventListener('wheel', (e) => {
-      if (!chart || !series) return;
+      if (!chart || !series || e.target.closest('#opanel')) return;
       const r = wrap.getBoundingClientRect(); let pw = 56; try { pw = chart.priceScale('right').width(); } catch (x2) {}
       if (e.clientX - r.left < r.width - pw) { viewTouched = true; return; }
       e.preventDefault(); e.stopPropagation(); viewTouched = true;
@@ -2813,7 +2927,7 @@
     }, { capture: true, passive: false });
     
     // right-click menu
-    wrap.addEventListener('contextmenu', (e) => { e.preventDefault(); const { x, y } = localXY(e); openCtx(x, y); });
+    wrap.addEventListener('contextmenu', (e) => { if (e.target.closest('#opanel')) return; e.preventDefault(); const { x, y } = localXY(e); openCtx(x, y); });
     wrap.addEventListener('pointerdown', (e) => { if (!e.target.closest('#ctxm')) closeCtx(); }, true);
   }
 
@@ -3237,6 +3351,7 @@
       if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; if (HIST.length > 3000) { if (!trimView) trimView = captureView(); HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
       if (series && !trimmed) mainUpd(S.run);
       dayRoll();
+      if (S.ord && !S.open && stepOrder()) { sync(crossed, stepped, trimmed); refreshHud(); flushAlerts(); return; }
       if (S.open) {
         const r = E.stepTrade(S.open, S.cur);
         if (r) { sync(crossed, stepped, trimmed); finishTrade(r.price, E.t(S.cur), r.reason); return; }
@@ -3290,6 +3405,7 @@
     put('h_rr', rt(rs), rs); put('h_drr', rt(rd), rd);
     acctChip(); { const hc = $('#h_coin'); if (hc) { hc.innerHTML = coinIco + goldTxt(); hc.onclick = coinHistory; } }
     if (S.open) updateOpenPanel();
+    liveOrder();
     drawNewsList();
   }
 
@@ -3324,11 +3440,9 @@
     });
   }
   function lvText(t, which, price) {
-    const setup = isSetup(t);
-    let units = t.units, risk = t.riskUsd;
-    if (setup && which === 'sl') { const sz = E.size(t.startBal, t.riskPct, t.entry, price); units = sz.units; risk = sz.riskUsd; }
+    const setup = isSetup(t), units = t.units, risk = setup && t.sl != null ? units * Math.abs(t.entry - (which === 'sl' ? price : t.sl)) : t.riskUsd;
     const pnl = units * (price - t.entry) * t.dir, r = risk ? pnl / risk : 0;
-    if (which === 'sl') return 'SL ' + fmt(pnl) + (setup ? ' \u00b7 ' + units + ' ' + E.UNIT + '' : '');
+    if (which === 'sl') return 'SL ' + fmt(pnl) + (setup ? ' \u00b7 ' + (risk / t.startBal * 100).toFixed(1) + '%' : '');
     return 'TP +' + fmt(Math.abs(pnl)).replace('$', '$') + ' \u00b7 ' + Math.abs(r).toFixed(1) + 'R';
   }
   function track() {
@@ -3381,9 +3495,10 @@
   // ---- level changes ----
   function applyLive(t, sl, tp) {
     if (sl == null) { t.sl = null; t.sl0 = null; t.tp = tp || null; t.rr0 = 0; return true; } // dropping SL keeps the current size, just removes the line
-    const sz = E.size(t.startBal, t.riskPct, t.entry, sl);
-    if (!sz.units) return false;
-    t.units = sz.units; t.riskUsd = sz.riskUsd; t.capped = sz.capped; t.sl = sl; t.sl0 = sl; t.tp = tp || null;
+    // Moving the stop on the entry candle changes the risk, never the lots: the trader chose those.
+    const risk = t.units * Math.abs(t.entry - sl), pct = t.startBal > 0 ? risk / t.startBal * 100 : 0, cap = riskCap();
+    if (cap && pct > cap + 0.005) { toast('This account allows ' + cap + '% risk per trade'); return false; }
+    t.riskUsd = risk; t.riskPct = pct; t.sl = sl; t.sl0 = sl; t.tp = tp || null;
     t.rr0 = tp ? Math.abs(tp - t.entry) / Math.abs(t.entry - sl) : 0;
     return true;
   }
@@ -3393,8 +3508,16 @@
   function drawTradebar() {
     const tb = $('#tradebar'); if (!tb) return;
     if (!S.open) {
+      const w = S.ord;
+      if (w && !OP) {
+        tb.innerHTML = '<div class="dk open"><div class="oi"><div id="o_dir">' + ordName(w) + ' ' + lotTxt(w.units) + ' lots</div><div class="muted">Waiting for ' + w.price.toFixed(E.DEC) + '</div></div><button class="ghost2" id="b_oed">Edit</button><button class="close" id="b_ocx">Cancel</button></div>';
+        $('#b_ocx').onclick = () => cancelOrder('Order cancelled');
+        const F = (v) => (v == null ? '' : v.toFixed(E.DEC));
+        $('#b_oed').onclick = () => { openOrder(w.dir, { kind: w.kind, price: F(w.price), lots: lotTxt(w.units), sl: F(w.sl), tp: F(w.tp) }); drawTradebar(); };
+        return;
+      }
       tb.innerHTML = '<div class="dk"><button class="sell" id="b_sell">Sell</button><button class="buy" id="b_buy">Buy</button></div>';
-      $('#b_sell').onclick = () => quickTrade(-1); $('#b_buy').onclick = () => quickTrade(1);
+      $('#b_sell').onclick = () => openOrder(-1); $('#b_buy').onclick = () => openOrder(1);
     } else {
       tb.innerHTML = '<div class="dk open"><div class="oi"><div id="o_dir"></div><div id="o_info" class="muted"></div><button class="omood" id="b_mood"></button></div><div id="o_pnl" class="big"></div><button class="ghost2" id="b_edit">SL/TP</button><button class="close" id="b_close">Close</button></div>';
       $('#b_close').onclick = () => { pause(); const cg = closeGate(AC()); if (cg) { toast(cg); return; } finishTrade(E.close(S.cur), E.t(S.cur), 'MANUAL'); };
@@ -3404,7 +3527,7 @@
   function updateOpenPanel() {
     const t = S.open, el = $('#o_pnl'); if (!t || !el) return;
     const f = E.floating(t, E.close(S.cur)), r = t.riskUsd ? f / t.riskUsd : 0;
-    $('#o_dir').textContent = (t.dir > 0 ? 'Long ' : 'Short ') + t.units + ' ' + E.UNIT + '';
+    $('#o_dir').textContent = (t.dir > 0 ? 'Long ' : 'Short ') + lotTxt(t.units) + ' lots';
     $('#o_info').textContent = '@ ' + t.entry.toFixed(E.DEC);
     el.textContent = fmt(f) + '  (' + r.toFixed(2) + 'R)'; el.className = 'big ' + (f >= 0 ? 'up' : 'dn');
   }
@@ -3414,26 +3537,217 @@
     if (E.PK !== 1) { const avg = cs.length ? s / cs.length : 0; return Math.max(10 / E.SC, E.rp(avg * 1.5)); } // own data: any market
     const avg = cs.length ? s / cs.length : 5; return Math.max(1, Math.round(avg * 1.5 * 10) / 10);
   }
-  // BUY / SELL: market order at once, default SL and TP, you drag them where you want
-  function quickTrade(dir) {
+  // ---------- order panel (Adrian 2026-12-26) ----------
+  // Buy / Sell opens an order window like MetaTrader 5's: the trader types the lots, stop and target, the app only checks
+  // them and shows a suggested size. It floats over the chart (drag, fold, chart stays usable) until it is placed or closed.
+  // OP holds what is typed, as text. S.ord is a limit / stop order waiting for its price.
+  let OP = null, opPick = null, opKeyLift = 0;
+  const OPK = [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']];
+  const opNum = (v) => { const s = String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.'); if (s === '') return null; const n = +s; return isFinite(n) ? n : NaN; };
+  // The practice account starts at $100, so sizes go below a broker's usual 0.01 lots, down to 0.01 units.
+  const lotDecMax = () => Math.max(2, Math.round(Math.log10((E.LOT || 100) / 0.01)));
+  const lotDec = (lots) => (lots > 0 ? Math.max(2, Math.min(lotDecMax(), Math.ceil(-Math.log10(lots)) + 1)) : lotDecMax());
+  const lotTxt = (units) => String(+(units / (E.LOT || 100)).toFixed(Math.max(lotDecMax(), 4)));
+  const toUnits = (lots) => Math.round(lots * (E.LOT || 100) * 1e6) / 1e6;
+  const symName = () => (DS && !DS.practice && DS.name ? DS.name : 'XAUUSD');
+  const quote = (dir) => E.rp(E.close(S.cur) + dir * E.SPREAD / 2); // buy at the ask, sell at the bid
+  const ordName = (o) => (o.dir > 0 ? 'Buy' : 'Sell') + (o.kind === 'market' ? '' : ' ' + o.kind);
+  function riskCap() { const a = AC(), c = a && a.cfg && a.cfg.maxRisk; return c || null; }
+
+  // Everything the panel shows, worked out from what is typed. err = what still has to be filled in or fixed.
+  function opCalc(o) {
+    const lots = opNum(o.lots), sl = opNum(o.sl), tp = opNum(o.tp), mkt = o.kind === 'market', q = quote(o.dir), px = mkt ? q : opNum(o.price);
+    const r = { lots, sl, tp, px, q, units: lots > 0 ? toUnits(lots) : 0, bad: {}, err: '' }, fail = (k, m) => { r.bad[k] = 1; if (!r.err) r.err = m; };
+    const need = (m) => { if (!r.err) r.err = m; }, side = o.dir > 0, chk = mkt ? quote(-o.dir) : px; // a stop is hit at the other side of the spread
+    if (!mkt) {
+      if (px == null) need('Fill in the price');
+      else if (!(px > 0)) fail('price', 'Price is not a number');
+      else if (o.kind === 'limit' && !(side ? px < q : px > q)) fail('price', (side ? 'A buy limit goes below' : 'A sell limit goes above') + ' the current price');
+      else if (o.kind === 'stop' && !(side ? px > q : px < q)) fail('price', (side ? 'A buy stop goes above' : 'A sell stop goes below') + ' the current price');
+    }
+    if (sl == null) { if (!(P.set && P.set.noSL)) need('Fill in the stop loss'); }
+    else if (!(sl > 0)) fail('sl', 'Stop loss is not a number');
+    else if (px > 0 && !(side ? sl < chk : sl > chk)) fail('sl', 'Stop loss must be ' + (side ? 'below' : 'above') + ' the price');
+    if (tp == null) { if (!(P.set && P.set.noTP)) need('Fill in the take profit'); }
+    else if (!(tp > 0)) fail('tp', 'Take profit is not a number');
+    else if (px > 0 && !(side ? tp > chk : tp < chk)) fail('tp', 'Take profit must be ' + (side ? 'above' : 'below') + ' the price');
+    const cap = riskCap(), plan = P.plan.risk.pct, rp = cap && plan > cap ? cap : plan;
+    r.rp = rp; r.dist = px > 0 && sl > 0 && !r.bad.sl && !r.bad.price ? Math.abs(px - sl) : 0;
+    if (r.dist > 0) {
+      const sz = E.size(S.balance, rp, px, sl), raw = sz.units / (E.LOT || 100), dc = lotDec(raw), k = Math.pow(10, dc);
+      r.hint = Math.floor(raw * k + 1e-9) / k; r.capped = sz.capped; r.dec = dc;
+    }
+    r.maxLots = px > 0 ? S.balance * E.LEV / px / (E.LOT || 100) : 0;
+    if (lots == null) need('Fill in the volume');
+    else if (!(lots > 0) || r.units < 0.01) fail('lots', lots > 0 ? 'Volume is too small' : 'Volume is not a number');
+    else if (px > 0 && r.units * px / E.LEV > S.balance + 1e-6) fail('lots', 'Not enough money for this volume');
+    // With no stop there is no exact risk, so a normal stop distance stands in for it (the plan check needs a number).
+    r.refDist = r.dist || defaultDist(); r.risk = r.units * r.refDist; r.riskPct = S.balance > 0 ? r.risk / S.balance * 100 : 0;
+    r.reward = tp > 0 && px > 0 && !r.bad.tp ? r.units * Math.abs(tp - px) : null; r.margin = px > 0 ? r.units * px / E.LEV : 0;
+    r.rr = r.dist > 0 && tp > 0 && !r.bad.tp ? Math.abs(tp - px) / r.dist : null;
+    if (cap && r.units > 0 && !r.bad.lots && r.riskPct > cap + 0.005) fail('lots', 'This account allows ' + cap + '% risk per trade');
+    return r;
+  }
+
+  function openOrder(dir, pre) {
     pause();
-    if (S.open || S.pending) return;
-    const ac = AC(), gate = openGate(ac, dir); if (gate) { toast(gate); return; }
+    if (!S || S.open || S.pending) return;
+    const gate = openGate(AC(), dir); if (gate) { toast(gate); return; }
+    if (OP && OP.vid === S.vid && !pre) { if (OP.dir !== dir) { OP.dir = dir; } OP.min = false; drawOrder(); return; } // the other button flips the side, typed numbers stay
+    OP = Object.assign({ vid: S.vid, dir, kind: 'market', price: '', lots: '', sl: '', tp: '', min: false }, pre || {}, { dir });
+    drawOrder();
+  }
+  function closeOrder() { OP = null; opPickEnd(); const el = $('#opanel'); if (el) el.remove(); drawTradebar(); setDirty(); }
+  function drawOrder() {
+    const wrap = $('#chartwrap'); let el = $('#opanel');
+    if (OP && (!S || OP.vid !== S.vid || S.open || S.pending)) OP = null;
+    if (!OP || !wrap) { if (el) el.remove(); opPickEnd(); return; }
+    const fresh = !el; if (fresh) { el = document.createElement('div'); el.id = 'opanel'; el.className = 'opan'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'New order'); wrap.appendChild(el); }
+    const o = OP, side = o.dir > 0;
+    const row = (k, name, pick) => '<div class="oprow" data-or="' + k + '"><label for="op_' + k + '">' + name + '</label><div class="opin"><button data-os="' + k + ',-1" aria-label="Lower ' + name.toLowerCase() + '">&minus;</button><input id="op_' + k + '" data-of="' + k + '" type="text" inputmode="decimal" autocomplete="off" value="' + esc(o[k]) + '"><button data-os="' + k + ',1" aria-label="Raise ' + name.toLowerCase() + '">+</button></div>' +
+      (pick ? '<button class="oppk" data-op="' + k + '" title="Set on the chart" aria-label="Set ' + name.toLowerCase() + ' on the chart">' + UI.cross + '</button>' : '<span class="opu">lots</span>') + '</div>';
+    el.classList.toggle('min', !!o.min);
+    el.innerHTML = '<div class="ophead"><div class="opgrip" title="Drag to move">' + UI.grip + '<b class="' + (side ? 'up' : 'dn') + '">' + ordName(o) + '</b><span>' + esc(symName()) + '</span></div><button class="ib" id="op_min" aria-expanded="' + !o.min + '" aria-label="' + (o.min ? 'Unfold' : 'Fold') + ' order window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (o.min ? 'M7 10l5 5 5-5' : 'M7 14l5-5 5 5') + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="ib" id="op_x" aria-label="Close order window">' + UI.close + '</button></div>' +
+      (o.min ? '' : '<div class="opbody"><div class="opq"><span>Bid <b class="dn" id="op_bid"></b></span><span>Ask <b class="up" id="op_ask"></b></span></div>' +
+      '<div class="opseg">' + OPK.map((k) => '<button data-ok="' + k[0] + '"' + (o.kind === k[0] ? ' class="on"' : '') + '>' + k[1] + '</button>').join('') + '</div>' +
+      row('lots', 'Volume') + (o.kind === 'market' ? '' : row('price', 'Price', 1)) + row('sl', 'Stop loss', 1) + row('tp', 'Take profit', 1) +
+      '<div class="ophint" id="op_hint"></div><div class="opsum" id="op_sum"></div>' +
+      '<button class="opgo ' + (side ? 'buy' : 'sell') + '" id="op_go"></button></div>');
+    $('#op_x').onclick = closeOrder;
+    $('#op_min').onclick = () => { o.min = !o.min; opPickEnd(); drawOrder(); };
+    if (!o.min) {
+      el.querySelectorAll('[data-of]').forEach((x) => { x.oninput = () => { o[x.dataset.of] = x.value; liveOrder(); setDirty(); }; x.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') x.blur(); }; });
+      el.querySelectorAll('[data-ok]').forEach((x) => (x.onclick = () => { o.kind = x.dataset.ok; opPickEnd(); drawOrder(); }));
+      el.querySelectorAll('[data-op]').forEach((x) => (x.onclick = () => (opPick === x.dataset.op ? opPickEnd() : opPickStart(x.dataset.op))));
+      el.querySelectorAll('[data-os]').forEach((x) => {
+        const [k, d] = x.dataset.os.split(','); let t1 = 0, t2 = 0; const stop = () => { clearTimeout(t1); clearInterval(t2); };
+        x.onpointerdown = (e) => { e.preventDefault(); stop(); opStep(k, +d); t1 = setTimeout(() => { t2 = setInterval(() => (x.isConnected ? opStep(k, +d) : stop()), 70); }, 400); };
+        x.onpointerup = x.onpointerleave = x.onpointercancel = stop;
+        x.onclick = (e) => { if (e.detail === 0) opStep(k, +d); }; // keyboard press
+      });
+      $('#op_go').onclick = placeOrder;
+    }
+    bindGrip(el.querySelector('.opgrip'), el, 'op');
+    if (P.set.pos && P.set.pos.op) placeMovable('op');
+    else { el.style.right = 'auto'; el.style.left = Math.max(6, wrap.clientWidth - el.offsetWidth - 64) + 'px'; el.style.top = '8px'; if (wrap.clientWidth < 600) el.style.left = '6px'; }
+    liveOrder(); setDirty();
+  }
+  // Prices, hint and totals follow the chart and the typing; the boxes themselves are never rewritten here.
+  function liveOrder() {
+    if (!OP || !S || OP.min || !$('#op_go')) return;
+    const c = opCalc(OP), D = E.DEC, risky = c.units > 0 && !c.bad.lots;
+    $('#op_bid').textContent = quote(-1).toFixed(D); $('#op_ask').textContent = quote(1).toFixed(D);
+    document.querySelectorAll('#opanel [data-or]').forEach((x) => x.classList.toggle('bad', !!c.bad[x.dataset.or]));
+    $('#op_hint').innerHTML = c.hint > 0 ? 'Suggested: <b>' + c.hint.toFixed(c.dec) + ' lots</b><i>' + (c.capped ? 'The most your 1:' + E.LEV + ' leverage allows' : c.rp + '% risk (' + fmt(S.balance * c.rp / 100) + ') &divide; (' + c.dist.toFixed(D) + ' stop &times; ' + (E.LOT || 100) + ')') + '</i>' : 'Set a stop loss to see a suggested size.';
+    const cell = (l, v) => '<span><i>' + l + '</i><b>' + v + '</b></span>';
+    $('#op_sum').innerHTML = cell('Risk', risky && c.dist ? fmt(c.risk) + ' <u' + (c.riskPct > c.rp + 0.005 ? ' class="dn"' : '') + '>' + c.riskPct.toFixed(1) + '%</u>' : '--') + cell('Reward', risky && c.reward != null ? fmt(c.reward) : '--') + cell('Risk : reward', c.rr ? '1 : ' + c.rr.toFixed(1) : '--') + cell('Margin', risky && c.px > 0 ? fmt(c.margin) : '--');
+    const go = $('#op_go'); go.disabled = !!c.err; go.textContent = c.err || (OP.kind === 'market' ? (OP.dir > 0 ? 'Buy' : 'Sell') + ' by market' : 'Place ' + ordName(OP).toLowerCase());
+  }
+  // + and - like MetaTrader: an empty price box starts at the current price.
+  function opStep(k, d) {
+    if (!OP) return; let v = opNum(OP[k]);
+    if (k === 'lots') {
+      const c = opCalc(OP), dc = c.dec || lotDec(c.maxLots), st = Math.pow(10, -dc); v = Math.max(st, (v > 0 ? v : 0) + d * st); OP.lots = String(+v.toFixed(Math.max(dc, String(OP.lots).split(/[.,]/)[1] ? Math.min(8, String(OP.lots).split(/[.,]/)[1].length) : 0)));
+    } else {
+      const st = 10 / E.SC; v = v > 0 ? v + d * st : (k !== 'price' && opNum(OP.price) > 0 && OP.kind !== 'market' ? opNum(OP.price) : quote(OP.dir)) + d * st; OP[k] = E.rp(Math.max(1 / E.SC, v)).toFixed(E.DEC);
+    }
+    const i = $('#op_' + k); if (i) i.value = OP[k]; liveOrder(); setDirty();
+  }
+  function opSet(k, p) { OP[k] = E.rp(p).toFixed(E.DEC); const i = $('#op_' + k); if (i) i.value = OP[k]; liveOrder(); setDirty(); }
+  // "Set on the chart": the next press on the chart sets the price; it can be held and dragged, and follows the magnet.
+  function opPickStart(k) {
+    opPickEnd(); const wrap = $('#chartwrap'); if (!wrap || !OP) return;
+    if (dTool !== 'cur') pickTool('cur');
+    if (document.activeElement) document.activeElement.blur();
+    opPick = k; const l = document.createElement('div'); l.id = 'oppick'; wrap.appendChild(l); let down = false;
+    document.querySelectorAll('#opanel [data-op]').forEach((x) => x.classList.toggle('on', x.dataset.op === k));
+    const at = (e) => { const { x, y } = localXY(e), u = unproj(x, y, true); if (u && OP) opSet(k, u.p); };
+    l.onpointerdown = (e) => { e.preventDefault(); down = true; try { l.setPointerCapture(e.pointerId); } catch (x) {} at(e); };
+    l.onpointermove = (e) => { if (down) at(e); };
+    l.onpointerup = l.onpointercancel = () => opPickEnd();
+    toast('Tap the chart to set the ' + ({ sl: 'stop loss', tp: 'take profit', price: 'price' })[k]);
+  }
+  function opPickEnd() { opPick = null; const l = $('#oppick'); if (l) l.remove(); document.querySelectorAll('#opanel [data-op].on').forEach((x) => x.classList.remove('on')); }
+  // Phone keyboard over the panel: slide it up while typing.
+  function opLift() {
+    const vv = window.visualViewport, el = $('#opanel'); if (!vv || !el) return;
+    const ae = document.activeElement, on = ae && ae.tagName === 'INPUT' && el.contains(ae) && window.innerHeight - vv.height > 80;
+    const r = ae && ae.getBoundingClientRect ? ae.getBoundingClientRect() : null, bot = on ? r.bottom + opKeyLift + 12 : 0, up = on ? Math.max(0, Math.round(bot - vv.height - vv.offsetTop)) : 0;
+    if (up !== opKeyLift) { opKeyLift = up; el.style.transform = up ? 'translateY(-' + up + 'px)' : 'none'; }
+  }
+  if (window.visualViewport) visualViewport.addEventListener('resize', opLift);
+  document.addEventListener('focusin', () => setTimeout(opLift, 60)); document.addEventListener('focusout', () => setTimeout(opLift, 130));
+
+  function placeOrder() {
+    if (!OP || !S || S.open || S.pending) return;
+    pause(); const o = OP, c = opCalc(o); if (c.err) { liveOrder(); return; }
+    const ac = AC(), gate = openGate(ac, o.dir); if (gate) { toast(gate); return; }
+    if (o.kind !== 'market') {
+      S.ord = { dir: o.dir, kind: o.kind, price: c.px, units: c.units, sl: c.sl, tp: c.tp, t: E.t(S.cur) };
+      closeOrder(); saveP(); toast(ordName(S.ord) + ' placed at ' + c.px.toFixed(E.DEC)); return;
+    }
     if (ac && ac.cond && ac.cond.requote && Math.random() < (newsAt(E.t(S.cur), 5, 'all') ? 0.35 : 0.04)) { toast('Requote: price moved. Try again.'); return; }
-    let rp = P.plan.risk.pct; if (ac && ac.cfg && ac.cfg.maxRisk && rp > ac.cfg.maxRisk) { rp = ac.cfg.maxRisk; toast('Risk capped at ' + rp + '% by the account rules'); }
-    const slipIn = ac && ac.cond && ac.cond.slip ? slipAmt(E.t(S.cur), ac.cond) : 0;
-    const plan = P.plan, px = E.close(S.cur), dist = defaultDist();
-    const slCalc = E.rp(px - dir * dist), tpCalc = E.rp(px + dir * (E.SPREAD / 2 + (dist + E.SPREAD / 2) * Math.max(plan.risk.minRR, 1)));
-    const sl = (P.set && P.set.noSL) ? null : slCalc, tp = (P.set && P.set.noTP) ? null : tpCalc;
-    const over = S.dayTrades >= plan.risk.maxTrades, breach = (S.dayStartBal - S.balance) >= S.dayStartBal * plan.risk.dailyLoss / 100;
-    const tr = E.openTrade({ dir, price: px, sl, tp, sizeSl: slCalc, balance: S.balance, riskPct: rp, slip: slipIn, cond: tradeCond(ac), t: E.t(S.cur), check: null, note: '', ctx: { overTrades: over, dailyBreach: breach } });
-    if (!tr.units) { toast('Position size is zero'); return; }
-    tr.startBal = S.balance; tr.i0 = S.cur;
-    S.open = tr; S.dayTrades++; S.trades++; if (ac) ac.dTr = S.dayTrades;
-    drawTradebar(); drawLines(); refreshHud(); saveP(); refreshMarkers();
+    const slip = ac && ac.cond && ac.cond.slip ? slipAmt(E.t(S.cur), ac.cond) : 0;
+    S.ord = null; enterTrade({ dir: o.dir, price: E.close(S.cur), sl: c.sl, tp: c.tp, units: c.units, riskPct: c.riskPct, refDist: c.refDist, slip });
+  }
+  // A position opens: by market from the panel, or when a waiting order's price is reached.
+  function enterTrade(o, quiet) {
+    const plan = P.plan, ac = AC(), over = S.dayTrades >= plan.risk.maxTrades, breach = (S.dayStartBal - S.balance) >= S.dayStartBal * plan.risk.dailyLoss / 100;
+    const tr = E.openTrade({ dir: o.dir, price: o.price, sl: o.sl, tp: o.tp, sizeSl: o.price - o.dir * o.refDist, units: o.units, balance: S.balance, riskPct: o.riskPct, slip: o.slip, cond: tradeCond(ac), t: E.t(S.cur), check: null, note: '', ctx: { overTrades: over, dailyBreach: breach } });
+    tr.startBal = S.balance; tr.i0 = S.cur; tr.lots = o.units / (E.LOT || 100);
+    OP = null; S.open = tr; S.dayTrades++; S.trades++; if (ac) ac.dTr = S.dayTrades;
+    drawOrder(); drawTradebar(); drawLines(); refreshHud(); saveP(); refreshMarkers(); setDirty();
     if (breach) toast('Daily loss limit reached. Your plan says stop for the day.');
     else if (over) toast('Trade ' + S.dayTrades + ' today. Your limit is ' + plan.risk.maxTrades + '.');
-    if (!P.set.noMood) moodStep();
+    if (!P.set.noMood && !quiet) moodStep();
+    return tr;
+  }
+  function cancelOrder(msg) { if (!S || !S.ord) return; S.ord = null; saveP(); drawTradebar(); setDirty(); if (msg) toast(msg); }
+  // Has the newest candle reached the waiting order? Returns true when the replay must stop there.
+  function stepOrder() {
+    const o = S.ord, b = E.bar(S.cur), hs = E.SPREAD / 2, up = o.dir > 0, lim = o.kind === 'limit';
+    const hit = up === lim ? b.l + o.dir * hs <= o.price : b.h + o.dir * hs >= o.price; if (!hit) return false;
+    pause(); const ac = AC(), gate = openGate(ac, o.dir), nm = ordName(o);
+    if (gate) { cancelOrder(nm + ' cancelled. ' + gate); return true; }
+    const open = b.o + o.dir * hs, fill = up === lim ? Math.min(open, o.price) : Math.max(open, o.price); // a gap past the price fills at the open
+    if (o.units * fill / E.LEV > S.balance + 1e-6) { cancelOrder(nm + ' cancelled: not enough money'); return true; }
+    const slip = !lim && ac && ac.cond && ac.cond.slip ? Math.abs(slipAmt(E.t(S.cur), ac.cond)) : 0;
+    const ref = o.sl != null ? Math.abs(o.price - o.sl) : defaultDist(), riskPct = o.units * ref / S.balance * 100;
+    // The same candle can also reach the stop or target. What must have come after the fill counts; the rest only if the candle closed there.
+    const past = (p, s) => p != null && (s < 0 ? (lim ? (up ? b.l : -b.h) : (up ? b.c : -b.c)) <= (up ? p : -p) : (lim ? (up ? b.c : -b.c) : (up ? b.h : -b.l)) >= (up ? p : -p));
+    const out = past(o.sl, -1) ? ['SL', o.sl] : past(o.tp, 1) ? ['TP', o.tp] : null;
+    S.ord = null; enterTrade({ dir: o.dir, price: fill - o.dir * hs, sl: o.sl, tp: o.tp, units: o.units, riskPct, refDist: ref, slip }, !!out);
+    if (out) finishTrade(out[1], E.t(S.cur), out[0]); else toast(nm + ' filled at ' + S.open.entry.toFixed(E.DEC));
+    return true;
+  }
+
+  // Lines and tags on the chart for the order being filled in (its tags can be dragged) or waiting.
+  let opDrag = null;
+  function paintOrder(ctx, ps) {
+    const lay = $('#hndo'); if (!lay) return;
+    const live = OP && S && OP.vid === S.vid ? OP : null, o = live || (S && S.ord); if (!o) { if (lay.firstChild) lay.innerHTML = ''; return; }
+    const c = live ? opCalc(o) : null, px = live ? c.px : o.price, units = live ? c.units : o.units;
+    const lv = [['price', o.kind === 'market' ? null : px, '#9aa0a6'], ['sl', live ? c.sl : o.sl, '#ef5350'], ['tp', live ? c.tp : o.tp, '#26a69a']];
+    const pn = live && $('#opanel'), right = !!pn && pn.offsetLeft + pn.offsetWidth / 2 < ps.pw / 2;
+    lv.forEach(([k, p, col]) => {
+      let el = lay.querySelector('[data-ol="' + k + '"]'); const y = p > 0 ? yp(p) : null;
+      if (y == null || y < 0 || y > ps.ph) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement('div'); el.className = 'hd ol ' + k; el.dataset.ol = k; lay.appendChild(el); bindOl(el, k); }
+      el.classList.toggle('still', !live);
+      const amt = units > 0 && px > 0 ? fmt(units * Math.abs(p - px)) : '';
+      const txt = k === 'price' ? ordName(o) + (units > 0 ? ' ' + lotTxt(units) : '') : k === 'sl' ? 'SL' + (amt ? ' -' + amt : '') : 'TP' + (amt ? ' +' + amt : '');
+      if (el.textContent !== txt) el.textContent = txt;
+      el.style.top = Math.max(12, Math.min(ps.ph - 12, y)) + 'px';
+      // tags sit on the side the panel is not on, the order's own price a step further in so close levels don't cover each other
+      const inset = k === 'price' ? 118 : 0; el.style.left = right ? 'auto' : 52 + inset + 'px'; el.style.right = right ? ps.w - ps.pw + 8 + inset + 'px' : 'auto';
+      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(0, Math.round(y) + .5); ctx.lineTo(ps.pw, Math.round(y) + .5); ctx.stroke(); ctx.restore();
+      axTags.push([p, col, '#fff']);
+    });
+  }
+  function bindOl(el, k) {
+    el.onpointerdown = (e) => { if (!OP) return; e.preventDefault(); e.stopPropagation(); opDrag = k; try { el.setPointerCapture(e.pointerId); } catch (x) {} el.classList.add('drag'); };
+    el.onpointermove = (e) => { if (opDrag !== k || !OP) return; const { x, y } = localXY(e), u = unproj(x, y, true); if (u) opSet(k, u.p); };
+    el.onpointerup = el.onpointercancel = () => { opDrag = null; el.classList.remove('drag'); };
   }
 
   // ---------- "Why?", right after entering (Adrian 2026-12-23) ----------
@@ -3582,6 +3896,7 @@
   function endSession() {
     pause();
     if (S.open) { toast('Close your open trade first'); return; }
+    if (OP) closeOrder();
     const pnl = S.balance - S.startBal;
     modal('<h3>End session?</h3><p>Result: <b class="' + (pnl >= 0 ? 'up' : 'dn') + '">' + fmt(pnl) + '</b> over ' + plural(S.trades, 'trade') + '.</p><div class="tbtns"><button class="ghost2" id="en_no">Keep going</button><button class="sell" id="en_yes">End</button></div>');
     $('#en_no').onclick = closeModal;
@@ -4592,7 +4907,7 @@
   function setFs(on) {
     document.body.classList.toggle('fschart', on);
     const b = $('#c_fs'); if (b) { b.innerHTML = on ? UI.collapse : UI.expand; b.title = on ? 'Exit full screen' : 'Full screen'; }
-    setTimeout(() => ['isl', 'fav', 'note'].forEach(placeMovable), 60);
+    setTimeout(() => ['isl', 'fav', 'note', 'op'].forEach(placeMovable), 60);
   }
   function toggleFs() {
     if (!fsAble()) { const on = !document.body.classList.contains('fschart'); P.set.fschart = on; saveP(); setFs(on); return; }
@@ -4744,7 +5059,7 @@
   const SPOT_TRADE = [
     { tab: 'replay', sel: '#chartwrap', t: 'The chart', d: 'Prices replay candle by candle. Pinch to zoom, drag to look around.' },
     { tab: 'replay', sel: '.island', t: 'Move time forward', d: 'Play runs the candles. The arrow moves one candle at a time.' },
-    { tab: 'replay', sel: '#tradebar', t: 'Trade', d: 'Buy if you think price goes up, Sell if you think it goes down.' },
+    { tab: 'replay', sel: '#tradebar', t: 'Trade', d: 'Buy if you think price goes up, Sell if you think it goes down. You fill in the lots, stop and target yourself, like on a real platform.' },
     { tab: 'replay', sel: '#rp_menu', t: 'Everything else', d: 'Balance, timeframes, drawing tools and more live in this menu.' },
   ];
   const SPOT_NAV = [

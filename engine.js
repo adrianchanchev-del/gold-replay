@@ -156,7 +156,8 @@
     // distance either way -- the plan's risk % stays meaningful even with no literal stop.
     const sl = o.sl == null ? null : o.sl;
     const sizeSl = sl != null ? sl : (o.sizeSl != null ? o.sizeSl : entry);
-    const sz = E.size(o.balance, o.riskPct, entry, sizeSl);
+    // o.units: size typed by the trader in the order panel. Without it the size follows from the risk %.
+    const sz = o.units != null ? { units: o.units, riskUsd: o.units * Math.abs(entry - sizeSl), capped: false } : E.size(o.balance, o.riskPct, entry, sizeSl);
     return {
       id: Date.now() + '-' + Math.floor(Math.random() * 1e6),
       dir: o.dir, t0: o.t, entry, sl, sl0: sl, tp: o.tp || null, units: sz.units,
