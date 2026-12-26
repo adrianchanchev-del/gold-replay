@@ -279,6 +279,7 @@
       }
       const docs = (await imgCol().get()).docs;
       for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
+      for (const x of ((H.getP() || {}).parties || [])) await party.remove(x.c, x.h).catch(() => {}); // Party Play records hold the nickname
       await docRef().delete();
       await user.delete();
       forget(slot());
@@ -291,6 +292,25 @@
       notice('Could not delete', esc(m));
     }
   }
+
+  // Party Play (party.js): parties/{code} holds the chart start and host, members/{uid} what friends see. Rules: firestore.rules.
+  const pDoc = (c) => db.collection('parties').doc(c), pMem = (c) => pDoc(c).collection('members');
+  const pTime = (d) => Object.assign({}, d, { at: d.at && d.at.toMillis ? d.at.toMillis() : Date.now() });
+  const now = () => fb.firestore.FieldValue.serverTimestamp();
+  const party = {
+    uid: () => (user && ready ? user.uid : null),
+    get: async (c) => { const s = await pDoc(c).get({ source: 'server' }); return s.exists ? pTime(s.data()) : null; },
+    members: async (c) => (await pMem(c).get()).docs.map((x) => Object.assign({ id: x.id }, x.data())),
+    create: (c, d) => pDoc(c).set(Object.assign({}, d, { h: user.uid, s: 'lobby', at: now() })),
+    start: (c) => pDoc(c).update({ s: 'live' }),
+    set: (c, d) => pMem(c).doc(user.uid).set(Object.assign({}, d, { at: now() })),
+    remove: async (c, host) => { await pMem(c).doc(user.uid).delete(); if (host) await pDoc(c).delete(); },
+    watch(c, onParty, onMem) {
+      const a = pDoc(c).onSnapshot((s) => { if (s.exists || !s.metadata.fromCache) onParty(s.exists ? pTime(s.data()) : null); }, () => {});
+      const b = pMem(c).onSnapshot((q) => onMem(q.docs.map((x) => Object.assign({ id: x.id }, x.data()))), () => {});
+      return () => { a(); b(); };
+    }
+  };
 
   // iPhone/iPad home-screen apps can't use Google's pop-up window, so they go to Google and come back instead.
   const standalone = () => (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
@@ -319,6 +339,7 @@
     isPremium,
     goldOK,
     sendFeedback,
+    party,
     pro: () => comped() || !onSale() || isPremium(),
     onSale,
     cardHtml(welcome) {

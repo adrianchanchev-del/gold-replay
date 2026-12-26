@@ -1211,6 +1211,19 @@ html.sa #mmx{padding-top:40px}
 #c_mag .mgb{right:1px;bottom:2px;color:var(--tx);background:var(--line)}
 @media (max-width:430px){#rptop .tb{width:31px}}
 @media (max-width:380px){#rptop .tb{width:28px}}
+/* v0.77.0: Party Play (party.js) */
+.sgo .btn{white-space:nowrap}
+@media (max-width:430px){.sgo{gap:8px}.sgo .btn{padding:14px 4px;font-size:14px}}
+.ptjoin{display:flex;gap:8px}.ptjoin input{flex:1;min-width:0;text-transform:uppercase}.ptjoin input::placeholder{text-transform:none}
+.ptcode{font-size:34px;font-weight:700;letter-spacing:.18em;text-indent:.18em;text-align:center;padding:14px 0;margin:10px 0;border-radius:16px;background:var(--raise);-webkit-user-select:text;user-select:text}
+.ptlist{margin:8px 0}
+.ptrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.ptrow:last-child{border-bottom:0}
+.ptrow>div{flex:1;min-width:0}.ptrow b{font-weight:600}.ptrow>div b,.ptrow>div i{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ptrow i{font-style:normal;font-size:13px;color:var(--mu)}.ptrow>b{font-variant-numeric:tabular-nums}.ptrow .btn{flex:none;padding:8px 12px;font-size:13px;margin:0}
+#ptbar{flex:none;display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--bg);cursor:pointer}
+#pt_open{flex:none;border:0;background:none;color:var(--tx);font:inherit;font-size:13px;font-weight:600;padding:4px 2px;cursor:pointer}
+#pt_chips{flex:1;margin:0;gap:6px}#pt_chips .chip{padding:4px 10px;font-size:12px;font-variant-numeric:tabular-nums}#pt_chips b{color:var(--tx);font-weight:600}#pt_chips em{font-style:normal}
+.ptnone{font-size:12px;color:var(--mu);white-space:nowrap}
 /* v0.78: order panel (MetaTrader-style) */
 .opan{position:absolute;top:8px;right:64px;z-index:9;width:280px;max-width:calc(100% - 12px);background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 32px rgba(0,0,0,.55);font-size:13px;color:var(--tx);touch-action:manipulation}
 .opan.min{width:auto}
