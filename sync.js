@@ -163,9 +163,21 @@
         await b.commit();
       }
       localStorage.setItem(MKEY, String(m));
+      boardSync().catch(() => {});
       status = 'Synced ' + new Date().toLocaleTimeString();
     } catch (e) { status = 'Sync error: ' + (e.message || e.code); }
     busy = false; refresh();
+  }
+  // Leaderboard: one small public entry per player who joined (leaderboard/{uid}). H.board() is null for everyone else.
+  let boardLast = '';
+  const boardRef = () => db.collection('leaderboard').doc(user.uid);
+  async function boardPut(e) { need(); if (!user) throw new Error('Sign in first'); await boardRef().set(Object.assign({}, e, { at: Date.now() })); boardLast = JSON.stringify(e); }
+  async function boardDel() { need(); if (!user) throw new Error('Sign in first'); await boardRef().delete(); boardLast = ''; }
+  async function boardSync() { const e = H.board && H.board(); if (user && e && JSON.stringify(e) !== boardLast) await boardPut(e); }
+  async function boardTop(field, n) {
+    need(); if (!user) throw new Error('Sign in first');
+    const uid = user.uid, s = await db.collection('leaderboard').where(field, '>', 0).orderBy(field, 'desc').limit(n).get({ source: 'server' });
+    return s.docs.map((d) => Object.assign(d.data(), { me: d.id === uid }));
   }
   // snap / imgsP let firstSync reuse what it already fetched instead of asking the server twice.
   async function pullApply(snap, imgsP) {
@@ -279,6 +291,8 @@
       }
       const docs = (await imgCol().get()).docs;
       for (let i = 0; i < docs.length; i += 400) { const b = db.batch(); docs.slice(i, i + 400).forEach((d) => b.delete(d.ref)); await b.commit(); }
+      // No rule for the leaderboard yet means there is nothing to delete there, so that one error is fine.
+      await boardRef().delete().catch((e) => { if (e.code !== 'permission-denied') throw e; });
       await docRef().delete();
       await user.delete();
       forget(slot());
@@ -319,6 +333,7 @@
     isPremium,
     goldOK,
     sendFeedback,
+    board: boardTop, boardPut, boardDel,
     pro: () => comped() || !onSale() || isPremium(),
     onSale,
     cardHtml(welcome) {
