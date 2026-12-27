@@ -1392,3 +1392,6 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 .linkb.qcls{display:block;margin:2px 0 0;padding:4px 0;font-size:14px;text-align:left}
 .clopt b{display:block;font-weight:600}.clsty{display:block;font-size:14px;opacity:.75;margin:1px 0 7px}
 .clst{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:13px}.clst>span{white-space:nowrap}.clst em{font-style:normal;font-weight:600}
+.qmore{margin:0 0 12px}.qmore summary{display:inline-block;list-style:none;cursor:pointer;padding:6px 0;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.qmore summary::-webkit-details-marker{display:none}.qmore .qrules{margin-top:4px}
+.qmore .qm1,.qmore[open] .qm0{display:none}.qmore[open] .qm1{display:inline}

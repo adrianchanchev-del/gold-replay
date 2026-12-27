@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.84.0', BUILD = 'gr-v161';
+  const APP_VERSION = '0.84.1', BUILD = 'gr-v162';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1304,7 +1304,7 @@
   function questSheet(d) {
     const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
-      '<p class="qtask">' + esc(d.task) + '</p>' + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
+      '<p class="qtask">' + esc(d.task) + '</p>' + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
       '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
       '<span><b>Penalties</b>' + (d.fail && qPen(d) ? Math.round(qPen(d)[0] * 100) + '% of the reward in gold' + (qPen(d)[1] ? ' and ' + qPen(d)[1] + ' rank points' : '') : 'None') + '</span></div>';
     if (x) {
