@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.81.0', BUILD = 'gr-v157';
+  const APP_VERSION = '0.81.0', BUILD = 'gr-v158';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1315,14 +1315,20 @@
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + '<span class="qtk">' + esc(d.task) + '</span>' +
         '<span class="qcat">' + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
     };
+    // One framed section per rank, E to S (Adrian 2026-12-27). Ranks still out of reach are a single locked bar.
+    const section = (r) => {
+      const L = vis.filter((d) => d.rank === r), z = sealed.find((y) => y[0] === r), k = qRi(r);
+      const bar = (tag) => '<span class="qrkl">' + r + '</span><b>Rank ' + r + '</b><span class="qrkt">' + tag + '</span>';
+      if (z) return '<button class="qrk locked k' + r + '" data-seal="' + r + '"><span class="qrkh">' + bar('Locked &middot; ' + z[1] + (z[1] === 1 ? ' bounty' : ' bounties')) + '</span></button>';
+      return L.length ? '<section class="qrk k' + r + '" aria-label="Rank ' + r + '"><div class="qrkh">' + bar(k === ri ? 'Your rank' : k > ri ? 'One rank up' : 'Below your rank') + '</div><div class="qgrid">' + L.map(note).join('') + '</div></section>' : '';
+    };
     let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; paused') : '') + '</b>' + lookPlate(look('title')) +
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + sDate() : 'Free Premium is paused') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' +
       (q.rank === 'S' ? sCard() : '') + '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
-      '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood' + boardCls() + '"><div class="qsign">Bounty Board</div><div class="qgrid">' + vis.map(note).join('') +
-      sealed.map((z) => '<button class="qcard sealed" data-seal="' + z[0] + '"><i class="qpin"></i><div class="qwax">' + z[0] + '</div><span class="qtk">' + z[1] + ' sealed</span></button>').join('') +
-      (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div></div>' +
+      '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood' + boardCls() + '"><div class="qsign">Bounty Board</div>' + QRANKS.map(section).join('') +
+      (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div>' +
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
       '</div>';
     $('#view').innerHTML = h;
