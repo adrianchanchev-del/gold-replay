@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.82.0', BUILD = 'gr-v159';
+  const APP_VERSION = '0.83.0', BUILD = 'gr-v160';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -284,15 +284,26 @@
       '<button class="btn big" id="w_create">Create account</button><button class="btn big ghost" id="w_signin">Sign in</button>' +
       (off || !window.Sync ? '<button class="linkb" id="w_local">No connection? Continue without an account</button>' : '') +
       (window.Sync && window.Sync.switchHtml ? window.Sync.switchHtml(true) : '') + '</div></div></div>';
-    $('#w_create').onclick = () => { OB = { nick: '', exp: null, markets: [], goal: null, heard: null, heardOther: '' }; createStep(0); };
+    $('#w_create').onclick = () => { OB = { nick: '', cls: null, exp: null, markets: [], goal: null, heard: null, heardOther: '' }; createStep(0); };
     $('#w_signin').onclick = () => authSheet(false);
     const lo = $('#w_local'); if (lo) lo.onclick = freshStart;
     if (window.Sync && window.Sync.bindSwitch) window.Sync.bindSwitch($('#app'));
   }
-  // ---------- Create account: 5 quick questions, then email or Google ----------
+  // ---------- Create account: 6 quick questions, then email or Google ----------
   let OB = null;
+  // Classes (Adrian 2026-12-27). Who you are in the game: bounty stories use it, nothing in play depends on it. Saved in P.profile.cls.
+  const CLASSES = [['sword', 'Swordsman'], ['msword', 'Magic Swordsman'], ['archer', 'Archer'], ['cmage', 'Close-Combat Mage'], ['lmage', 'Long-Range Mage'], ['healer', 'Healer'], ['support', 'Supporter']];
+  const className = () => (CLASSES.find((c) => P.profile && c[0] === P.profile.cls) || [, ''])[1];
+  const CLASS_Q = 'Which fighter would you be in a fantasy world?';
+  function classSheet() {
+    const cur = (P.profile && P.profile.cls) || '';
+    modal('<h3>' + CLASS_Q + '</h3>' + CLASSES.map((c) => '<button class="obopt' + (cur === c[0] ? ' sel' : '') + '" data-cls="' + c[0] + '">' + c[1] + '</button>').join('') + '<button class="btn ghost big" id="cl_x">' + (cur ? 'Close' : 'Not now') + '</button>', 'auth');
+    tapOut(); $('#cl_x').onclick = closeModal;
+    document.querySelectorAll('[data-cls]').forEach((b) => (b.onclick = () => { P.profile = Object.assign({}, P.profile, { cls: b.dataset.cls }); saveP(); closeModal(); toast('Class set: ' + className()); if (tab === 'board') renderBoard(); }));
+  }
   const OBQ = [
     { k: 'nick', q: 'What should we call you?' },
+    { k: 'cls', q: CLASS_Q, one: CLASSES, sub: 'You can change this later on the Bounty Board.' },
     { k: 'exp', q: 'How much have you traded?', one: [['new', 'Complete beginner'], ['some', 'Some experience'], ['pro', 'Experienced']] },
     { k: 'markets', q: 'What do you want to trade?', many: [['gold', 'Gold'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']], sub: 'If you don\'t know what these are, pick any and you can change them later.' },
     { k: 'goal', q: 'What\'s your main goal?', one: [['learn', 'Learn the basics'], ['prop', 'Pass a prop firm challenge'], ['test', 'Test my strategy']] },
@@ -932,7 +943,7 @@
   const QXP = { E: [20, 35, 60], D: [35, 60, 100], C: [60, 100, 180], B: [100, 180, 320], A: [180, 320, 600], S: [320, 600, 1200] }; // filler EXP by stars
   const QSTAR = [1, 1, 2, 2, 3];
   // Main quests. To add one: a row with a new id, category, rank, stars, title, mission line, story and what is tracked (kind + params, see qText).
-  // {name} in a story becomes the player's nickname. Steady Hand and From the Ground Up are main quests too, marked main: 1 in QROWS.
+  // {name} in a story becomes the player's class and nickname. Steady Hand and From the Ground Up are main quests too, marked main: 1 in QROWS.
   const QMAIN = [
     { id: 'spiderprince', cat: 'vari', rank: 'E', stars: 1, title: 'The Demon Spider Prince', k: 'strike', p: { n: 1, R: 2 },
       task: 'Kill the enemy\'s general - the Demon Spider Prince',
@@ -1040,7 +1051,8 @@
   })));
   QMAIN.forEach((m) => { const tx = qText(m.k, m.p); QUESTS.push(Object.assign({ gold: QGOLD[m.rank][m.stars - 1], task: tx[0], rules: tx[1], fail: QHARD[m.k] && tx[2] ? tx[2] : '' }, m, { main: true })); });
   const qXp = (d) => (d.main ? 0 : QXP[d.rank][d.stars - 1]);
-  const qStory = (d) => { const n = ((P.profile && P.profile.nick) || '').trim(); return d.story.replace('{name}', n ? ', ' + n : ''); };
+  // Players from before the nickname question have their trader name in the plan instead.
+  const qStory = (d) => { const n = [className(), ((P.profile && P.profile.nick) || (P.plan && P.plan.name) || '').trim()].filter(Boolean).join(' '); return d.story.replace('{name}', () => (n ? ', ' + n : '')); };
   const qDef = (id) => QUESTS.find((x) => x.id === id);
   const qCatName = (c) => (QCATS.find((z) => z[0] === c) || [, ''])[1];
   let qCat = 'all', qFill = false; // filler page: category filter; which page of the board is open
@@ -1351,7 +1363,7 @@
       const none = !fill && k >= ri && !L.length ? '<p class="qempty">No main quests ' + (k === ri ? 'left at your rank' : 'here yet') + '. New ones are on the way.</p>' : '';
       return L.length || none ? '<section class="qrk k' + r + '" aria-label="Rank ' + r + '"><div class="qrkh">' + bar(k === ri ? 'Your rank' : k > ri ? 'One rank up' : 'Below your rank') + '</div><div class="qgrid">' + none + L.map(note).join('') + '</div></section>' : '';
     };
-    let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; paused') : '') + '</b>' + lookPlate(look('title')) +
+    let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; paused') : '') + '</b>' + lookPlate(look('title')) + '<button class="linkb qcls" id="q_cls">' + (className() || 'Choose your class') + '</button>' +
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' main quest') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + sDate() : 'Free Premium is paused') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' +
@@ -1363,6 +1375,9 @@
       '</div>';
     $('#view').innerHTML = h;
     $('#q_swap').onclick = () => { if (!open) { toast('Clear the rank ' + q.rank + ' main quests first'); return; } qFill = !fill; renderBoard(); window.scrollTo(0, 0); };
+    $('#q_cls').onclick = classSheet;
+    // Players from before classes existed get the question once; after that the button by the rank is enough.
+    if (!className() && !P.set.clsAsked && !document.querySelector('#modal.on')) { P.set.clsAsked = true; saveP(); classSheet(); }
     $('#q_looks').onclick = () => { setPage = 'looks'; showTab('settings'); };
     document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
     document.querySelectorAll('[data-qc]').forEach((b) => (b.onclick = () => { qCat = b.dataset.qc; renderBoard(); }));

@@ -1389,3 +1389,4 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 .qstory{margin:0 0 12px}.qlast{margin:12px 0 0;font-size:13px;font-weight:700}
 .qsheet .qstory{font-size:16.5px}.qsheet .qlast{font-size:15px}
 .qrk .qempty{margin:6px 8px}
+.linkb.qcls{display:block;margin:2px 0 0;padding:4px 0;font-size:14px;text-align:left}
