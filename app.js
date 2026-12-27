@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.81.0', BUILD = 'gr-v158';
+  const APP_VERSION = '0.82.0', BUILD = 'gr-v159';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -913,11 +913,14 @@
   }
 
   // ---------- mission board (free for everyone) ----------
-  // Quest notices on a wooden board. Ranks E to S. Rank points = stars x rank bonus; bars in QNEED.
+  // Quest notices on a wooden board. Ranks E to S. Two kinds (Adrian 2026-12-27):
+  //   main quests (d.main), written by Adrian: gold + rank points (stars x rank bonus; bars in QNEED);
+  //   filler bounties, all the rest: gold + EXP (QXP), never rank points. They open once the main quests of your rank are cleared.
   // Everything lives in P.quest, which syncs with the profile, so it follows the player to every device.
   const QRANKS = ['E', 'D', 'C', 'B', 'A', 'S'];
   const QNEED = { E: 7, D: 11, C: 17, B: 26, A: 39 };
   const QPEN = { B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
+  const qPen = (d) => QPEN[d.rank] && [QPEN[d.rank][0], d.main ? QPEN[d.rank][1] : 0]; // filler gives no rank points, so it takes none
   const QDAY = 864e5, QSLOTS = 3;
   // Rank S pays for Premium in 30-day turns (sRoll). Hard S bounties come back after 14 days, so there is always one to clear.
   const QTURN = 30 * QDAY, QBACK = 14 * QDAY, QGOOD = 90;
@@ -926,7 +929,15 @@
   // gold comes from QGOLD. Task text and rules are written from the kind, so they always match how it is tracked.
   const QCATS = [['disc', 'Discipline'], ['pat', 'Patience'], ['risk', 'Risk'], ['jour', 'Journal'], ['vari', 'Variety'], ['grind', 'Grind']];
   const QGOLD = { E: [5, 10, 20], D: [12, 25, 50], C: [25, 60, 120], B: [60, 150, 300], A: [150, 400, 800], S: [400, 1000, 3000] };
+  const QXP = { E: [20, 35, 60], D: [35, 60, 100], C: [60, 100, 180], B: [100, 180, 320], A: [180, 320, 600], S: [320, 600, 1200] }; // filler EXP by stars
   const QSTAR = [1, 1, 2, 2, 3];
+  // Main quests. To add one: a row with a new id, category, rank, stars, title, mission line, story and what is tracked (kind + params, see qText).
+  // {name} in a story becomes the player's nickname. Steady Hand and From the Ground Up are main quests too, marked main: 1 in QROWS.
+  const QMAIN = [
+    { id: 'spiderprince', cat: 'vari', rank: 'E', stars: 1, title: 'The Demon Spider Prince', k: 'strike', p: { n: 1, R: 2 },
+      task: 'Kill the enemy\'s general - the Demon Spider Prince',
+      story: 'Using "Journal After Every Trade" mode of backtesting, get an RR bigger than 1:2, making sure to follow your strategy and tick every box of the checklist. Be wary, the Prince is cautious and could evade with a counter unless you see the perfect opportunity! Good luck{name}!' },
+  ];
   const QROWS = {
     disc: {
       E: [['plan', { n: 5 }, 'By the Book'], ['plan', { n: 3, row: 1 }, 'Clean Start'], ['limits', { n: 1 }, 'Inside the Lines'], ['widen', { n: 5 }, 'Stop Means Stop'], ['plan', { n: 5, row: 1 }, 'Five Clean']],
@@ -945,12 +956,12 @@
       S: [['calm', { n: 25, m: 2 }, 'Apex Predator'], ['note', { n: 25 }, 'Master of No'], ['hold', { n: 25, h: 4 }, 'Time in the Trade'], ['tp', { n: 40 }, 'All the Way'], ['calm', { n: 25, m: 1 }, 'The Monk']],
     },
     risk: {
-      E: [['cap', { n: 5, cap: 1 }, 'Small Bites'], ['sl', { n: 5 }, 'Seatbelt'], ['profit', { pct: 2, cap: 1, id: 'steady' }, 'Steady Hand'], ['rr', { n: 1, R: 2 }, 'Double Up'], ['profit', { pct: 3, cap: 1 }, 'Measured Climb']],
+      E: [['cap', { n: 5, cap: 1 }, 'Small Bites'], ['sl', { n: 5 }, 'Seatbelt'], ['profit', { pct: 2, cap: 1, id: 'steady', main: 1 }, 'Steady Hand'], ['rr', { n: 1, R: 2 }, 'Double Up'], ['profit', { pct: 3, cap: 1 }, 'Measured Climb']],
       D: [['cap', { n: 10, cap: 1 }, 'One Percent'], ['sl', { n: 10 }, 'Safety Net'], ['rr', { n: 3, R: 2 }, 'Twice the Risk'], ['upsize', { n: 10 }, 'Same Size'], ['profit', { pct: 5, cap: 1 }, 'Five Up']],
       C: [['cap', { n: 15, cap: 1 }, 'Risk Manager'], ['sl', { n: 20 }, 'Always Covered'], ['rr', { n: 5, R: 2.5 }, 'Big Payoff'], ['upsize', { n: 20 }, 'No Doubling Down'], ['profit', { pct: 8, cap: 1 }, 'Climber']],
       B: [['cap', { n: 25, cap: 1 }, 'Capital Guard'], ['sl', { n: 30 }, 'Armored'], ['rr', { n: 8, R: 3 }, 'Triple Threat'], ['upsize', { n: 30 }, 'Steel Nerves'], ['profit', { pct: 10, cap: 1 }, 'Double Digits']],
       A: [['cap', { n: 40, cap: 0.75 }, 'Featherweight'], ['sl', { n: 50 }, 'Fortress'], ['rr', { n: 12, R: 3 }, 'Asymmetric'], ['upsize', { n: 50 }, 'Unshaken'], ['profit', { pct: 15, cap: 1 }, 'The Grower']],
-      S: [['cap', { n: 60, cap: 0.5 }, 'Half a Percent'], ['sl', { n: 80 }, 'Untouchable'], ['rr', { n: 20, R: 3 }, 'Edge Hunter'], ['upsize', { n: 80 }, 'Ice Cold'], ['ground', { id: 'ground' }, 'From the Ground Up']],
+      S: [['cap', { n: 60, cap: 0.5 }, 'Half a Percent'], ['sl', { n: 80 }, 'Untouchable'], ['rr', { n: 20, R: 3 }, 'Edge Hunter'], ['upsize', { n: 80 }, 'Ice Cold'], ['ground', { id: 'ground', main: 1 }, 'From the Ground Up']],
     },
     jour: {
       E: [['rnote', { n: 3, len: 20 }, 'First Pages'], ['refl', { n: 1 }, 'Look Back'], ['honest', { n: 3 }, 'Mirror'], ['snote', { n: 1 }, 'Session Diary'], ['snote', { n: 3 }, 'Three Sessions Down']],
@@ -999,6 +1010,7 @@
       case 'profit': return ['Make ' + p.pct + '% profit on your Practice account.', ['Trade on your Practice account.', 'Risk ' + p.cap + '% or less on every trade.'], 'You risk more than ' + p.cap + '% on a trade.'];
       case 'ground': return ['Open a $100 live account. Through any means, get a 10% payout on a $200k funded account.', ['Open a new $100 live account after accepting.', 'Open a new funded prep account of $200k or more.', 'Take one payout of at least 10% of its size ($20,000 on $200k).'], 'Your $200k funded account breaks a rule.'];
       case 'rr': return ['Win ' + plTxt(n, 'trade') + ' of ' + p.R + 'R or more.', ['R is the profit divided by what you risked.']];
+      case 'strike': return ['Win ' + plTxt(n, 'trade') + ' with an RR bigger than 1:' + p.R + ', on plan, with every box ticked.', ['Pick "After every trade" when the session asks how you journal.', 'One trade has to do it all: close with a profit of more than ' + p.R + ' times what you risked, follow your plan, and have every checklist box ticked.', 'Missed? Try again on the next trade.']];
       case 'upsize': return [plTxt(n, 'trade') + ' in a row without raising your risk after a loss.', ['After a losing trade, the next trade risks the same % or less.'], 'You raise your risk right after a loss.'];
       case 'rnote': return ['Write ' + plTxt(n, 'trade review') + ' of ' + p.len + '+ characters.', [JT, 'The "What did you do well?" box must have ' + p.len + ' characters or more.']];
       case 'refl': return ['Add ' + plTxt(n, 'reflection') + ' to past trades or sessions.', ['Open a trade or session in Stats and add a reflection.']];
@@ -1024,11 +1036,14 @@
   QCATS.forEach(([c]) => QRANKS.forEach((r) => (QROWS[c][r] || []).forEach((row, i) => {
     const [k, p, title] = row, tx = qText(k, p), stars = QSTAR[i];
     const strict = QHARD[k] || (QROWK[k] && (k !== 'plan' && k !== 'limits' && k !== 'snote' || p.row) && 'BAS'.includes(r));
-    QUESTS.push({ id: p.id || c + r + i, cat: c, rank: r, stars, gold: QGOLD[r][stars - 1], title, k, p, task: tx[0], rules: tx[1], fail: strict && tx[2] ? tx[2] : '' });
+    QUESTS.push({ id: p.id || c + r + i, cat: c, rank: r, stars, gold: QGOLD[r][stars - 1], title, k, p, main: !!p.main, task: tx[0], rules: tx[1], fail: strict && tx[2] ? tx[2] : '' });
   })));
+  QMAIN.forEach((m) => { const tx = qText(m.k, m.p); QUESTS.push(Object.assign({ gold: QGOLD[m.rank][m.stars - 1], task: tx[0], rules: tx[1], fail: QHARD[m.k] && tx[2] ? tx[2] : '' }, m, { main: true })); });
+  const qXp = (d) => (d.main ? 0 : QXP[d.rank][d.stars - 1]);
+  const qStory = (d) => { const n = ((P.profile && P.profile.nick) || '').trim(); return d.story.replace('{name}', n ? ', ' + n : ''); };
   const qDef = (id) => QUESTS.find((x) => x.id === id);
   const qCatName = (c) => (QCATS.find((z) => z[0] === c) || [, ''])[1];
-  let qCat = 'all'; // board filter
+  let qCat = 'all', qFill = false; // filler page: category filter; which page of the board is open
   const qRi = (r) => QRANKS.indexOf(r);
   function QS() {
     const q = P.quest = P.quest || {};
@@ -1038,6 +1053,10 @@
   // Cleared bounties stay off the board, except hard S ones: they return after QBACK.
   const qHard = (d) => d.rank === 'S' && d.stars === 3;
   const qHeld = (d) => { const at = QS().done[d.id]; return !!at && !(qHard(d) && Date.now() - at > QBACK); };
+  // Main quests still open at the player's own rank. Filler opens when there are none. Rank S always has filler,
+  // because keeping S needs a 3-star S bounty every 30 days (sRoll).
+  const qMainLeft = () => QUESTS.filter((d) => d.main && d.rank === QS().rank && !qHeld(d));
+  const qFillOpen = () => QS().rank === 'S' || !qMainLeft().length;
   function sActive() { return !!(P && P.quest && P.quest.rank === 'S' && P.quest.sUntil > Date.now()); }
   // The five habits that keep S active, each as a % of the trades (or sessions) between two moments. pct is null when there is nothing to judge.
   // The checklist does not count (Adrian 2026-12-26). Trades from before v0.79 have no stop or risk data, so they are skipped for those.
@@ -1079,7 +1098,7 @@
     return '<div class="card scard"><b>' + (on ? 'Keep S active' : 'Win S back') + '</b><p class="muted sm">' + (on ? 'By ' + sDate() + ': one' : 'Over the last 30 days: one') + ' 3-star S bounty, and ' + QGOOD + '% or more on each habit.</p>' +
       row('3-star S bounty', hard || null, hard ? 'Done' : 'Not yet') + sHabits(from, now).map((h) => row(h.name, h.pct == null ? null : h.ok, h.pct == null ? 'No data yet' : h.pct + '%')).join('') + '</div>';
   }
-  const qPts = (d) => (qRi(d.rank) > qRi(QS().rank) ? Math.ceil(d.stars * 1.5) : qRi(d.rank) < qRi(QS().rank) ? 0 : d.stars);
+  const qPts = (d) => (!d.main ? 0 : qRi(d.rank) > qRi(QS().rank) ? Math.ceil(d.stars * 1.5) : qRi(d.rank) < qRi(QS().rank) ? 0 : d.stars);
   const qFee = (d) => Math.min(coins(), Math.round(d.gold * 0.1 * 100) / 100);
   const STARS = (n) => '<span class="qstars">' + '&#9733;'.repeat(n) + '<i>' + '&#9733;'.repeat(3 - n) + '</i></span>';
   function qNotify(title, html) {
@@ -1087,18 +1106,19 @@
     else { modal('<h3>' + title + '</h3>' + html + '<button class="btn big" id="qn_ok">OK</button>'); $('#qn_ok').onclick = closeModal; }
   }
   function qComplete(x) {
-    const q = QS(), d = qDef(x.id), pts = qPts(d);
+    const q = QS(), d = qDef(x.id), pts = qPts(d), xp = qXp(d), lv = E.levelFor(P.xp);
     q.act = q.act.filter((y) => y !== x); q.done[d.id] = Date.now();
     coinTx(d.gold, 'Mission cleared: ' + d.title);
-    if (d.stars === 3 && d.rank === q.rank) q.hard[q.rank] = 1;
+    if (xp) P.xp = (P.xp || 0) + xp;
+    if (d.main && d.stars === 3 && d.rank === q.rank) q.hard[q.rank] = 1;
     q.pts += pts;
     let up = '';
-    while (QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; up = q.rank; }
+    while (d.main && QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; up = q.rank; }
     if (up === 'S') { q.sUntil = Date.now() + QTURN; q.sOff = 0; }
     saveP();
     if (up) { const ru = { up, id: d.id, pts }; if (S) { pushAlert({ kind: 'rank', ru }); setTimeout(flushAlerts, 60); } else rankUp(ru, closeModal); return; }
     sRoll();
-    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p><p>+' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + '</p>');
+    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p><p>+' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + (xp ? ' &middot; +' + xp + ' XP' : '') + '</p>' + (E.levelFor(P.xp) > lv ? '<p class="up">Level ' + E.levelFor(P.xp) + '!</p>' : ''));
   }
   // Rank-up celebration (Adrian 2026-12-26): a party, not an offer. Premium gets one small line at the bottom, nothing more.
   function rankUp(ru, done) {
@@ -1114,11 +1134,11 @@
     const pr = $('#ru_prem'); if (pr) pr.onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
   }
   function qFail(x) {
-    const q = QS(), d = qDef(x.id), pen = QPEN[d.rank] || [0, 0], g = Math.min(coins(), Math.round(d.gold * pen[0] * 100) / 100);
+    const q = QS(), d = qDef(x.id), pen = qPen(d) || [0, 0], g = Math.min(coins(), Math.round(d.gold * pen[0] * 100) / 100);
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
     if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
     q.pts = Math.max(0, q.pts - pen[1]); saveP();
-    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p><p class="dn">' + esc(d.fail || '') + '</p>' + (pen[1] ? '<p>-' + g.toLocaleString('en-US') + ' gold &middot; -' + pen[1] + ' rank points</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board in 24 hours.</p>');
+    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p><p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] ? '<p>-' + g.toLocaleString('en-US') + ' gold' + (pen[1] ? ' &middot; -' + pen[1] + ' rank points' : '') + '</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board in 24 hours.</p>');
   }
   // progress 0..1 and a line of text, per bounty
   function qProg(x) {
@@ -1176,6 +1196,7 @@
       }
       if (type === 'review') {
         if (d.k === 'plan') { if (o.onplan) hit(); else if (p.row) brk(); }
+        else if (d.k === 'strike') { x.last = [o.pnl > 0 && o.r > p.R + 1e-9, !!o.onplan, !!o.allTicked].map(Number); if (x.last.every(Boolean)) hit(); }
         else if (d.k === 'rnote') { if ((o.note || '').length >= p.len) hit(); }
         else if (d.k === 'honest') { if (o.honesty >= 2) hit(); }
       }
@@ -1256,22 +1277,26 @@
   document.addEventListener('pointerdown', (e) => { const p = $('#qpins'); if (p && p.classList.contains('on') && !e.target.closest('.qbw')) p.classList.remove('on'); }, true);
   function questSheet(d) {
     const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
-    let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
-      '<p class="qtask">' + esc(d.task) + '</p><ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
-      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pts' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
-      '<span><b>Penalties</b>' + (d.fail && QPEN[d.rank] ? Math.round(QPEN[d.rank][0] * 100) + '% of the reward in gold and ' + QPEN[d.rank][1] + ' rank points' : 'None') + '</span></div>';
+    let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
+      '<p class="qtask">' + esc(d.task) + '</p>' + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' +
+      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
+      '<span><b>Penalties</b>' + (d.fail && qPen(d) ? Math.round(qPen(d)[0] * 100) + '% of the reward in gold' + (qPen(d)[1] ? ' and ' + qPen(d)[1] + ' rank points' : '') : 'None') + '</span></div>';
     if (x) {
       const p = qProg(x);
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
+      if (d.k === 'strike' && x.last) h += '<p class="qlast">Your last try</p><ul class="qsteps">' + ['RR bigger than 1:' + d.p.R, 'Plan followed', 'Every box ticked'].map((s, i) => '<li class="' + (x.last[i] ? 'ok' : '') + '">' + s + '</li>').join('') + '</ul>';
       if (d.k === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
     }
     h += '</div>';
+    const noList = d.k === 'strike' && planBare(P.plan);
+    if (noList) h += '<p class="muted sm center2">Your plan has no checklist yet, so there are no boxes to tick. Add your steps first.</p><button class="btn ghost big" id="q_plan">Open my plan</button>';
     if (x) h += '<button class="btn big" id="q_pin">' + (x.pin ? 'Unpin from replay bar' : 'Pin to replay bar') + '</button><button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
     else if (cool) h += '<p class="muted sm center2">Back on the board in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</p>';
     else h += '<button class="btn big" id="q_take">Accept bounty</button>';
     h += '<button class="btn ghost big" id="q_x">Close</button>';
     modal(h, 'tall qsheet' + boardCls()); tapOut();
     $('#q_x').onclick = closeModal;
+    if (noList) $('#q_plan').onclick = () => { closeModal(); showTab('plan'); };
     const pn = $('#q_pin'); if (pn) pn.onclick = () => { x.pin = x.pin ? 0 : Date.now(); saveP(); qPins(); questSheet(d); };
     const tk = $('#q_take'); if (tk) tk.onclick = () => qAccept(d);
     const qt = $('#q_quit'); if (qt) qt.onclick = () => {
@@ -1279,7 +1304,7 @@
       $('#qq_no').onclick = () => questSheet(d); $('#qq_go').onclick = () => qQuit(x);
     };
   }
-  // Daily notices (Adrian): every local midnight each rank gets 6 notices, 1 per category, random difficulty,
+  // Daily filler notices (Adrian): main quests stay up until cleared; every local midnight each rank gets 6 filler notices, 1 per category, random difficulty,
   // with at least one 3-star per rank whenever that rank still has one left. The pick is saved for the day
   // (P.quest.day), so clearing a bounty does not bring in another one from that category until midnight.
   const QPER = 1;
@@ -1291,8 +1316,8 @@
     const shuffle = (L) => { L = L.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; };
     QRANKS.forEach((r) => {
       const pick = [];
-      QCATS.forEach(([c]) => shuffle(QUESTS.filter((d) => d.rank === r && d.cat === c)).filter((d) => !held(d)).slice(0, QPER).forEach((d) => pick.push(d)));
-      const hard = shuffle(QUESTS.filter((d) => d.rank === r && d.stars === 3)).filter((d) => !held(d));
+      QCATS.forEach(([c]) => shuffle(QUESTS.filter((d) => !d.main && d.rank === r && d.cat === c)).filter((d) => !held(d)).slice(0, QPER).forEach((d) => pick.push(d)));
+      const hard = shuffle(QUESTS.filter((d) => !d.main && d.rank === r && d.stars === 3)).filter((d) => !held(d));
       if (hard.length && !pick.some((d) => d.stars === 3)) {
         const h = hard[0], k = pick.findIndex((d) => d.cat === h.cat); if (k >= 0) pick[k] = h; else pick.push(h);
       }
@@ -1304,34 +1329,40 @@
   function qUntilMidnight() { const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const mins = Math.max(1, Math.round((m - n) / 6e4)); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; }
   function renderBoard() {
     const q = QS(), ri = qRi(q.rank), need = QNEED[q.rank];
-    const cf = qCat, inCat = (d) => cf === 'all' || d.cat === cf;
-    const today = qToday(), vis = QUESTS.filter((d) => inCat(d) && !qHeld(d) && qRi(d.rank) <= ri + 1 && (today.has(d.id) || q.act.some((y) => y.id === d.id))).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
-    const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && d.rank === r && !q.done[d.id]).length]).filter((z) => z[1]);
+    const open = qFillOpen(), fill = open && qFill, left = qMainLeft().length;
+    const cf = fill ? qCat : 'all', inCat = (d) => cf === 'all' || d.cat === cf;
+    const today = qToday(), vis = QUESTS.filter((d) => { const on = q.act.some((y) => y.id === d.id);
+      // Filler accepted earlier stays reachable from the main page while the filler page is locked.
+      return inCat(d) && !qHeld(d) && qRi(d.rank) <= ri + 1 && (fill ? !d.main && (on || today.has(d.id)) : d.main || (on && !open)); }).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
+    const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && !d.main === fill && d.rank === r && !q.done[d.id]).length]).filter((z) => z[1] || !fill);
     const cleared = QUESTS.filter(qHeld);
     const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
     const note = (d, i) => {
       const x = q.act.find((y) => y.id === d.id), cool = !x && q.cool[d.id] > Date.now(), p = x ? qProg(x) : null;
       return '<button class="qcard' + (x ? ' on' : '') + (cool ? ' cool' : '') + '" data-q="' + d.id + '" style="--tilt:' + tilt(i) + 'deg"><i class="qpin"></i>' +
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + '<span class="qtk">' + esc(d.task) + '</span>' +
-        '<span class="qcat">' + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
+        '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold' + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : qPts(d) ? ' &middot; ' + qPts(d) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
     };
     // One framed section per rank, E to S (Adrian 2026-12-27). Ranks still out of reach are a single locked bar.
     const section = (r) => {
       const L = vis.filter((d) => d.rank === r), z = sealed.find((y) => y[0] === r), k = qRi(r);
       const bar = (tag) => '<span class="qrkl">' + r + '</span><b>Rank ' + r + '</b><span class="qrkt">' + tag + '</span>';
-      if (z) return '<button class="qrk locked k' + r + '" data-seal="' + r + '"><span class="qrkh">' + bar('Locked &middot; ' + z[1] + (z[1] === 1 ? ' bounty' : ' bounties')) + '</span></button>';
-      return L.length ? '<section class="qrk k' + r + '" aria-label="Rank ' + r + '"><div class="qrkh">' + bar(k === ri ? 'Your rank' : k > ri ? 'One rank up' : 'Below your rank') + '</div><div class="qgrid">' + L.map(note).join('') + '</div></section>' : '';
+      if (z) return '<button class="qrk locked k' + r + '" data-seal="' + r + '"><span class="qrkh">' + bar('Locked' + (z[1] ? ' &middot; ' + z[1] + (fill ? (z[1] === 1 ? ' bounty' : ' bounties') : (z[1] === 1 ? ' main quest' : ' main quests')) : '')) + '</span></button>';
+      const none = !fill && k >= ri && !L.length ? '<p class="qempty">No main quests ' + (k === ri ? 'left at your rank' : 'here yet') + '. New ones are on the way.</p>' : '';
+      return L.length || none ? '<section class="qrk k' + r + '" aria-label="Rank ' + r + '"><div class="qrkh">' + bar(k === ri ? 'Your rank' : k > ri ? 'One rank up' : 'Below your rank') + '</div><div class="qgrid">' + none + L.map(note).join('') + '</div></section>' : '';
     };
     let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; paused') : '') + '</b>' + lookPlate(look('title')) +
-      (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' mission') + '</span>'
+      (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' main quest') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + sDate() : 'Free Premium is paused') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' +
-      (q.rank === 'S' ? sCard() : '') + '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
-      '<p class="muted sm qnew">New notices in ' + qUntilMidnight() + ' (midnight). Accepted bounties stay.</p><div class="qwood' + boardCls() + '"><div class="qsign">Bounty Board</div>' + QRANKS.map(section).join('') +
+      (q.rank === 'S' ? sCard() : '') + '<button class="btn ghost big qswap' + (open ? '' : ' off') + '" id="q_swap">' + (fill ? 'Back to main quests' : (open ? '' : LOCK) + 'Filler bounties') + '</button>' +
+      '<p class="muted sm qnew">' + (fill ? 'Filler gives gold and XP, no rank points. New notices in ' + qUntilMidnight() + ' (midnight).' : open ? 'Main quests give rank points. Filler gives XP.' : 'Clear ' + (left === 1 ? 'the main quest' : 'the ' + left + ' main quests') + ' at rank ' + q.rank + ' to open filler bounties.') + '</p>' +
+      (fill ? '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' : '') + '<div class="qwood' + boardCls() + '"><div class="qsign">' + (fill ? 'Filler' : 'Bounty Board') + '</div>' + QRANKS.map(section).join('') +
       (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div>' +
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<div class="card qdone"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></div>').join('') : '') +
       '</div>';
     $('#view').innerHTML = h;
+    $('#q_swap').onclick = () => { if (!open) { toast('Clear the rank ' + q.rank + ' main quests first'); return; } qFill = !fill; renderBoard(); window.scrollTo(0, 0); };
     $('#q_looks').onclick = () => { setPage = 'looks'; showTab('settings'); };
     document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
     document.querySelectorAll('[data-qc]').forEach((b) => (b.onclick = () => { qCat = b.dataset.qc; renderBoard(); }));
@@ -4017,7 +4048,8 @@
       flags: { incomplete: sc.adherence.comp < 1, risk: !sc.adherence.riskOk, rr: sc.adherence.rrOk === false, limits: !sc.adherence.limitsOk, widened: !sc.adherence.stopOk, manual: t.reason === 'MANUAL' }, note, why: t.note, comp: sc.adherence.comp,
       at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t), tf: S.tf, dv: DV, mood: t.mood || null, moodTxt: t.moodTxt || null });
     if (P.journal.length > 600) P.journal.shift();
-    qEvent('review', { onplan: !sc.mistake, honesty: sc.honesty, note });
+    const boxes = t.check ? t.check.steps.concat(t.check.conf, t.check.avoid) : [];
+    qEvent('review', { onplan: !sc.mistake, honesty: sc.honesty, note, pnl: t.pnl, r: t.r, allTicked: boxes.length > 0 && boxes.every(Boolean) });
     { const tl = (P.tlog || []).find((x) => x.id === t.id); if (tl) { const jj = P.journal[P.journal.length - 1]; Object.assign(tl, { score: jj.score, max: jj.max, level: jj.level, flags: jj.flags, verdict: jj.verdict, honesty: jj.honesty, mode: 'trade' }); } }
     P.sessionsDone = P.sessionsDone || 0; saveP();
     const lvAfter = E.levelFor(P.xp);

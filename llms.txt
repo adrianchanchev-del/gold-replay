@@ -5,7 +5,7 @@
 Retest does not tell players which strategy to use: they write their own plan and make every decision themselves. It is not a broker, it never places real trades, and it gives no financial advice or profit promises. Its mission: a trader hub where traders learn, practice and evolve.
 
 ## What Retest does
-- Bounty Board: new bounties every day in six categories (discipline, patience, risk, journal, variety, grind). Clearing them earns gold and rank points, from rank E up to rank S. Free for everyone.
+- Bounty Board: main quests earn gold and rank points, from rank E up to rank S (new ones are still being written, starting with rank E). Filler bounties open after the main quests of your rank, change every day in six categories (discipline, patience, risk, journal, variety, grind) and give gold and XP. Free for everyone.
 - For complete beginners: 12 short explanations of what each part of trading is (candles, timeframes, trends, buying and selling, spread, stop loss, take profit, position size, risk and reward, leverage, a trading plan, reviewing a trade), each with something to try on a small chart. They do not tell players how to trade.
 - Backtesting / chart replay: prices play forward candle by candle so you can practice entries, exits, stop losses and take profits without seeing the future.
 - Built-in practice market: generated (made-up) price data ready to trade instantly, no setup. Retest does not have the funding to license real chart data yet; real charts are a goal with no date.

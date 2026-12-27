@@ -1384,3 +1384,8 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 .qrk.locked{cursor:pointer;margin-bottom:10px}.qrk.locked .qrkh{background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),var(--rk)}
 .qrk.locked .qrkl{opacity:.75}
 @media (max-width:560px){.qwood{padding-left:7px;padding-right:7px}.qrk .qgrid{padding:16px 7px;gap:14px 8px}}
+/* Main quests and filler bounties (v0.82.0) */
+.btn.qswap{margin:0 0 8px}.btn.qswap.off{opacity:.6}.qswap .lockic{margin-right:6px}
+.qstory{margin:0 0 12px}.qlast{margin:12px 0 0;font-size:13px;font-weight:700}
+.qsheet .qstory{font-size:16.5px}.qsheet .qlast{font-size:15px}
+.qrk .qempty{margin:6px 8px}
