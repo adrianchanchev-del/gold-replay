@@ -1,7 +1,8 @@
 // Explanations: what each part of trading is, for people who have never traded. app.js opens them.
 // Copy rules (Adrian, 2026-12-26): never call them lessons, and never tell the player how to trade or how much to risk.
 // Say what a thing is, let them try it, and leave the decision to them. No emojis.
-// Everything runs on its own small made-up chart: nothing here touches the player's session, account, gold or stats.
+// Everything runs on its own small made-up chart: nothing here touches the player's session, account or stats.
+// Finishing one gives a little gold, once each (app.js: EX_GOLD).
 // To add one: add an entry to LIST with an id (saved as done in P.set.exDone), a group, a name, text and a try function.
 (function () {
   'use strict';
@@ -189,18 +190,25 @@
     el.querySelector('.btn').onclick = () => { say.innerHTML = 'You bought 10 units at ' + (100 + sp / 2).toFixed(2) + ' and sold them at ' + (100 - sp / 2).toFixed(2) + '. The chart didn’t move, and the result is <b class="dn">' + signed(-sp * 10) + '</b>. That is the spread.'; done(); };
     draw();
   }
+  // Lot names with their share of a standard lot, and what they usually are for gold and for currency pairs.
+  const LOTS = [['Micro', 0.01, '1 ounce of gold', '1,000 units of a currency'], ['Mini', 0.1, '10 ounces of gold', '10,000 units of a currency'], ['Standard', 1, '100 ounces of gold', '100,000 units of a currency']];
   function trySize(el, done) {
+    // The size is kept in units, 100 to a lot like gold and the practice market.
     const st = { sl: 98, u: 10, sc: scale({ lo: 95.2, hi: 101.8, slots: 16 }) }, list = bars(98.2, PAST, 11), moved = {};
-    el.innerHTML = '<div class="exbox"></div><label class="exsl"><span>Size</span><input type="range" min="1" max="50" step="1" value="10"><b></b></label><div class="exnums"></div><p class="exsay" aria-live="polite">Change the size, then drag the stop. Watch what each one does to the numbers.</p>';
-    const box = el.querySelector('.exbox'), r = el.querySelector('input');
+    el.innerHTML = '<div class="chips">' + LOTS.map((l, i) => '<button class="chip" data-lot="' + i + '">' + l[0] + ' ' + l[1].toFixed(2) + '</button>').join('') + '</div><div class="exbox"></div><label class="exsl"><span>Size</span><input type="range" min="1" max="100" step="1" value="10"><b></b></label><p class="muted sm exlot"></p><div class="exnums"></div><p class="exsay" aria-live="polite">Change the size, then drag the stop. Watch what each one does to the numbers.</p>';
+    const box = el.querySelector('.exbox'), r = el.querySelector('input'), lots = [...el.querySelectorAll('[data-lot]')];
     const draw = () => {
       box.innerHTML = svg(list.map((b, i) => candle(b, st.sc.x(i), st.sc.w, st.sc.y)).join('') + line(100, st.sc.y, 'var(--mu2)', 'Entry') + line(st.sl, st.sc.y, 'var(--dn)', 'Stop', 'sl'), 'Entry and stop loss');
-      const loss = st.u * (100 - st.sl);
-      el.querySelector('.exsl b').textContent = st.u + (st.u === 1 ? ' unit' : ' units');
+      const loss = st.u * (100 - st.sl), on = LOTS.findIndex((l) => Math.round(l[1] * 100) === st.u);
+      lots.forEach((c, i) => { c.classList.toggle('on', i === on); c.setAttribute('aria-pressed', i === on); });
+      el.querySelector('.exsl b').textContent = (st.u / 100).toFixed(2) + ' lots';
+      el.querySelector('.exlot').textContent = on >= 0 ? 'One ' + LOTS[on][0].toLowerCase() + ' lot is usually ' + LOTS[on][2] + ', or ' + LOTS[on][3] + '.' : 'For gold, that is usually ' + st.u + ' ounces.';
       el.querySelector('.exnums').innerHTML = '<div><i>If price moves $1</i><b>' + money(st.u) + '</b></div><div><i>If the stop is hit</i><b class="dn">' + money(-loss) + '</b></div><div><i>Part of a $1,000 account</i><b>' + (loss / 10).toFixed(1) + '%</b></div>';
       if (moved.u && moved.sl) { el.querySelector('.exsay').innerHTML = 'The amount at risk is <b>size times the distance to the stop</b>. A far stop with a small size can risk the same as a close stop with a big size.'; done(); }
     };
-    r.oninput = () => { st.u = +r.value; moved.u = 1; draw(); };
+    const size = (u) => { st.u = u; moved.u = 1; draw(); };
+    r.oninput = () => size(+r.value);
+    lots.forEach((c, i) => (c.onclick = () => { r.value = Math.round(LOTS[i][1] * 100); size(+r.value); }));
     dragLines(box, () => st, (k, p) => { st.sl = clamp(p, 95.6, 99.6); moved.sl = 1; draw(); });
     draw();
   }
@@ -245,7 +253,7 @@
     { id: 'spread', g: 'Placing a trade', n: 'The spread', s: 'Why a trade starts slightly negative', t: 'There are always two prices. You buy at the higher one and sell at the lower one. The gap between them is the <b>spread</b>, and it’s a cost of trading.', go: trySpread, u: 'Some brokers also charge a commission. These costs apply to every trade, whichever way it goes.' },
     { id: 'stop', g: 'Placing a trade', n: 'Stop loss', s: 'A line that closes a losing trade', t: 'A stop loss is a price you choose in advance. If price reaches it, the trade closes by itself. In a fast market it can close at a worse price than your line.', go: (el, d) => tradeTry(el, d, { dir: 1, sl: 1, info: (s, u) => 'You’re buying. Drag the <b class="dn">stop</b>. If it’s hit here, you lose <b>' + money(u * (100 - s.sl)) + '</b>.', end: (s) => (s.why === 'sl' ? 'After that, price could go anywhere, including back up.' : 'The stop wasn’t reached this time.') }), u: 'With the same size, a close stop loses less, but small moves reach it more often. A far stop leaves more room and loses more when it’s hit. Where it goes is your decision.' },
     { id: 'target', g: 'Placing a trade', n: 'Take profit', s: 'A line that closes a winning trade', t: 'A take profit works like a stop loss on the other side. If price reaches it, the trade closes with that profit.', go: (el, d) => tradeTry(el, d, { dir: 1, tp: 1, first: 2, info: (s, u) => 'You’re buying. Drag the <b class="up">target</b>. If price gets there, you make <b>' + money(u * (s.tp - 100)) + '</b>.', end: (s) => (s.why === 'tp' ? 'If price keeps rising after that, the trade is no longer part of it.' : 'The target wasn’t reached this time.') }), u: 'Some traders always set one. Others close by hand while they watch the chart. Both are ways to trade.' },
-    { id: 'size', g: 'The numbers', n: 'Position size and risk', s: 'What decides how much you can lose', t: 'Size is how much you buy or sell. It’s often counted in <b>lots</b>, which are fixed bundles. For gold, one lot is usually 100 ounces. Your <b>risk</b> is what you’d lose if the stop is hit.', go: trySize, u: 'How much of your account you put at risk is yours to decide.' },
+    { id: 'size', g: 'The numbers', n: 'Position size and risk', s: 'Micro, mini and standard lots', t: 'Size is how much you buy or sell, counted in <b>lots</b>. A <b>standard</b> lot is 1.00, a <b>mini</b> lot is 0.10 and a <b>micro</b> lot is 0.01. Your <b>risk</b> is what you’d lose if the stop is hit.', go: trySize, u: 'How much of your account you put at risk is yours to decide.' },
     { id: 'rr', g: 'The numbers', n: 'Risk and reward', s: 'What you could lose against what you could make', t: 'Compare the distance to your stop with the distance to your target. Risking $10 to make $20 is written as <b>1 to 2</b>. You’ll also see it as <b>2R</b>, where R is the amount you risked.', go: (el, d) => tradeTry(el, d, { dir: 1, sl: 1, tp: 1, first: 3, info: (s, u) => { const k = (s.tp - 100) / (100 - s.sl); return 'Drag both lines. Risk <b class="dn">' + money(u * (100 - s.sl)) + '</b>, reward <b class="up">' + money(u * (s.tp - 100)) + '</b>: <b>1 to ' + k.toFixed(1) + '</b>. To break even at this ratio, about <b>' + Math.round(100 / (1 + k)) + ' of 100</b> trades have to win, before costs.'; } }), u: 'A far target pays more and is reached less often. A close one is the other way around. You pick the mix.' },
     { id: 'lev', g: 'The numbers', n: 'Leverage', s: 'Trading with more than you have', t: 'Leverage lets you open a position bigger than your account. Your broker sets aside part of your money for it, called <b>margin</b>. Gains and losses count on the full position.', go: tryLeverage, u: 'Leverage only sets how big a position can get. How big yours is stays your choice.' },
     { id: 'plan', g: 'Your decisions', n: 'A trading plan', s: 'Your own rules, written down', t: 'A plan is what you decided <b>before</b> the chart started moving. It can be one sentence. Retest never writes it for you. It only shows you how your trades compare to it.', go: tryPlan, u: 'It’s your plan, so it can change whenever you change your mind.' },
@@ -257,11 +265,11 @@
   const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7l-5 5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const CLOSE = '<button class="exx" data-x aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
 
-  // cx (from app.js): show(html) opens the sheet and returns it, close(), isDone(id), setDone(id), openPlan(), addPlan(kind, text)
+  // cx (from app.js): gold(id) = html for the gold still to earn there, or ''; show(html) opens the sheet and returns it, close(), isDone(id), setDone(id), openPlan(), addPlan(kind, text)
   function openList(cx) {
     const n = LIST.filter((x) => cx.isDone(x.id)).length;
     let h = '<div class="exhead"><h3>Explanations</h3>' + CLOSE + '</div><p class="muted exsub">What each part of trading is, with something to try. How you trade is up to you.' + (n ? ' <span>' + n + ' of ' + LIST.length + ' tried.</span>' : '') + '</p>', g = '';
-    LIST.forEach((x) => { if (x.g !== g) { h += (g ? '</div>' : '') + '<h4>' + x.g + '</h4><div class="exlist">'; g = x.g; } h += '<button data-ex="' + x.id + '"><span><b>' + x.n + '</b><i>' + x.s + '</i></span>' + (cx.isDone(x.id) ? TICK : '') + CHEV + '</button>'; });
+    LIST.forEach((x) => { if (x.g !== g) { h += (g ? '</div>' : '') + '<h4>' + x.g + '</h4><div class="exlist">'; g = x.g; } h += '<button data-ex="' + x.id + '"><span><b>' + x.n + '</b><i>' + x.s + '</i></span>' + cx.gold(x.id) + (cx.isDone(x.id) ? TICK : '') + CHEV + '</button>'; });
     const el = cx.show(h + '</div>');
     el.querySelector('[data-x]').onclick = cx.close;
     el.querySelectorAll('[data-ex]').forEach((b) => (b.onclick = () => openOne(cx, b.dataset.ex)));
@@ -274,7 +282,7 @@
     el.querySelector('[data-x]').onclick = cx.close;
     el.querySelector('[data-back]').onclick = () => openList(cx);
     const next = el.querySelector('[data-next]'); next.onclick = () => (nx ? openOne(cx, nx.id) : openList(cx));
-    x.go(el.querySelector('.extry'), () => { next.classList.remove('ghost'); if (!cx.isDone(id)) cx.setDone(id); }, cx);
+    x.go(el.querySelector('.extry'), () => { next.classList.remove('ghost'); cx.setDone(id); }, cx);
   }
   window.RTEXPLAIN = { LIST, openList, openOne };
 })();

@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.80.0', BUILD = 'gr-v156';
+  const APP_VERSION = '0.81.0', BUILD = 'gr-v157';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -575,13 +575,21 @@
   }
   // ---------- explanations (explain.js): what each part of trading is, for beginners ----------
   // Finished ones are saved as P.set.exDone = { id: 1 }. The start screen card is for beginners, until they hide it or try them all.
+  // Each one also gives EX_GOLD gold the first time it is finished: P.set.exGold = { id: 1 } once paid.
+  const EX_GOLD = 2;
   function exOpen(id) {
     pause();
     const cx = {
       show: (h) => { modal(h, 'exsheet'); tapOut(() => [...document.querySelectorAll('#modal input:not([type=range])')].some((i) => i.value.trim())); return $('#modal .sheet'); },
       close: () => { closeModal(); if (tab === 'replay' && $('#ex_card')) renderStart(); },
       isDone: (k) => !!(P.set.exDone || {})[k],
-      setDone: (k) => { P.set.exDone = Object.assign({}, P.set.exDone, { [k]: 1 }); saveP(); },
+      gold: (k) => ((P.set.exGold || {})[k] ? '' : '<em class="exgold" aria-label="' + EX_GOLD + ' gold">' + coinIco + '+' + EX_GOLD + '</em>'),
+      setDone: (k) => {
+        const pay = !(P.set.exGold || {})[k]; if (!pay && (P.set.exDone || {})[k]) return;
+        P.set.exDone = Object.assign({}, P.set.exDone, { [k]: 1 });
+        if (pay) { P.set.exGold = Object.assign({}, P.set.exGold, { [k]: 1 }); coinTx(EX_GOLD, 'Explanation: ' + window.RTEXPLAIN.LIST.find((x) => x.id === k).n); }
+        saveP(); if (pay) { refreshGold(); toast('+' + EX_GOLD + ' gold'); }
+      },
       openPlan: () => { closeModal(); showTab('plan'); },
       addPlan: (k, text) => { P.plan[k] = (P.plan[k] || []).filter(Boolean).concat(text); saveP(); if (tab === 'plan') renderPlan(); },
     };
