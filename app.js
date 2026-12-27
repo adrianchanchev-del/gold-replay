@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.83.0', BUILD = 'gr-v160';
+  const APP_VERSION = '0.84.0', BUILD = 'gr-v161';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -291,19 +291,31 @@
   }
   // ---------- Create account: 6 quick questions, then email or Google ----------
   let OB = null;
-  // Classes (Adrian 2026-12-27). Who you are in the game: bounty stories use it, nothing in play depends on it. Saved in P.profile.cls.
-  const CLASSES = [['sword', 'Swordsman'], ['msword', 'Magic Swordsman'], ['archer', 'Archer'], ['cmage', 'Close-Combat Mage'], ['lmage', 'Long-Range Mage'], ['healer', 'Healer'], ['support', 'Supporter']];
+  // Classes (Adrian 2026-12-27): the type of trader you want to be. Bounty stories use the name, nothing in play depends on it.
+  // Saved in P.profile.cls. Each row: id, name, style, then what the style aims for: trades, hold time, RR, win rate, risk per trade.
+  const CLASSES = [
+    ['sword', 'Swordsman', 'Day trader', '1-3 a day', '1-4 hours', '1:2', '45%', '1%'],
+    ['msword', 'Magic Swordsman', 'Mixes day and swing trading', '3-5 a week', '4-24 hours', '1:3', '35%', '1%'],
+    ['archer', 'Archer', 'Waits for one clean shot', '1-3 a week', '2-8 hours', '1:4', '30%', '1%'],
+    ['cmage', 'Close-Combat Mage', 'Scalper', '5-10 a day', '1-15 minutes', '1:1', '60%', '0.5%'],
+    ['lmage', 'Long-Range Mage', 'Swing trader', '2-4 a month', 'days to weeks', '1:5', '25%', '1%'],
+    ['healer', 'Healer', 'Protects the account first', 'about 1 a day', '1-3 hours', '1:1.5', '50%', '0.25%'],
+    ['support', 'Supporter', 'Slow and steady trend follower', '1-2 a week', '1-5 days', '1:2.5', '40%', '0.5%'],
+  ];
+  const CLASS_STATS = ['Trades', 'Hold', 'RR', 'Win rate', 'Risk'];
+  const classOpts = (cur) => CLASSES.map((c) => '<button class="obopt clopt' + (cur === c[0] ? ' sel' : '') + '" data-cls="' + c[0] + '"><b>' + c[1] + '</b><span class="clsty">' + c[2] + '</span><span class="clst">' + CLASS_STATS.map((n, i) => '<span>' + n + ' <em>' + c[i + 3] + '</em></span>').join('') + '</span></button>').join('');
+  const CLASS_NOTE = 'The averages each style aims for, not advice or expected results.';
   const className = () => (CLASSES.find((c) => P.profile && c[0] === P.profile.cls) || [, ''])[1];
-  const CLASS_Q = 'Which fighter would you be in a fantasy world?';
+  const CLASS_Q = 'What type of trader do you want to be?';
   function classSheet() {
     const cur = (P.profile && P.profile.cls) || '';
-    modal('<h3>' + CLASS_Q + '</h3>' + CLASSES.map((c) => '<button class="obopt' + (cur === c[0] ? ' sel' : '') + '" data-cls="' + c[0] + '">' + c[1] + '</button>').join('') + '<button class="btn ghost big" id="cl_x">' + (cur ? 'Close' : 'Not now') + '</button>', 'auth');
+    modal('<h3>' + CLASS_Q + '</h3><p class="muted sm obsub">' + CLASS_NOTE + '</p>' + classOpts(cur) + '<button class="btn ghost big" id="cl_x">' + (cur ? 'Close' : 'Not now') + '</button>', 'auth');
     tapOut(); $('#cl_x').onclick = closeModal;
     document.querySelectorAll('[data-cls]').forEach((b) => (b.onclick = () => { P.profile = Object.assign({}, P.profile, { cls: b.dataset.cls }); saveP(); closeModal(); toast('Class set: ' + className()); if (tab === 'board') renderBoard(); }));
   }
   const OBQ = [
     { k: 'nick', q: 'What should we call you?' },
-    { k: 'cls', q: CLASS_Q, one: CLASSES, sub: 'You can change this later on the Bounty Board.' },
+    { k: 'cls', q: CLASS_Q, one: CLASSES, top: CLASS_NOTE + ' You can change your class later on the Bounty Board.' },
     { k: 'exp', q: 'How much have you traded?', one: [['new', 'Complete beginner'], ['some', 'Some experience'], ['pro', 'Experienced']] },
     { k: 'markets', q: 'What do you want to trade?', many: [['gold', 'Gold'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']], sub: 'If you don\'t know what these are, pick any and you can change them later.' },
     { k: 'goal', q: 'What\'s your main goal?', one: [['learn', 'Learn the basics'], ['prop', 'Pass a prop firm challenge'], ['test', 'Test my strategy']] },
@@ -314,16 +326,18 @@
     const Q = OBQ[i], dots = '<div class="obdots">' + OBQ.concat([0]).map((_, j) => '<i class="' + (j === i ? 'on' : j < i ? 'done' : '') + '"></i>').join('') + '</div>';
     let body = '';
     if (Q.k === 'nick') body = '<input id="ob_nick" placeholder="Nickname" maxlength="24" autocomplete="nickname" value="' + esc(OB.nick) + '">';
+    else if (Q.k === 'cls') body = classOpts(OB.cls);
     else if (Q.one) body = Q.one.map((o) => '<button class="obopt' + (OB[Q.k] === o[0] ? ' sel' : '') + '" data-ob="' + o[0] + '">' + o[1] + '</button>').join('') +
       (Q.k === 'heard' && OB.heard === 'other' ? '<input id="ob_other" placeholder="Where? (optional)" maxlength="60" value="' + esc(OB.heardOther || '') + '">' : '');
     else body = '<div class="chips obchips">' + Q.many.map((o) => '<span class="chip' + (OB[Q.k].includes(o[0]) ? ' on' : '') + '" data-obm="' + o[0] + '">' + o[1] + '</span>').join('') + '</div>';
     const needNext = !Q.one || (Q.k === 'heard' && OB.heard === 'other');
     modal('<div class="auhead">' + (i ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' : '<span></span>') + dots + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
-      '<h3>' + Q.q + '</h3>' + body + (Q.sub ? '<p class="muted sm obsub">' + Q.sub + '</p>' : '') +
+      '<h3>' + Q.q + '</h3>' + (Q.top ? '<p class="muted sm obsub">' + Q.top + '</p>' : '') + body + (Q.sub ? '<p class="muted sm obsub">' + Q.sub + '</p>' : '') +
       (needNext ? '<button class="btn big" id="ob_next">Next</button>' : ''), 'auth');
     $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
     const bk = $('#ob_back'); if (bk) bk.onclick = () => createStep(i - 1);
     document.querySelectorAll('[data-ob]').forEach((b) => (b.onclick = () => { OB[Q.k] = b.dataset.ob; if (Q.k === 'heard' && b.dataset.ob === 'other') { createStep(i); const o = $('#ob_other'); if (o) o.focus(); return; } createStep(i + 1); }));
+    document.querySelectorAll('[data-cls]').forEach((b) => (b.onclick = () => { OB.cls = b.dataset.cls; createStep(i + 1); }));
     const oth = $('#ob_other'); if (oth) oth.oninput = () => { OB.heardOther = oth.value.trim(); };
     document.querySelectorAll('[data-obm]').forEach((c) => (c.onclick = () => { const v = c.dataset.obm, L = OB[Q.k]; OB[Q.k] = L.includes(v) ? L.filter((x) => x !== v) : L.concat(v); c.classList.toggle('on'); upd(); }));
     const nx = $('#ob_next'), nk = $('#ob_nick');
