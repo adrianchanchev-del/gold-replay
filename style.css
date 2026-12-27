@@ -1182,7 +1182,7 @@ html.sa #mmx{padding-top:40px}
 .dk.open button.omood{display:block;max-width:100%;height:auto;padding:1px 0;background:none;border-radius:0;font-size:12px;font-weight:500;line-height:1.25;color:var(--tx2);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:underline;text-decoration-color:var(--mu2);text-underline-offset:2px}
 .moodc p{margin:6px 0 8px;font-size:15px;color:var(--tx2)}
 .moodc p em{font-style:normal;font-weight:600;color:var(--up)}.moodc p em.dn{color:var(--dn)}
-#modal:has(.moodsheet)~#toast{bottom:auto;top:calc(72px + env(safe-area-inset-top))}
+#modal:has(.moodsheet)~#toast,#modal:has(.exsheet)~#toast{bottom:auto;top:calc(72px + env(safe-area-inset-top))}
 @media (max-width:480px){.dk.open{gap:6px}.dk.open>button{padding:0 10px}.dk.open .big{font-size:14px}.dk.open .oi #o_dir{font-size:12px}}
 /* v0.68: list view and trade import in spaces */
 .mmseg{display:flex;gap:2px;flex:none;background:var(--raise);border-radius:999px;padding:3px}
@@ -1311,6 +1311,8 @@ html[data-cth] .island,html[data-cth] #favis{background:var(--card)}html[data-ct
 .exlist button:last-child{border-bottom:0}
 .exlist span{flex:1;min-width:0}.exlist b{display:block;font-size:16px;font-weight:500}.exlist i{display:block;font-style:normal;font-size:13px;color:var(--mu)}
 .exlist .rchev{width:18px;height:18px;color:var(--mu2);flex:none}
+.exgold{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-size:14px;color:var(--gold);flex:none}.exgold .coinico{width:15px;height:15px}
+.exlot{margin:4px 0 0;min-height:17px}
 .extick{width:20px;height:20px;color:var(--up);flex:none}
 .extext{margin:0 0 12px;color:var(--tx2)}.extext b,.exsay b,.explan b{color:var(--tx)}
 .exsay b.up{color:var(--up)}.exsay b.dn{color:var(--dn)}
