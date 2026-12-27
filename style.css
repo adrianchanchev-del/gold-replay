@@ -1369,3 +1369,16 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 @keyframes rustamp{from{opacity:0;transform:rotate(8deg) scale(2.4)}to{opacity:1;transform:rotate(-12deg) scale(1)}}
 @keyframes rufall{0%{opacity:0;transform:none}10%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(var(--dx),380px) rotate(var(--r))}}
 @media (prefers-reduced-motion:reduce){.rurays,.rustage .runew{animation:none}.rustage .ruold,.rubits{display:none}}
+
+/* v0.80.1 Bounty Board: one framed section per rank (Adrian 2026-12-27) */
+.qrk{--rk:#6b7178;display:block;width:100%;margin:0 0 16px;padding:0;border:3px solid var(--rk);border-radius:10px;background:rgba(0,0,0,.28);overflow:hidden;text-align:left;font:inherit}
+.qrk:last-child{margin-bottom:0}
+.kD{--rk:#2c7d54}.kC{--rk:#2f6cab}.kB{--rk:#7446b3}.kA{--rk:#b8522a}.kS{--rk:#94710f}
+.qrkh{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--rk);color:#fff}
+.qrkh b{font:700 20px/1.1 Georgia,'Times New Roman',serif}
+.qrkl{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#fff;color:var(--rk);font:800 18px/1 Georgia,'Times New Roman',serif}
+.qrkt{margin-left:auto;font-size:14px;font-weight:600;text-align:right}
+.qrk .qgrid{padding:18px 10px}
+.qrk.locked{cursor:pointer;margin-bottom:10px}.qrk.locked .qrkh{background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.5)),var(--rk)}
+.qrk.locked .qrkl{opacity:.75}
+@media (max-width:560px){.qwood{padding-left:7px;padding-right:7px}.qrk .qgrid{padding:16px 7px;gap:14px 8px}}
