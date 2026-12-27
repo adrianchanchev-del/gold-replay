@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.84.1', BUILD = 'gr-v162';
+  const APP_VERSION = '0.84.2', BUILD = 'gr-v163';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -523,7 +523,7 @@
     };
   }
   function showTab(t) {
-    tab = t; pause(); sRoll();
+    tab = t; pause(); qStrikeCatchUp(); sRoll();
     const live = !!S && !atStart; // a session is on screen in the Replay tab
     pageTheme(t === 'replay' && live);
     document.body.classList.remove('fschart'); // never leave the tab bar hidden outside an active replay screen
@@ -1035,7 +1035,7 @@
       case 'profit': return ['Make ' + p.pct + '% profit on your Practice account.', ['Trade on your Practice account.', 'Risk ' + p.cap + '% or less on every trade.'], 'You risk more than ' + p.cap + '% on a trade.'];
       case 'ground': return ['Open a $100 live account. Through any means, get a 10% payout on a $200k funded account.', ['Open a new $100 live account after accepting.', 'Open a new funded prep account of $200k or more.', 'Take one payout of at least 10% of its size ($20,000 on $200k).'], 'Your $200k funded account breaks a rule.'];
       case 'rr': return ['Win ' + plTxt(n, 'trade') + ' of ' + p.R + 'R or more.', ['R is the profit divided by what you risked.']];
-      case 'strike': return ['Win ' + plTxt(n, 'trade') + ' with an RR bigger than 1:' + p.R + ', on plan, with every box ticked.', ['Pick "After every trade" when the session asks how you journal.', 'One trade has to do it all: close with a profit of more than ' + p.R + ' times what you risked, follow your plan, and have every checklist box ticked.', 'Missed? Try again on the next trade.']];
+      case 'strike': return ['Win ' + plTxt(n, 'trade') + ' with an RR bigger than 1:' + p.R + ', on plan, with every box ticked.', ['Pick "After every trade" when the session asks how you journal.', 'One trade has to do it all: close with a profit of more than ' + p.R + ' times what you risked, follow your plan, and have every checklist box ticked. Optional confluences can stay empty.', 'Missed? Try again on the next trade.']];
       case 'upsize': return [plTxt(n, 'trade') + ' in a row without raising your risk after a loss.', ['After a losing trade, the next trade risks the same % or less.'], 'You raise your risk right after a loss.'];
       case 'rnote': return ['Write ' + plTxt(n, 'trade review') + ' of ' + p.len + '+ characters.', [JT, 'The "What did you do well?" box must have ' + p.len + ' characters or more.']];
       case 'refl': return ['Add ' + plTxt(n, 'reflection') + ' to past trades or sessions.', ['Open a trade or session in Stats and add a reflection.']];
@@ -1193,6 +1193,17 @@
   // events: 'trade' (closed trade), 'review' (after-trade review), 'session' (session ended), 'note' (quick note),
   // 'refl' (reflection added),
   // 'acct' (account opened), 'stage' (funded), 'payout', 'fail'
+  // "Every box ticked" means the same as a full score in the review: optional confluences are a bonus and may stay empty.
+  const qTicked = (comp, rows) => comp >= 1 && rows.some((x) => x.ok);
+  // Reviews from before v0.84.2 were missed when an optional confluence was empty. The journal still has them, so they count after all.
+  function qStrikeCatchUp() {
+    if (!P || !P.quest || !P.quest.act) return;
+    P.quest.act.slice().forEach((x) => {
+      const d = qDef(x.id); if (!d || d.k !== 'strike' || !x.last || x.last.every(Boolean)) return;
+      const n = (P.journal || []).filter((j) => j.mode === 'trade' && j.at >= x.at && j.pnl > 0 && j.r > d.p.R + 1e-9 && j.level === 2 && qTicked(j.comp, j.checks || [])).length;
+      if (n >= d.p.n) qComplete(x);
+    });
+  }
   function qEvent(type, o) {
     if (!P || !P.quest || !P.quest.act || !P.quest.act.length) return;
     o = o || {}; let ch = 0;
@@ -4077,8 +4088,7 @@
       flags: { incomplete: sc.adherence.comp < 1, risk: !sc.adherence.riskOk, rr: sc.adherence.rrOk === false, limits: !sc.adherence.limitsOk, widened: !sc.adherence.stopOk, manual: t.reason === 'MANUAL' }, note, why: t.note, comp: sc.adherence.comp,
       at: Date.now(), sl: t.sl, tp: t.tp, acct: S.acct || null, mode: 'trade', checks: checkRows(t), tf: S.tf, dv: DV, mood: t.mood || null, moodTxt: t.moodTxt || null });
     if (P.journal.length > 600) P.journal.shift();
-    const boxes = t.check ? t.check.steps.concat(t.check.conf, t.check.avoid) : [];
-    qEvent('review', { onplan: !sc.mistake, honesty: sc.honesty, note, pnl: t.pnl, r: t.r, allTicked: boxes.length > 0 && boxes.every(Boolean) });
+    qEvent('review', { onplan: !sc.mistake, honesty: sc.honesty, note, pnl: t.pnl, r: t.r, allTicked: qTicked(sc.adherence.comp, checkRows(t)) });
     { const tl = (P.tlog || []).find((x) => x.id === t.id); if (tl) { const jj = P.journal[P.journal.length - 1]; Object.assign(tl, { score: jj.score, max: jj.max, level: jj.level, flags: jj.flags, verdict: jj.verdict, honesty: jj.honesty, mode: 'trade' }); } }
     P.sessionsDone = P.sessionsDone || 0; saveP();
     const lvAfter = E.levelFor(P.xp);
