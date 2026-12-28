@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.84.2', BUILD = 'gr-v163';
+  const APP_VERSION = '0.85.0', BUILD = 'gr-v164';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -957,11 +957,20 @@
   const QXP = { E: [20, 35, 60], D: [35, 60, 100], C: [60, 100, 180], B: [100, 180, 320], A: [180, 320, 600], S: [320, 600, 1200] }; // filler EXP by stars
   const QSTAR = [1, 1, 2, 2, 3];
   // Main quests. To add one: a row with a new id, category, rank, stars, title, mission line, story and what is tracked (kind + params, see qText).
+  // Optional: details (own bullets instead of the ones from qText), fail (failure condition), win and lose (closing messages).
   // {name} in a story becomes the player's class and nickname. Steady Hand and From the Ground Up are main quests too, marked main: 1 in QROWS.
   const QMAIN = [
     { id: 'spiderprince', cat: 'vari', rank: 'E', stars: 1, title: 'The Demon Spider Prince', k: 'strike', p: { n: 1, R: 2 },
       task: 'Kill the enemy\'s general - the Demon Spider Prince',
       story: 'Using "Journal After Every Trade" mode of backtesting, get an RR bigger than 1:2, making sure to follow your strategy and tick every box of the checklist. Be wary, the Prince is cautious and could evade with a counter unless you see the perfect opportunity! Good luck{name}!' },
+    // ears: n on-plan wins in one session, judged when it ends. Every ear after n pays twice the gold of a normal one (gold / n).
+    // Fails if win rate dropped by `drop` points AND profit by `drop` % between the nth ear and the end (see qEars).
+    { id: 'goblins', cat: 'jour', rank: 'E', stars: 3, title: 'An Increase in Goblin Activity Around The Forest', k: 'ears', p: { n: 5, drop: 10 },
+      story: 'There have been reports of increased goblin activity in the Forest of Gathering. Go and investigate! To believe you, we need proof, so bring back at least 5 goblins\' right ears to clear the mission. Every extra right ear will give a bonus reward, but remember: overstaying your welcome might bring about trouble! Good luck on your adventures{name}!',
+      details: ['Start a "Journal after every trade" backtesting session', 'Get 5 or more winning trades, which fully follow your strategy. Every extra one counts as double the gold!', 'Mission is cleared after ending the session'],
+      fail: 'WR and profitability as a whole drop by 10% or more after getting the 5 winning trades',
+      win: (n, gold) => 'Thank you for your help in managing the forest! ' + (n ? 'You even got ' + n + ' more kill' + (n === 1 ? '' : 's') + ' than needed, thus getting a reward of ' + gold + ' bonus gold! ' : '') + 'Thank you for your help, trader of the future!',
+      lose: 'You didn\'t take your fatigue into account and got swarmed by goblins! Have that in mind next time!' },
   ];
   const QROWS = {
     disc: {
@@ -1063,7 +1072,7 @@
     const strict = QHARD[k] || (QROWK[k] && (k !== 'plan' && k !== 'limits' && k !== 'snote' || p.row) && 'BAS'.includes(r));
     QUESTS.push({ id: p.id || c + r + i, cat: c, rank: r, stars, gold: QGOLD[r][stars - 1], title, k, p, main: !!p.main, task: tx[0], rules: tx[1], fail: strict && tx[2] ? tx[2] : '' });
   })));
-  QMAIN.forEach((m) => { const tx = qText(m.k, m.p); QUESTS.push(Object.assign({ gold: QGOLD[m.rank][m.stars - 1], task: tx[0], rules: tx[1], fail: QHARD[m.k] && tx[2] ? tx[2] : '' }, m, { main: true })); });
+  QMAIN.forEach((m) => { const tx = qText(m.k, m.p); QUESTS.push(Object.assign({ gold: QGOLD[m.rank][m.stars - 1], task: tx[0], rules: tx[1], fail: QHARD[m.k] && tx[2] ? tx[2] : '' }, m, { main: true }, m.details ? { rules: m.details } : {})); });
   const qXp = (d) => (d.main ? 0 : QXP[d.rank][d.stars - 1]);
   // Players from before the nickname question have their trader name in the plan instead.
   const qStory = (d) => { const n = [className(), ((P.profile && P.profile.nick) || (P.plan && P.plan.name) || '').trim()].filter(Boolean).join(' '); return d.story.replace('{name}', () => (n ? ', ' + n : '')); };
@@ -1131,10 +1140,22 @@
     if (S) { pushAlert({ kind: 'info', title, html }); setTimeout(flushAlerts, 60); }
     else { modal('<h3>' + title + '</h3>' + html + '<button class="btn big" id="qn_ok">OK</button>'); $('#qn_ok').onclick = closeModal; }
   }
-  function qComplete(x) {
+  // Goblin ears in a session: on-plan wins since the bounty was accepted, and how win rate and profit moved after the nth one.
+  const qEarGold = (d) => 2 * d.gold / d.p.n;
+  function qEars(d, x, hist) {
+    const L = (hist || []).filter((h) => h.at >= x.at), n = d.p.n;
+    let ears = 0, wins = 0, pnl = 0, at = null;
+    L.forEach((h, i) => { pnl += h.pnl; if (h.pnl > 0) { wins++; if (h.onplan) ears++; } if (ears >= n && !at) at = { wr: wins / (i + 1) * 100, pnl }; });
+    const wr = L.length ? wins / L.length * 100 : 0, lim = d.p.drop - 1e-9;
+    const bad = !!at && at.wr - wr >= lim && at.pnl - pnl >= Math.max(1e-9, Math.abs(at.pnl) * lim / 100);
+    return { ears, at, wr, pnl, bad, extra: Math.max(0, ears - n) };
+  }
+  const qSessHist = () => (S && S.jmode === 'trade' ? S.hist : []);
+  function qComplete(x, extra) {
     const q = QS(), d = qDef(x.id), pts = qPts(d), xp = qXp(d), lv = E.levelFor(P.xp);
     q.act = q.act.filter((y) => y !== x); q.done[d.id] = Date.now();
-    coinTx(d.gold, 'Mission cleared: ' + d.title);
+    const bonus = extra ? Math.round(extra * qEarGold(d) * 100) / 100 : 0, gold = d.gold + bonus;
+    coinTx(gold, 'Mission cleared: ' + d.title);
     if (xp) P.xp = (P.xp || 0) + xp;
     if (d.main && d.stars === 3 && d.rank === q.rank) q.hard[q.rank] = 1;
     q.pts += pts;
@@ -1142,9 +1163,10 @@
     while (d.main && QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; up = q.rank; }
     if (up === 'S') { q.sUntil = Date.now() + QTURN; q.sOff = 0; }
     saveP();
-    if (up) { const ru = { up, id: d.id, pts }; if (S) { pushAlert({ kind: 'rank', ru }); setTimeout(flushAlerts, 60); } else rankUp(ru, closeModal); return; }
+    const won = d.win ? '<p>' + esc(d.win(extra || 0, bonus.toLocaleString('en-US'))) + '</p>' : '';
+    if (up) { const ru = { up, id: d.id, pts, gold }; if (won && S) pushAlert({ kind: 'info', title: 'Mission cleared', html: '<p><b>' + esc(d.title) + '</b></p>' + won }); if (S) { pushAlert({ kind: 'rank', ru }); setTimeout(flushAlerts, 60); } else rankUp(ru, closeModal); return; }
     sRoll();
-    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p><p>+' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + (xp ? ' &middot; +' + xp + ' XP' : '') + '</p>' + (E.levelFor(P.xp) > lv ? '<p class="up">Level ' + E.levelFor(P.xp) + '!</p>' : ''));
+    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p>' + won + '<p>+' + gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + (xp ? ' &middot; +' + xp + ' XP' : '') + '</p>' + (E.levelFor(P.xp) > lv ? '<p class="up">Level ' + E.levelFor(P.xp) + '!</p>' : ''));
   }
   // Rank-up celebration (Adrian 2026-12-26): a party, not an offer. Premium gets one small line at the bottom, nothing more.
   function rankUp(ru, done) {
@@ -1152,7 +1174,7 @@
     const bits = Array.from({ length: 26 }, (_, i) => '<i style="--x:' + ((i * 37) % 100) + '%;--dx:' + ((i * 53) % 90 - 45) + 'px;--d:' + (0.55 + (i * 29 % 90) / 100).toFixed(2) + 's;--c:' + ['#dcb45c', '#3f9b6e', '#3d7fc4', '#8a5cc8', '#d0663a'][i % 5] + ';--r:' + (i * 71 % 360) + 'deg"></i>').join('');
     modal('<div class="ruwrap"><div class="rubits" aria-hidden="true">' + bits + '</div><div class="rustage" aria-hidden="true"><div class="rurays r' + r + '"></div><div class="qstamp ruold r' + old + '">' + old + '</div><div class="qstamp runew r' + r + '">' + r + '</div></div>' +
       '<h2>You are now rank ' + r + '</h2><p>' + (r === 'S' ? 'The top of the board. Premium is yours free for the next 30 days, and for as long as you keep S active.' : 'Rank ' + next + ' bounties are now open on your board.') + '</p>' +
-      '<div class="rugot"><span>' + esc(d.title) + '</span><b>+' + d.gold.toLocaleString('en-US') + ' gold</b></div></div>' +
+      '<div class="rugot"><span>' + esc(d.title) + '</span><b>+' + (ru.gold || d.gold).toLocaleString('en-US') + ' gold</b></div></div>' +
       '<button class="btn big" id="ru_ok">Keep going</button><button class="btn ghost big" id="ru_board">See my bounties</button>' +
       (r === 'S' || (window.Sync && Sync.isPremium && Sync.isPremium()) ? '' : '<button class="linkb ruprem" id="ru_prem">Want more feedback? Look at Premium</button>'), 'tall nodismiss rusheet');
     $('#ru_ok').onclick = () => { done(); if (tab === 'board') renderBoard(); };
@@ -1164,7 +1186,7 @@
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
     if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
     q.pts = Math.max(0, q.pts - pen[1]); saveP();
-    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p><p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] ? '<p>-' + g.toLocaleString('en-US') + ' gold' + (pen[1] ? ' &middot; -' + pen[1] + ' rank points' : '') + '</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board in 24 hours.</p>');
+    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] ? '<p>-' + g.toLocaleString('en-US') + ' gold' + (pen[1] ? ' &middot; -' + pen[1] + ' rank points' : '') + '</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board in 24 hours.</p>');
   }
   // progress 0..1 and a line of text, per bounty
   function qProg(x) {
@@ -1176,6 +1198,7 @@
       case 'both': { const l = Math.min(n, x.l || 0), s = Math.min(n, x.s || 0); return { f: (l + s) / (2 * n), txt: l + '/' + n + ' long, ' + s + '/' + n + ' short' }; }
       case 'sess': { const m = x.m || {}, v = QSES.map((s) => Math.min(n, m[s] || 0)); return { f: v.reduce((a, b) => a + b, 0) / (3 * n), txt: 'Asia ' + v[0] + ', London ' + v[1] + ', NY ' + v[2] + ' of ' + n }; }
       case 'accts': { const m = x.m || {}, v = QACC.map((a) => Math.min(n, m[a[0]] || 0)); return { f: v.reduce((a, b) => a + b, 0) / (3 * n), txt: v.join(' / ') + ' of ' + n + ' each' }; }
+      case 'ears': { const g = qEars(d, x, qSessHist()); return { f: Math.min(1, g.ears / n), txt: g.ears > n ? g.ears + ' ears (' + g.extra + ' extra)' : g.ears + ' of ' + n + ' ears' }; }
       case 'tfs': case 'inds': return of((x.set || []).length);
       case 'active': return of((x.set || []).length, 'days');
       case 'days': return of(c, 'days');
@@ -1234,6 +1257,7 @@
       if (type === 'review') {
         if (d.k === 'plan') { if (o.onplan) hit(); else if (p.row) brk(); }
         else if (d.k === 'strike') { x.last = [o.pnl > 0 && o.r > p.R + 1e-9, !!o.onplan, !!o.allTicked].map(Number); if (x.last.every(Boolean)) hit(); }
+        else if (d.k === 'ears') { const g = qEars(d, x, qSessHist()); if (g.ears === p.n && o.onplan && o.pnl > 0) toast(p.n + ' ears collected. End the session to clear the mission.'); }
         else if (d.k === 'rnote') { if ((o.note || '').length >= p.len) hit(); }
         else if (d.k === 'honest') { if (o.honesty >= 2) hit(); }
       }
@@ -1241,7 +1265,8 @@
         const H = o.hist || [], nT = H.length;
         if (d.k === 'snote') { const w = o.notes && Object.values(o.notes).some((v) => v && String(v).trim()); if (w) hit(); else if (p.row) brk(); }
         else if (nT) {
-          if (d.k === 'sessions') hit();
+          if (d.k === 'ears') { const g = qEars(d, x, H); if (g.ears >= p.n) { if (g.bad) qFail(x); else qComplete(x, g.extra); return; } }
+          else if (d.k === 'sessions') hit();
           else if (d.k === 'limits') { if (x.bad && x.bad === o.vid) brk(); else hit(); }
           else if (d.k === 'calm') { if (qCalmDays(x, p.m) >= p.n) done(); }
           else if (d.k === 'chart') { x.cm = (x.cm || 0) + Math.max(0, o.mins || 0); if (x.cm >= p.n * 1440) done(); }
@@ -1315,13 +1340,14 @@
   function questSheet(d) {
     const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
-      '<p class="qtask">' + esc(d.task) + '</p>' + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
-      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
+      (d.task ? '<p class="qtask">' + esc(d.task) + '</p>' : '') + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
+      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : '') + (d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
       '<span><b>Penalties</b>' + (d.fail && qPen(d) ? Math.round(qPen(d)[0] * 100) + '% of the reward in gold' + (qPen(d)[1] ? ' and ' + qPen(d)[1] + ' rank points' : '') : 'None') + '</span></div>';
     if (x) {
       const p = qProg(x);
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
       if (d.k === 'strike' && x.last) h += '<p class="qlast">Your last try</p><ul class="qsteps">' + ['RR bigger than 1:' + d.p.R, 'Plan followed', 'Every box ticked'].map((s, i) => '<li class="' + (x.last[i] ? 'ok' : '') + '">' + s + '</li>').join('') + '</ul>';
+      if (d.k === 'ears') { const g = qEars(d, x, qSessHist()), pc = (v) => Math.round(v) + '%'; h += '<p class="qlast">' + (g.at ? 'Since ear ' + d.p.n + ': win rate ' + pc(g.at.wr) + ' to ' + pc(g.wr) + ', profit ' + fmt(g.at.pnl) + ' to ' + fmt(g.pnl) : 'All ' + d.p.n + ' ears have to come from one session.') + '</p>'; }
       if (d.k === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
     }
     h += '</div>';
@@ -1377,7 +1403,7 @@
     const note = (d, i) => {
       const x = q.act.find((y) => y.id === d.id), cool = !x && q.cool[d.id] > Date.now(), p = x ? qProg(x) : null;
       return '<button class="qcard' + (x ? ' on' : '') + (cool ? ' cool' : '') + '" data-q="' + d.id + '" style="--tilt:' + tilt(i) + 'deg"><i class="qpin"></i>' +
-        '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + '<span class="qtk">' + esc(d.task) + '</span>' +
+        '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + (d.task ? '<span class="qtk">' + esc(d.task) + '</span>' : '') +
         '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold' + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : qPts(d) ? ' &middot; ' + qPts(d) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
     };
     // One framed section per rank, E to S (Adrian 2026-12-27). Ranks still out of reach are a single locked bar.
