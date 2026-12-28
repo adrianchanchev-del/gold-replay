@@ -23,7 +23,7 @@ New and intermediate traders who want to practice a strategy, prepare for a prop
 
 ## Price
 - The whole game is free, including the Bounty Board and every rank.
-- Retest Premium (growth forecast, unlimited indicators, and looks: titles, board styles, chart themes) is free for early users right now. Later it will cost €3.99 per month; the first 100 subscribers keep €2.99 per month while subscribed.
+- Retest Premium (growth forecast, unlimited indicators, and looks: titles, board styles, chart themes) is free until the end of 9 January 2027. From 10 January 2027 it costs €3.99 per month; the first 100 subscribers pay €2.99 per month for as long as they stay subscribed.
 
 ## Key pages
 - Website, features, price and FAQ: https://retest.fly/

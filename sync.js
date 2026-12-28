@@ -13,8 +13,13 @@
   // While Premium runs in Polar test mode, only these accounts see it. Empty the list to show it to everyone.
   const PREMIUM_TESTERS = ['dev@retest.example.com']; // Adrian removed 2026-12-10 so he sees what users see
   // Premium is on sale to this person: everyone once PREMIUM_TESTERS is empty, otherwise only the testers.
-  // Paid launch switch (Adrian, 2026-12-15): turn on when Retest reaches about 50 weekly users. Until then Premium is free for everyone except testers.
+  // Paid launch switch: needs Adrian's explicit yes. Until then Premium is free for everyone except testers.
   const PAID_LAUNCHED = false;
+  // Free Premium ends when Saturday 9 January 2027 ends in Sofia (Adrian, 2026-12-28). This only changes what the app says;
+  // the date passing does not start charging anyone, PAID_LAUNCHED does.
+  const FREE_END = Date.parse('2027-01-10T00:00:00+02:00');
+  const freeDated = () => Date.now() < FREE_END;
+  const freeTxt = () => (freeDated() ? 'Free until 9 January' : 'Free now');
   // Pricing (Adrian, 2026-12-19): regular \u20ac3.99/month or \u20ac29.99/year. The first 100 paying subscribers (founders) lock
   // \u20ac2.99/month or \u20ac23.99/year while subscribed, and keep founder pricing if they switch monthly to yearly while subscribed.
   // While FOUNDING_OPEN is true the Polar monthly product must cost \u20ac2.99. After 100 paid subs: set the Polar price to \u20ac3.99
@@ -28,7 +33,10 @@
   const goldOK = () => !!(user && GOLD_OWNERS.includes((user.email || '').toLowerCase()));
   const comped = () => !!(user && PREMIUM_FREE.includes((user.email || '').toLowerCase()));
   const onSale = () => !!PREMIUM_URL && (PAID_LAUNCHED || !!(user && PREMIUM_TESTERS.includes((user.email || '').toLowerCase())));
-  let ent = null, entOff = null;
+  // The last known Premium status is kept on the device, so paying members keep Premium offline and while the app starts.
+  const EKEY = 'retest.ent';
+  let ent = null, entOff = null, wasComped = false;
+  try { const c = JSON.parse(localStorage.getItem(EKEY) || 'null'); if (c && c.uid === localStorage.getItem('retest.sync.uid')) { ent = c.ent; wasComped = !!c.comp; } } catch (e) {}
   let H = null, fb = null, auth = null, db = null, user = null, status = 'Not signed in', timer = null, busy = false, ready = false;
   let authKnown = false;   // true once Firebase has said whether someone is signed in
   let leaving = false, redirP = Promise.resolve(), ovT = null;
@@ -95,9 +103,26 @@
   }
   // Premium status lives in entitlements/{uid}. Only the Premium worker can write it; the app can only read it.
   function watchPremium() {
-    if (entOff) { entOff(); entOff = null; } ent = null;
-    if (!user) return;
-    entOff = db.collection('entitlements').doc(user.uid).onSnapshot((s) => { ent = s.exists ? s.data() : null; refresh(); }, () => {});
+    if (entOff) { entOff(); entOff = null; } ent = null; wasComped = false;
+    if (!user) { localStorage.removeItem(EKEY); return; }
+    const uid = user.uid, keep = () => { try { localStorage.setItem(EKEY, JSON.stringify({ uid, ent, comp: comped() })); } catch (e) {} };
+    try { const c = JSON.parse(localStorage.getItem(EKEY) || 'null'); if (c && c.uid === uid) ent = c.ent; } catch (e) {}
+    entOff = db.collection('entitlements').doc(uid).onSnapshot((s) => {
+      if (!s.exists && s.metadata && s.metadata.fromCache) return; // offline: keep what we knew
+      ent = s.exists ? s.data() : null; keep(); refresh(); if (H.entKnown) H.entKnown();
+    }, () => {});
+  }
+  // Free Premium from rank S. The worker checks the saved profile and keeps the end date, so it can't be set on the device.
+  const rankSOn = () => !!(ent && ent.sUntil > Date.now());
+  let sAsked = 0;
+  async function claimS() {
+    if (!user || rankSOn() || Date.now() - sAsked < 10 * 60 * 1000) return;
+    sAsked = Date.now();
+    try {
+      await pushAll(false); // the worker reads the profile from the cloud
+      const r = await fetch(PREMIUM_URL + '/rank-s', { method: 'POST', headers: { 'Authorization': 'Bearer ' + (await user.getIdToken()) } });
+      if (!r.ok) console.warn('rank S check', r.status); // when it says yes, the new date arrives through watchPremium
+    } catch (e) { console.warn('rank S check', e); }
   }
   const isPremium = () => !!(ent && ent.premium && (!ent.until || ent.until > Date.now() - 3 * 864e5));
   async function premiumCall(path, body) {
@@ -127,11 +152,11 @@
     if (!PREMIUM_URL) return '';
     const perks = H && H.perks ? H.perks() : '';
     // While Premium is not on sale yet, everyone gets the Premium features free (early access).
-    if (!onSale()) return '<div class="card prem">' + HERO('Free now', 'All Premium features are free for early users while we launch. Nothing to pay, nothing to cancel.') + perks +
-      '<div class="plh">Prices when paid Premium starts</div>' + planCards(false) + '<p class="muted sm">We will tell you in the app before paid Premium starts.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
+    if (!onSale()) return '<div class="card prem">' + HERO(freeTxt(), (freeDated() ? 'All Premium features are free until the end of Saturday 9 January 2027.' : 'All Premium features are free right now.') + ' You are never charged unless you choose to subscribe.') + perks +
+      '<div class="plh">' + (freeDated() ? 'Prices from 10 January' : 'Prices when paid Premium starts') + '</div>' + planCards(false) + (FOUNDING_OPEN ? FOUND : '') + '</div>';
     if (!user) return '<div class="card prem">' + HERO('', 'Go further with your practice.') + perks + '<p class="muted sm">Sign in first, then you can upgrade.</p></div>';
     if (isPremium()) return '<div class="card prem">' + HERO('Active', (ent.cancelAtEnd ? 'Cancelled, Premium stays on until ' : 'Renews ') + new Date(ent.until).toLocaleDateString() + '.') + perks + '<p class="sm" id="pr_st"></p><button class="btn ghost big" id="pr_manage">Manage subscription</button></div>';
-    return '<div class="card prem">' + HERO('', 'Go further with your practice.') + perks + '<div class="plh">Choose your plan</div>' + planCards(true) +
+    return '<div class="card prem">' + (rankSOn() ? HERO('Free with rank S', 'Yours until ' + new Date(ent.sUntil).toLocaleDateString() + ', and longer if you keep S active. No need to subscribe.') : HERO('', 'Go further with your practice.')) + perks + '<div class="plh">Choose your plan</div>' + planCards(true) +
       '<button class="btn big pgo" id="pr_go">Continue</button><p class="sm" id="pr_st"></p><p class="muted sm pfine">Prices include VAT. Cancel anytime. Cloud sync stays free.</p>' + (FOUNDING_OPEN ? FOUND : '') + '</div>';
   }
   function bindPremium($) {
@@ -319,8 +344,12 @@
     isPremium,
     goldOK,
     sendFeedback,
-    pro: () => comped() || !onSale() || isPremium(),
+    pro: () => comped() || (!authKnown && wasComped) || !onSale() || isPremium() || rankSOn(),
     onSale,
+    claimS,
+    freeTxt,
+    // One-time notice about the end of free Premium: only for people it changes something for.
+    freeEnding: () => freeDated() && !onSale() && !comped(),
     cardHtml(welcome) {
       if (user) return (welcome ? '' : premiumHtml() + switchHtml(false)) + '<div class="card"><b>Account</b><p style="margin:6px 0">Signed in as <b style="color:#e6edf3">' + esc(who()) + '</b></p><p class="muted sm">Your plan, journal, accounts, notes, settings and pictures follow you to any device you sign in on.</p><p class="sm" id="sy_st">' + status + '</p><div class="acbtns"><button class="btn ghost" id="sy_now">Upload this device</button><button class="btn ghost" id="sy_pull">Load from cloud</button><button class="btn" id="sy_out">Sign out</button></div><div class="acdanger"><button class="btn ghost" id="sy_del">Delete account</button></div>' + LEGAL + '</div>';
       return (welcome ? '' : premiumHtml()) + '<div class="card"><b>' + (welcome ? 'Already have an account?' : 'Account') + '</b><p class="muted sm">' + (welcome ? 'Sign in and your plan, journal and settings load straight in. No setup needed.' : 'Sign in to keep your data in the cloud and use it on other devices. ') + (ready || /unavailable/.test(status) ? '' : ' Loading\u2026') + '</p><p class="sm" id="sy_st">' + status + '</p>' +

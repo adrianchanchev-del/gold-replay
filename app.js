@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.85.4', BUILD = 'gr-v168';
+  const APP_VERSION = '0.86.0', BUILD = 'gr-v169';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -212,6 +212,7 @@
       wipe: () => { frozen = true; goldDrop(); try { indexedDB.deleteDatabase('retest.media'); } catch (e) {} localStorage.removeItem(KEY); localStorage.removeItem(IKEY); localStorage.removeItem('retest.sync.m'); localStorage.removeItem('retest.sync.uid'); location.reload(); },
       fresh: () => freshStart(),
       authChanged: () => goldGuard(),
+      entKnown: () => sRoll(),
       ask: (html, onDev, onCloud) => { modal(html); $('#sy_dev').onclick = () => { closeModal(); onDev(); }; $('#sy_cl').onclick = () => { closeModal(); onCloud(); }; }
     });
     try { await loadData(); } catch (e) {
@@ -226,6 +227,21 @@
     atStart = !!S;
     showTab('replay');
     setTimeout(() => moveNotice(0), 3500);
+    setTimeout(() => freeEndNotice(0), 4000);
+  }
+  // Tell everyone once that free Premium ends on 9 January 2027. Waits for sign-in, and never opens over a running session or another pop-up.
+  function freeEndNotice(tries) {
+    const SEEN = 'retest.freeEndSeen'; if (localStorage.getItem(SEEN) || !window.Sync || !Sync.freeEnding) return;
+    const wait = (Sync.authKnown && !Sync.authKnown() && !Sync.offline()) || (S && !atStart) || $('#modal').classList.contains('on') || $('#loadov');
+    if (wait) { if (tries < 60) setTimeout(() => freeEndNotice(tries + 1), 5000); return; }
+    if (!Sync.freeEnding()) return;
+    localStorage.setItem(SEEN, String(Date.now()));
+    modal('<h3>Free Premium ends on 9 January</h3><p class="sm">Until the end of Saturday 9 January 2027, every Premium feature is free for you.</p>' +
+      '<p class="sm">After that, the growth forecast, more than ' + FREE_IND + ' indicators and Looks are part of Premium. The first 100 subscribers pay \u20ac2.99 a month instead of \u20ac3.99, for as long as they stay subscribed.</p>' +
+      '<p class="muted sm">The whole game stays free, and you are never charged unless you choose to subscribe.</p>' +
+      '<button class="btn big" id="fe_ok">Got it</button><button class="btn ghost big" id="fe_go">See Premium</button>');
+    $('#fe_ok').onclick = closeModal;
+    $('#fe_go').onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
   }
   // Retest moved to https://retest.fly (2026-12-17). On the old GitHub address, tell people once a day how to take
   // their data along: browsers keep each address's data separate, so it only comes over through an account or a backup file.
@@ -876,7 +892,8 @@
   const coins = () => (P.coins || 0);
   // ---- Premium ----
   // pro() is true for Premium members, and for everyone while Premium is not on sale to them yet (sync.js PREMIUM_TESTERS).
-  const pro = () => sActive() || !window.Sync || !Sync.pro || Sync.pro();
+  // Free Premium from rank S is part of Sync.pro(): the Premium worker checks it, not this device (sRoll asks it).
+  const pro = () => !window.Sync || !Sync.pro || Sync.pro();
   // The whole game is free: the board, every rank and all stats (Adrian 2026-12-26). Premium has two halves: feedback and looks.
   const PERKS = [
     ['Deeper feedback on your trading', [['Growth forecast', 'Pick a starting amount and see where your account could go, built from the stats you have unlocked. It gets more accurate as you level up.'], ['Unlimited indicators', 'Stack as many as your strategy needs. Free plan: 3 at a time.']]],
@@ -1086,6 +1103,7 @@
     return q;
   }
   // Cleared bounties stay off the board, except hard S ones: they return after QBACK.
+  // A new 3-star S bounty must also be added to S_HARD in premium-worker/worker.js.
   const qHard = (d) => d.rank === 'S' && d.stars === 3;
   const qHeld = (d) => { const at = QS().done[d.id]; return !!at && !(qHard(d) && Date.now() - at > QBACK); };
   // Main quests still open at the player's own rank. Filler opens when there are none. Rank S always has filler,
@@ -1118,13 +1136,15 @@
   // While paused, the last 30 days are checked instead, so a good month always wins it back.
   function sRoll() {
     const q = P && P.quest; if (!q || q.rank !== 'S') return;
-    const now = Date.now(); if (q.sUntil > now) return;
+    const now = Date.now(); if (q.sUntil > now) { sClaim(); return; }
     let won = 0;
     if (!q.sOff) while (q.sUntil && q.sUntil <= now && sPass(q.sUntil - QTURN, q.sUntil)) { q.sUntil += QTURN; won = 1; }
     if (q.sUntil <= now && sPass(now - QTURN, now)) { q.sUntil = now + QTURN; won = 1; }
-    if (won && q.sUntil > now) { q.sOff = 0; saveP(); toast('Rank S is active. Premium is free until ' + sDate()); }
+    if (won && q.sUntil > now) { q.sOff = 0; saveP(); sClaim(); toast('Rank S is active. Premium is free until ' + sDate()); }
     else if (!q.sOff) { q.sOff = 1; saveP(); toast('Rank S is paused. Open Bounties to win it back.'); }
   }
+  // The worker makes the same check on the saved profile and unlocks Premium (premium-worker/worker.js, /rank-s).
+  const sClaim = () => { if (window.Sync && Sync.claimS) Sync.claimS(); };
   const sDate = () => new Date(P.quest.sUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   // Board card for rank S: what keeps free Premium, and how this turn is going.
   function sCard() {
@@ -1169,7 +1189,7 @@
     let up = '';
     while (d.main && QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; up = q.rank; }
     if (up === 'S') { q.sUntil = Date.now() + QTURN; q.sOff = 0; }
-    saveP();
+    saveP(); if (up === 'S') sClaim();
     const won = d.win ? '<p>' + esc(d.win(extra || 0, bonus.toLocaleString('en-US'))) + '</p>' : '';
     if (up) { const ru = { up, id: d.id, pts, gold }; if (won && S) pushAlert({ kind: 'info', title: 'Mission cleared', html: '<p><b>' + esc(d.title) + '</b></p>' + won }); if (S) { pushAlert({ kind: 'rank', ru }); setTimeout(flushAlerts, 60); } else rankUp(ru, closeModal); return; }
     sRoll();
@@ -5399,7 +5419,7 @@
     if (!setPage) {
       pg.classList.add('setmenu'); pg.classList.remove('setpage');
       const menu = document.createElement('div'); menu.className = 'smenu';
-      const prem = have.premium ? '<button class="smprem" data-sp-go="premium">' + CROWN + '<span>Retest Premium</span>' + (window.Sync && Sync.onSale && !Sync.onSale() ? '<em>Free now</em>' : window.Sync && Sync.isPremium && Sync.isPremium() ? '<em class="pbadge">Active</em>' : '<em>Upgrade</em>') + chev + '</button>' : '';
+      const prem = have.premium ? '<button class="smprem" data-sp-go="premium">' + CROWN + '<span>Retest Premium</span>' + (window.Sync && Sync.onSale && !Sync.onSale() ? '<em>' + Sync.freeTxt() + '</em>' : window.Sync && Sync.isPremium && Sync.isPremium() ? '<em class="pbadge">Active</em>' : '<em>Upgrade</em>') + chev + '</button>' : '';
       menu.innerHTML = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback' || m[0] === 'explain') && m[0] !== 'premium').map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
       h2.after(menu);
       if (prem) menu.insertAdjacentHTML('beforebegin', prem);
