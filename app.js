@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.85.2', BUILD = 'gr-v166';
+  const APP_VERSION = '0.85.3', BUILD = 'gr-v167';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -965,7 +965,7 @@
       story: 'Using "Journal After Every Trade" mode of backtesting, get an RR bigger than 1:2, making sure to follow your strategy and tick every box of the checklist. Be wary, the Prince is cautious and could evade with a counter unless you see the perfect opportunity! Good luck{name}!' },
     // ears: n on-plan wins in one session, judged when it ends. Every ear after n pays twice the gold of a normal one (gold / n).
     // Fails if win rate dropped by `drop` points between the nth ear and the end (Adrian: win rate only, one greedy loss after 5 straight wins is the lesson).
-    { id: 'goblins', cat: 'jour', rank: 'E', stars: 3, title: 'An Increase in Goblin Activity Around The Forest', k: 'ears', p: { n: 5, drop: 10 },
+    { id: 'goblins', cat: 'jour', rank: 'E', stars: 3, title: 'Protect the Forest of Gathering\'s Peace', k: 'ears', p: { n: 5, drop: 10 },
       story: 'There have been reports of increased goblin activity in the Forest of Gathering. Go and investigate! To believe you, we need proof, so bring back at least 5 goblins\' right ears to clear the mission. Every extra right ear will give a bonus reward, but remember: overstaying your welcome might bring about trouble! Good luck on your adventures{name}!',
       details: ['Start a "Journal after every trade" backtesting session', 'Get 5 or more winning trades, which fully follow your strategy. Every extra one counts as double the gold!', 'Mission is cleared after ending the session'],
       fail: 'WR drops by 10% or more after getting the 5 winning trades',
