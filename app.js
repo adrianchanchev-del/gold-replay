@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.85.0', BUILD = 'gr-v164';
+  const APP_VERSION = '0.85.1', BUILD = 'gr-v165';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -964,11 +964,11 @@
       task: 'Kill the enemy\'s general - the Demon Spider Prince',
       story: 'Using "Journal After Every Trade" mode of backtesting, get an RR bigger than 1:2, making sure to follow your strategy and tick every box of the checklist. Be wary, the Prince is cautious and could evade with a counter unless you see the perfect opportunity! Good luck{name}!' },
     // ears: n on-plan wins in one session, judged when it ends. Every ear after n pays twice the gold of a normal one (gold / n).
-    // Fails if win rate dropped by `drop` points AND profit by `drop` % between the nth ear and the end (see qEars).
+    // Fails if win rate dropped by `drop` points between the nth ear and the end (Adrian: win rate only, one greedy loss after 5 straight wins is the lesson).
     { id: 'goblins', cat: 'jour', rank: 'E', stars: 3, title: 'An Increase in Goblin Activity Around The Forest', k: 'ears', p: { n: 5, drop: 10 },
       story: 'There have been reports of increased goblin activity in the Forest of Gathering. Go and investigate! To believe you, we need proof, so bring back at least 5 goblins\' right ears to clear the mission. Every extra right ear will give a bonus reward, but remember: overstaying your welcome might bring about trouble! Good luck on your adventures{name}!',
       details: ['Start a "Journal after every trade" backtesting session', 'Get 5 or more winning trades, which fully follow your strategy. Every extra one counts as double the gold!', 'Mission is cleared after ending the session'],
-      fail: 'WR and profitability as a whole drop by 10% or more after getting the 5 winning trades',
+      fail: 'WR drops by 10% or more after getting the 5 winning trades',
       win: (n, gold) => 'Thank you for your help in managing the forest! ' + (n ? 'You even got ' + n + ' more kill' + (n === 1 ? '' : 's') + ' than needed, thus getting a reward of ' + gold + ' bonus gold! ' : '') + 'Thank you for your help, trader of the future!',
       lose: 'You didn\'t take your fatigue into account and got swarmed by goblins! Have that in mind next time!' },
   ];
@@ -1140,15 +1140,14 @@
     if (S) { pushAlert({ kind: 'info', title, html }); setTimeout(flushAlerts, 60); }
     else { modal('<h3>' + title + '</h3>' + html + '<button class="btn big" id="qn_ok">OK</button>'); $('#qn_ok').onclick = closeModal; }
   }
-  // Goblin ears in a session: on-plan wins since the bounty was accepted, and how win rate and profit moved after the nth one.
+  // Goblin ears in a session: on-plan wins since the bounty was accepted, and how win rate moved after the nth one.
   const qEarGold = (d) => 2 * d.gold / d.p.n;
   function qEars(d, x, hist) {
     const L = (hist || []).filter((h) => h.at >= x.at), n = d.p.n;
-    let ears = 0, wins = 0, pnl = 0, at = null;
-    L.forEach((h, i) => { pnl += h.pnl; if (h.pnl > 0) { wins++; if (h.onplan) ears++; } if (ears >= n && !at) at = { wr: wins / (i + 1) * 100, pnl }; });
-    const wr = L.length ? wins / L.length * 100 : 0, lim = d.p.drop - 1e-9;
-    const bad = !!at && at.wr - wr >= lim && at.pnl - pnl >= Math.max(1e-9, Math.abs(at.pnl) * lim / 100);
-    return { ears, at, wr, pnl, bad, extra: Math.max(0, ears - n) };
+    let ears = 0, wins = 0, at = null;
+    L.forEach((h, i) => { if (h.pnl > 0) { wins++; if (h.onplan) ears++; } if (ears >= n && !at) at = { wr: wins / (i + 1) * 100 }; });
+    const wr = L.length ? wins / L.length * 100 : 0, bad = !!at && at.wr - wr >= d.p.drop - 1e-9;
+    return { ears, at, wr, bad, extra: Math.max(0, ears - n) };
   }
   const qSessHist = () => (S && S.jmode === 'trade' ? S.hist : []);
   function qComplete(x, extra) {
@@ -1347,7 +1346,7 @@
       const p = qProg(x);
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
       if (d.k === 'strike' && x.last) h += '<p class="qlast">Your last try</p><ul class="qsteps">' + ['RR bigger than 1:' + d.p.R, 'Plan followed', 'Every box ticked'].map((s, i) => '<li class="' + (x.last[i] ? 'ok' : '') + '">' + s + '</li>').join('') + '</ul>';
-      if (d.k === 'ears') { const g = qEars(d, x, qSessHist()), pc = (v) => Math.round(v) + '%'; h += '<p class="qlast">' + (g.at ? 'Since ear ' + d.p.n + ': win rate ' + pc(g.at.wr) + ' to ' + pc(g.wr) + ', profit ' + fmt(g.at.pnl) + ' to ' + fmt(g.pnl) : 'All ' + d.p.n + ' ears have to come from one session.') + '</p>'; }
+      if (d.k === 'ears') { const g = qEars(d, x, qSessHist()), pc = (v) => Math.round(v) + '%'; h += '<p class="qlast">' + (g.at ? 'Since ear ' + d.p.n + ': win rate ' + pc(g.at.wr) + ' to ' + pc(g.wr) : 'All ' + d.p.n + ' ears have to come from one session.') + '</p>'; }
       if (d.k === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
     }
     h += '</div>';
