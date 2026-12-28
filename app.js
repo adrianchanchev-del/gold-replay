@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.85.1', BUILD = 'gr-v165';
+  const APP_VERSION = '0.85.2', BUILD = 'gr-v166';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1150,6 +1150,14 @@
     return { ears, at, wr, bad, extra: Math.max(0, ears - n) };
   }
   const qSessHist = () => (S && S.jmode === 'trade' ? S.hist : []);
+  // A failed or dropped main quest is back at the player's next local midnight (Adrian 2026-12-28), filler after 24 hours.
+  const qMidnight = (t) => { const n = new Date(t); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1).getTime(); };
+  function qCoolEnd(d) {
+    const v = QS().cool[d.id] || 0; if (!d.main || !v) return v;
+    const n = new Date(v), atMidnight = n.getHours() + n.getMinutes() + n.getSeconds() + n.getMilliseconds() === 0;
+    return atMidnight ? v : qMidnight(v - QDAY); // saved before v0.85.2 as fail time + 24 hours
+  }
+  const qCoolTxt = (d) => (d.main ? 'at midnight' : 'in ' + Math.ceil((qCoolEnd(d) - Date.now()) / 36e5) + 'h');
   function qComplete(x, extra) {
     const q = QS(), d = qDef(x.id), pts = qPts(d), xp = qXp(d), lv = E.levelFor(P.xp);
     q.act = q.act.filter((y) => y !== x); q.done[d.id] = Date.now();
@@ -1182,10 +1190,10 @@
   }
   function qFail(x) {
     const q = QS(), d = qDef(x.id), pen = qPen(d) || [0, 0], g = Math.min(coins(), Math.round(d.gold * pen[0] * 100) / 100);
-    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
+    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = d.main ? qMidnight(Date.now()) : Date.now() + QDAY;
     if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
     q.pts = Math.max(0, q.pts - pen[1]); saveP();
-    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] ? '<p>-' + g.toLocaleString('en-US') + ' gold' + (pen[1] ? ' &middot; -' + pen[1] + ' rank points' : '') + '</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board in 24 hours.</p>');
+    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] ? '<p>-' + g.toLocaleString('en-US') + ' gold' + (pen[1] ? ' &middot; -' + pen[1] + ' rank points' : '') + '</p>' : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board ' + (d.main ? 'at midnight' : 'in 24 hours') + '.</p>');
   }
   // progress 0..1 and a line of text, per bounty
   function qProg(x) {
@@ -1301,7 +1309,7 @@
   }
   function qQuit(x) {
     const q = QS(), d = qDef(x.id), fee = qFee(d);
-    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = Date.now() + QDAY;
+    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = d.main ? qMidnight(Date.now()) : Date.now() + QDAY;
     if (fee > 0) coinTx(-fee, 'Quit mission: ' + d.title);
     saveP(); closeModal(); toast('Bounty dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); if (tab === 'board') renderBoard(); qPins();
   }
@@ -1337,7 +1345,7 @@
   }
   document.addEventListener('pointerdown', (e) => { const p = $('#qpins'); if (p && p.classList.contains('on') && !e.target.closest('.qbw')) p.classList.remove('on'); }, true);
   function questSheet(d) {
-    const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = q.cool[d.id] > Date.now();
+    const q = QS(), x = q.act.find((y) => y.id === d.id), pts = qPts(d), cool = qCoolEnd(d) > Date.now();
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       (d.task ? '<p class="qtask">' + esc(d.task) + '</p>' : '') + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
       '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + pts + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : '') + (d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
@@ -1353,7 +1361,7 @@
     const noList = d.k === 'strike' && planBare(P.plan);
     if (noList) h += '<p class="muted sm center2">Your plan has no checklist yet, so there are no boxes to tick. Add your steps first.</p><button class="btn ghost big" id="q_plan">Open my plan</button>';
     if (x) h += '<button class="btn big" id="q_pin">' + (x.pin ? 'Unpin from replay bar' : 'Pin to replay bar') + '</button><button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
-    else if (cool) h += '<p class="muted sm center2">Back on the board in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</p>';
+    else if (cool) h += '<p class="muted sm center2">Back on the board ' + qCoolTxt(d) + '</p>';
     else h += '<button class="btn big" id="q_take">Accept bounty</button>';
     h += '<button class="btn ghost big" id="q_x">Close</button>';
     modal(h, 'tall qsheet' + boardCls()); tapOut();
@@ -1400,10 +1408,10 @@
     const cleared = QUESTS.filter(qHeld);
     const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
     const note = (d, i) => {
-      const x = q.act.find((y) => y.id === d.id), cool = !x && q.cool[d.id] > Date.now(), p = x ? qProg(x) : null;
+      const x = q.act.find((y) => y.id === d.id), cool = !x && qCoolEnd(d) > Date.now(), p = x ? qProg(x) : null;
       return '<button class="qcard' + (x ? ' on' : '') + (cool ? ' cool' : '') + '" data-q="' + d.id + '" style="--tilt:' + tilt(i) + 'deg"><i class="qpin"></i>' +
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + (d.task ? '<span class="qtk">' + esc(d.task) + '</span>' : '') +
-        '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold' + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : qPts(d) ? ' &middot; ' + qPts(d) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back in ' + Math.ceil((q.cool[d.id] - Date.now()) / 36e5) + 'h</span>' : '') + '</button>';
+        '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw">' + d.gold.toLocaleString('en-US') + ' gold' + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : qPts(d) ? ' &middot; ' + qPts(d) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back ' + qCoolTxt(d) + '</span>' : '') + '</button>';
     };
     // One framed section per rank, E to S (Adrian 2026-12-27). Ranks still out of reach are a single locked bar.
     const section = (r) => {
