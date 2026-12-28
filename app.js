@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.86.0', BUILD = 'gr-v169';
+  const APP_VERSION = '0.86.1', BUILD = 'gr-v170';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -3457,7 +3457,7 @@
   function sessWrap(st, avg, live, xp) {
     const has = (v) => v != null && isFinite(v), lv = E.levelFor(P.xp || 0);
     const M = SMET.filter((m) => lv >= m[4] && has(st[m[0]]) && (st.n || m[0] === 'n' || m[0] === 'net'));
-    const dfmt = (m, d) => (m[0] === 'wr' || m[0] === 'score' ? Math.round(Math.abs(d)) + '%' : m[0] === 'ret' ? Math.abs(d).toFixed(2) + '%' : m[0] === 'pf' ? Math.abs(d).toFixed(2) : m[0] === 'totR' || m[0] === 'avgR' ? Math.abs(d).toFixed(2) + 'R' : m[2](Math.abs(d)));
+    const dfmt = (m, d) => (m[0] === 'wr' || m[0] === 'score' ? Math.round(Math.abs(d)) + '%' : m[0] === 'ret' ? Math.abs(d).toFixed(2) + '%' : m[0] === 'pf' ? Math.abs(d).toFixed(2) : m[0] === 'n' ? String(Math.round(Math.abs(d) * 10) / 10) : m[0] === 'totR' || m[0] === 'avgR' ? Math.abs(d).toFixed(2) + 'R' : m[2](Math.abs(d)));
     const delta = (m) => (avg && has(avg[m[0]]) && st[m[0]] < 99 ? st[m[0]] - avg[m[0]] : null);
     // Headline: a better win rate if there is one, else the stat that beat the average by the most (relative).
     let top = null, topRel = 0;
