@@ -1,9 +1,10 @@
 /*
  * Retest Premium worker (Cloudflare Workers, free plan).
- * Paste this whole file into a Cloudflare Worker. It does three jobs:
+ * Paste this whole file into a Cloudflare Worker. What it does:
  *   POST /checkout  -> makes a Polar checkout for the signed-in Retest user and returns its link
  *   POST /portal    -> returns a link where a Premium user can manage or cancel their subscription
  *   POST /webhook   -> Polar calls this after a payment; it checks the signature and marks the user Premium in Firestore
+ *   POST /rank-s    -> checks the player's saved profile and gives rank S players 30 days of free Premium
  *   POST /feedback  -> the in-app feedback form; it becomes a task in ClickUp ("7. User feedback" list)
  *
  * Settings it needs (Cloudflare: Worker > Settings > Variables and Secrets):
@@ -44,6 +45,7 @@ async function route(req, env) {
     if (path === '/webhook') return await webhook(req, env);
     if (path === '/checkout') return await checkout(req, env);
     if (path === '/portal') return await portal(req, env);
+    if (path === '/rank-s') return await rankS(req, env);
     if (path === '/feedback') return await feedback(req, env);
     return json({ error: 'not found' }, 404);
   } catch (e) {
@@ -157,9 +159,65 @@ async function setEntitlement(env, uid, f) {
     premium: { booleanValue: f.premium }, status: { stringValue: f.status }, until: { integerValue: String(f.until) },
     cancelAtEnd: { booleanValue: f.cancelAtEnd }, product: { stringValue: f.product }, updated: { integerValue: String(f.updated) }
   };
-  const url = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT + '/databases/(default)/documents/entitlements/' + encodeURIComponent(uid);
+  await patchEntitlement(env, uid, fields);
+}
+const docUrl = (path) => 'https://firestore.googleapis.com/v1/projects/' + FIREBASE_PROJECT + '/databases/(default)/documents/' + path;
+// Writes only the given fields: the subscription and the rank S date live in the same document and must not erase each other.
+async function patchEntitlement(env, uid, fields) {
+  const url = docUrl('entitlements/' + encodeURIComponent(uid)) + '?' + Object.keys(fields).map((k) => 'updateMask.fieldPaths=' + k).join('&');
   const r = await fetch(url, { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + (await googleToken(env)), 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
   if (!r.ok) throw new Error('Firestore ' + r.status + ': ' + (await r.text()).slice(0, 300));
+}
+
+async function readDoc(env, path, field) {
+  const r = await fetch(docUrl(path) + '?mask.fieldPaths=' + field, { headers: { 'Authorization': 'Bearer ' + (await googleToken(env)) } });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('Firestore ' + r.status + ': ' + (await r.text()).slice(0, 300));
+  return ((await r.json()).fields || {})[field] || null;
+}
+
+// ---- rank S: free Premium in 30-day turns ----
+// Same rules as sRoll, sPass and sHabits in app.js: change them together. The end date (sUntil) is kept in entitlements,
+// which the app can't write. The trades themselves come from the player's own saved profile, so this stops people
+// setting their own end date, not someone who invents a whole trade history.
+const DAY = 864e5, TURN = 30 * DAY, GOOD = 90;
+const S_HARD = ['discS4', 'patS4', 'ground', 'jourS4', 'variS4', 'grindS4']; // ids of the 3-star S bounties
+function sHabits(P, from, to) {
+  const inW = (x) => x.at > from && x.at <= to, all = P.tlog || [], L = all.filter(inW), bySid = {};
+  all.forEach((x) => { if (x.sid) (bySid[x.sid] = bySid[x.sid] || []).push(x); });
+  const rate = (A, ok) => (A.length ? Math.floor(A.filter(ok).length / A.length * 100 + 1e-9) : null);
+  const risky = all.filter((x) => typeof x.rp === 'number'), pos = new Map(risky.map((x, i) => [x, i]));
+  const steady = (x) => { const i = pos.get(x), b = risky.slice(Math.max(0, i - 20), i).map((y) => y.rp).sort((u, v) => u - v); return b.length < 3 || x.rp <= b[Math.floor(b.length / 2)] * 1.25 + 1e-9; };
+  const calm = (x) => !(bySid[x.sid] || []).some((g) => g !== x && g.pnl < 0 && g.t1 <= x.t0 && x.t0 - g.t1 < 15);
+  const wrote = (l) => l.mode !== 'end' || Object.values(l.notes || {}).some((v) => v && String(v).trim());
+  return [
+    rate(L.filter((x) => x.wd != null), (x) => !x.wd),
+    rate(L.filter((x) => typeof x.rp === 'number'), steady),
+    rate(L.filter((x) => x.stp != null), (x) => x.stp),
+    rate(L.filter((x) => x.sid), calm),
+    rate((P.sessLog || []).filter((l) => inW(l) && l.st && l.st.n > 0), wrote)
+  ];
+}
+// New end date, or 0 for no. sUntil = the end of the last turn this worker gave (0 = never had one).
+function sNext(P, sUntil, now) {
+  const q = P.quest || {}, done = q.done || {}, hard = q.hard || {};
+  if (q.rank !== 'S') return 0;
+  if (sUntil > now) return sUntil;
+  if (!sUntil) return ['E', 'D', 'C', 'B', 'A'].every((r) => hard[r]) ? now + TURN : 0; // reaching S needs a 3-star main quest at every rank
+  const pass = (from, to) => S_HARD.some((id) => done[id] > from && done[id] <= to) && sHabits(P, from, to).every((p) => p == null || p >= GOOD);
+  let u = sUntil;
+  while (u <= now && pass(u - TURN, u)) u += TURN;
+  return u > now ? u : pass(now - TURN, now) ? now + TURN : 0;
+}
+async function rankS(req, env) {
+  const user = await firebaseUser(req), now = Date.now();
+  const had = await readDoc(env, 'entitlements/' + encodeURIComponent(user.uid), 'sUntil');
+  const sUntil = had ? Number(had.integerValue || 0) : 0;
+  if (sUntil > now) return json({ until: sUntil });
+  const prof = await readDoc(env, 'users/' + encodeURIComponent(user.uid), 'profile');
+  const until = prof && prof.stringValue ? sNext(JSON.parse(prof.stringValue), sUntil, now) : 0;
+  if (until) await patchEntitlement(env, user.uid, { sUntil: { integerValue: String(until) } });
+  return json({ until });
 }
 
 // ---- in-app feedback -> ClickUp task ----
