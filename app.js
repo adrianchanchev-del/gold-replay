@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.92.1', BUILD = 'gr-v178';
+  const APP_VERSION = '0.93.0', BUILD = 'gr-v179';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -326,20 +326,23 @@
   // Locked once the player has confirmed the warning. Classes picked before the warning existed (v0.89.0) are not locked: those players get one last choice.
   const clsLocked = () => !!(P.profile && P.profile.clsLock && className());
   const CLASS_Q = 'What type of trader do you want to be?';
-  const clsInfo = (c) => '<span class="clsty">' + c[2] + '</span><span class="clst">' + CLASS_STATS.map((n, i) => '<span>' + n + '<em>' + c[i + 3] + '</em></span>').join('') + '</span><span class="clnote">' + CLASS_NOTE + '</span>';
-  // Class screen (Adrian 2027-01-02): a card is only the name and its drawing. Tapping one opens its description, averages and "Choose class".
-  const classGrid = (sel) => '<div class="clgrid">' + CLASSES.map((c) => { const on = sel === c[0];
-    return '<div class="clcard' + (on ? ' on' : '') + '" data-clc="' + c[0] + '"><button class="clhit" data-cls="' + c[0] + '" aria-expanded="' + on + '"><b>' + c[1] + '</b>' + clsArt(c[0]) + '</button>' +
-      '<div class="clmore"' + (on ? '' : ' hidden') + '>' + clsInfo(c) + '<button class="btn big" data-clgo="' + c[0] + '">Choose class</button></div></div>'; }).join('') + '</div>';
-  // pick(id, again): a class was chosen; again() returns to this screen.
+  const clsStats = (c) => '<span class="clst">' + CLASS_STATS.map((n, i) => '<span>' + n + '<em>' + c[i + 3] + '</em></span>').join('') + '</span><span class="clnote">' + CLASS_NOTE + '</span>';
+  const clsInfo = (c) => '<span class="clsty">' + c[2] + '</span>' + clsStats(c);
+  // Class screen (Adrian 2027-01-02): a card is only the name and its drawing. Tapping one shows its description, averages and
+  // "Choose class" in one fixed panel at the top, which stays in view while scrolling. The cards never move.
+  const clsTop = (id) => { const c = classOf(id); return c ? '<div class="cltop"><div class="clhead">' + clsArt(id) + '<div><b>' + c[1] + '</b><span class="clsty">' + c[2] + '</span></div></div>' + clsStats(c) + '<button class="btn big" data-clgo="' + id + '">Choose class</button></div>' : ''; };
+  const classGrid = (sel) => '<div id="cl_top">' + clsTop(sel) + '</div><div class="clgrid">' + CLASSES.map((c) => '<button class="clcard' + (sel === c[0] ? ' on' : '') + '" data-cls="' + c[0] + '" aria-pressed="' + (sel === c[0]) + '"><b>' + c[1] + '</b>' + clsArt(c[0]) + '</button>').join('') + '</div>';
+  // pick(id): a class was chosen with the button.
   function bindClassGrid(pick) {
-    const cards = [...document.querySelectorAll('.clcard')];
+    const top = $('#cl_top'), sheet = top.closest('.sheet');
+    top.onclick = (e) => { const b = e.target.closest('[data-clgo]'); if (b) pick(b.dataset.clgo); };
     document.querySelectorAll('[data-cls]').forEach((b) => (b.onclick = () => {
-      const open = !b.parentNode.classList.contains('on');
-      cards.forEach((k) => { const on = open && k === b.parentNode; k.classList.toggle('on', on); k.querySelector('.clmore').hidden = !on; k.querySelector('.clhit').setAttribute('aria-expanded', on); });
-      if (open) b.parentNode.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const y = b.getBoundingClientRect().top;
+      top.innerHTML = clsTop(b.dataset.cls);
+      document.querySelectorAll('[data-cls]').forEach((k) => { k.classList.toggle('on', k === b); k.setAttribute('aria-pressed', k === b); });
+      // The panel appearing pushes the cards down once. If the list was scrolled, keep the tapped card where it was.
+      if (sheet.scrollTop > 0) sheet.scrollTop += b.getBoundingClientRect().top - y;
     }));
-    document.querySelectorAll('[data-clgo]').forEach((b) => (b.onclick = () => pick(b.dataset.clgo)));
   }
   function classWarn(id, yes, back) {
     const c = classOf(id);
@@ -362,7 +365,6 @@
     modal('<h3>' + CLASS_Q + '</h3>' + classGrid(sel || cur) + '<button class="btn ghost big" id="cl_x">' + (cur ? 'Close' : 'Not now') + '</button>', 'auth clsheet');
     $('#modal').onclick = (e) => { if (e.target.id === 'modal') end(); }; $('#cl_x').onclick = end;
     bindClassGrid((id) => classWarn(id, () => setClass(id, done), () => classSheet(done, id)));
-    const on = $('.clcard.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
   // The class whose averages sit closest to the plan's risk, reward and trades per day. Compared as ratios, so 1% against 2% weighs the same as 1:2 against 1:4.
   const CLASS_FIT = { sword: [2, 2, 1], msword: [3, 1, 1], archer: [4, 1, 1], cmage: [1, 7, 0.5], lmage: [5, 1, 1], healer: [1.5, 1, 0.25], support: [2.5, 1, 0.5] }; // RR, trades a day, risk %
