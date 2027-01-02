@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.91.0', BUILD = 'gr-v176';
+  const APP_VERSION = '0.92.0', BUILD = 'gr-v177';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1109,7 +1109,7 @@
     switch (k) {
       case 'plan': return p.row ? [plTxt(n, 'trade') + ' in a row that fully follow your plan.', [JT, 'A trade that does not follow your plan ' + 'resets the count.'], 'You take a trade that breaks your plan.']
         : ['Take ' + plTxt(n, 'trade') + ' that fully follow your plan.', [JT, 'Off-plan trades do not count.']];
-      case 'revenge': return ['End ' + plTxt(n, 'session') + ' of ' + p.m + '+ trades with zero revenge trades.', ['A revenge trade is a new trade within 15 minutes (chart time) of a loss.', 'Sessions with fewer than ' + p.m + ' trades do not count.']];
+      case 'revenge': return ['End ' + plTxt(n, 'session') + ' of ' + p.m + '+ trades with zero revenge trades.', ['A revenge trade is a new trade within 15 minutes (chart time) of a loss.', 'Sessions with fewer than ' + p.m + ' trades do not count.'], 'You end a session of ' + p.m + '+ trades with a revenge trade in it.'];
       case 'limits': return [p.row ? plTxt(n, 'session') + ' in a row without going past your daily limits.' : 'End ' + plTxt(n, 'session') + ' without going past your daily limits.', ['Stay within your plan\'s max trades and daily loss.', 'Only sessions with at least one trade count.'], 'You take a trade past your daily trade or loss limit.'];
       case 'widen': return [plTxt(n, 'trade') + ' in a row without widening your stop.', ['Moving your stop further away resets the count.'], 'You widen a stop loss.'];
       case 'calm': return ['Trade ' + plTxt(n, 'chart day') + ' taking ' + (p.m === 1 ? 'only 1 trade' : 'no more than ' + p.m + ' trades') + ' that day.', ['Counts per day on the chart, however long your session runs.', 'A chart day with more than ' + plTxt(p.m, 'trade') + ' does not count.', 'Progress is checked when you end the session.']];
@@ -1126,7 +1126,7 @@
       case 'rnote': return ['Write ' + plTxt(n, 'trade review') + ' of ' + p.len + '+ characters.', [JT, 'The "What did you do well?" box must have ' + p.len + ' characters or more.']];
       case 'refl': return ['Add ' + plTxt(n, 'reflection') + ' to past trades or sessions.', ['Open a trade or session in Stats and add a reflection.']];
       case 'honest': return ['Get "Fully honest" on ' + plTxt(n, 'trade review') + '.', [JT, 'Answer the honesty check truthfully.']];
-      case 'snote': return [p.row ? 'Write a session journal for ' + plTxt(n, 'session') + ' in a row.' : 'Write a session journal for ' + plTxt(n, 'session') + '.', ['Journal "Once, after the session" and answer at least one question.'].concat(p.row ? ['A session ended with no journal resets the count.'] : [])];
+      case 'snote': return [p.row ? 'Write a session journal for ' + plTxt(n, 'session') + ' in a row.' : 'Write a session journal for ' + plTxt(n, 'session') + '.', ['Journal "Once, after the session" and answer at least one question.'].concat(p.row ? ['A session with trades but no journal resets the count.'] : []), p.row ? 'You end a session with trades and no session journal.' : ''];
       case 'both': return ['Close ' + n + ' long and ' + n + ' short ' + (n === 1 ? 'trade' : 'trades') + '.', ['Longs and shorts are counted apart.']];
       case 'tfs': return ['Close trades on ' + n + ' different timeframes.', ['The chart timeframe when the trade closes counts.']];
       case 'inds': return ['Close trades with ' + plTxt(n, 'different indicator') + ' on the chart.', ['Any indicator shown on the chart when a trade closes counts.']];
@@ -1141,16 +1141,19 @@
     }
     return ['', []];
   }
-  // Breaks that can fail a bounty: always for cap, sl, profit and ground; from rank B up for the "in a row" kinds.
-  const QHARD = { cap: 1, sl: 1, profit: 1, ground: 1 }, QROWK = { plan: 1, limits: 1, widen: 1, upsize: 1, snote: 1 };
+  // Breaks that can fail a bounty: always for cap, sl, profit and ground; from rank C up also for the kinds below ("in a row" ones,
+  // daily limits, revenge trades), so 9 of the 30 rank C fillers carry a penalty (Adrian 2027-01-02).
+  const QHARD = { cap: 1, sl: 1, profit: 1, ground: 1 }, QBREAK = { limits: 1, widen: 1, upsize: 1, revenge: 1 }, QBREAKROW = { plan: 1, snote: 1 };
   const QUESTS = [];
   QCATS.forEach(([c]) => QRANKS.forEach((r) => (QROWS[c][r] || []).forEach((row, i) => {
     const [k, p, title] = row, tx = qText(k, p), stars = QSTAR[i];
-    const strict = QHARD[k] || (QROWK[k] && (k !== 'plan' && k !== 'limits' && k !== 'snote' || p.row) && 'BAS'.includes(r));
-    QUESTS.push({ id: p.id || c + r + i, cat: c, rank: r, stars, gold: QGOLD[r][stars - 1], title, k, p, main: !!p.main, task: tx[0], rules: tx[1], fail: strict && tx[2] ? tx[2] : '' });
+    const strict = QHARD[k] || ((QBREAK[k] || (QBREAKROW[k] && p.row)) && 'CBAS'.includes(r)), fail = strict && tx[2] ? tx[2] : '';
+    QUESTS.push({ id: p.id || c + r + i, cat: c, rank: r, stars, gold: QGOLD[r][stars - 1], title, k, p, main: !!p.main, task: tx[0], rules: fail ? tx[1].map((z) => z.replace('resets the count', 'fails the bounty')) : tx[1], fail });
   })));
   QMAIN.forEach((m) => { const tx = qText(m.k, m.p); QUESTS.push(Object.assign({ gold: QGOLD[m.rank][m.stars - 1], task: tx[0], rules: tx[1], fail: QHARD[m.k] && tx[2] ? tx[2] : '' }, m, { main: true }, m.details ? { rules: m.details } : {})); });
-  const qXp = (d) => (d.main ? 0 : QXP[d.rank][d.stars - 1]);
+  const qXpBase = (d) => (d.main ? 0 : QXP[d.rank][d.stars - 1]);
+  const qXp = (d, done) => qXpBase(d) * (qUp(d, done) ? 2 : 1); // filler one rank up gives double XP, like rank points on main quests
+  const qXpLoss = (d, share) => Math.round(qXpBase(d) * share); // share of the normal XP; the share itself is already doubled one rank up
   // Players from before the nickname question have their trader name in the plan instead.
   const qStory = (d) => { const n = [className(), ((P.profile && P.profile.nick) || (P.plan && P.plan.name) || '').trim()].filter(Boolean).join(' '); return d.story.replace('{name}', () => (n ? ', ' + n : '')); };
   const qDef = (id) => QUESTS.find((x) => x.id === id);
@@ -1217,7 +1220,7 @@
   // Why a number is doubled. Shown on hover, or by tapping the number in the bounty itself.
   const qWhy = (d, done) => {
     const pen = d.fail && qPen(d, done) && (qPenBase(d) ? (done ? 'failing it would have cost twice as much' : 'failing it costs twice as much') : done ? 'failing it would have had a penalty' : 'failing it has a penalty');
-    return (d.main ? 'This quest ' : 'This bounty ') + (done ? 'was' : 'is') + ' one rank above yours, so ' + [d.main && (done ? 'it gave' : 'it gives') + ' twice the rank points', pen].filter(Boolean).join(', and ') + '.';
+    return (d.main ? 'This quest ' : 'This bounty ') + (done ? 'was' : 'is') + ' one rank above yours, so ' + (done ? 'it gave' : 'it gives') + ' twice the ' + (d.main ? 'rank points' : 'XP') + (pen ? ', and ' + pen : '') + '.';
   };
   const qWas = (a, b) => '<s class="qold">' + a + '</s> ' + b;
   const qTwice = (d, done, a, b) => (qUp(d, done) ? '<button type="button" class="q2x" aria-label="' + b + ' instead of ' + a + '. ' + qWhy(d, done) + '">' + qWas(a, '<b>' + b + '</b>') + '</button>' : b);
@@ -1282,7 +1285,7 @@
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = d.main ? qMidnight(Date.now()) : Date.now() + QDAY;
     if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
     q.pts = Math.max(0, q.pts - pts);
-    const xp = Math.min(Math.round(qXp(d) * pen[0]), Math.max(0, (P.xp || 0) - E.xpForLevel(E.levelFor(P.xp || 0)))); // never drops a level
+    const xp = Math.min(qXpLoss(d, pen[0]), Math.max(0, (P.xp || 0) - E.xpForLevel(E.levelFor(P.xp || 0)))); // never drops a level
     if (xp) P.xp -= xp;
     saveP();
     qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] || pen[1] ? '<p>' + [pen[0] && '-' + g.toLocaleString('en-US') + ' gold', pts && '-' + plTxt(pts, 'rank point'), xp && '-' + xp + ' XP'].filter(Boolean).join(' &middot; ') + '</p>' + (twice ? '<p class="muted sm">' + (qPenBase(d) ? 'Doubled' : 'There is a penalty') + ', because it is one rank above yours.</p>' : '') : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board ' + (d.main ? 'at midnight' : 'in 24 hours') + '.</p>');
@@ -1362,7 +1365,7 @@
       }
       if (type === 'session') {
         const H = o.hist || [], nT = H.length;
-        if (d.k === 'snote') { const w = o.notes && Object.values(o.notes).some((v) => v && String(v).trim()); if (w) hit(); else if (p.row) brk(); }
+        if (d.k === 'snote') { const w = o.notes && Object.values(o.notes).some((v) => v && String(v).trim()); if (w) hit(); else if (p.row && nT) brk(); }
         else if (nT) {
           if (d.k === 'ears') { const g = qEars(d, x, H); if (g.ears >= p.n) { if (g.bad) qFail(x); else qComplete(x, g.extra); return; } }
           else if (d.k === 'sessions') hit();
@@ -1372,7 +1375,7 @@
           else if (d.k === 'revenge' && nT >= p.m) {
             const L = H.slice().sort((u, v) => u.t0 - v.t0);
             const rev = L.some((h, i) => L.slice(0, i).some((g) => g.pnl < 0 && g.t1 <= h.t0 && h.t0 - g.t1 < 15));
-            if (!rev) hit();
+            if (!rev) hit(); else if (d.fail) brk();
           }
           else if (d.k === 'active') { qAdd(x, qDayKey()); if (x.set.length >= p.n) done(); }
           else if (d.k === 'days') { const k = qDayKey(); if (x.last !== k) { x.c = x.last === qPrevDay() ? (x.c || 0) + 1 : 1; x.last = k; if (x.c >= p.n) done(); } }
@@ -1441,8 +1444,8 @@
     const pc = (v) => Math.round(v * 100) + '%';
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       (d.task ? '<p class="qtask">' + esc(d.task) + '</p>' : '') + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
-      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + qTwice(d, done, d.stars, pts) + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : '') + (d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + (pts ? qTip(d, done) : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
-      '<span><b>Penalties</b>' + (pen ? [pen[0] && qTwice(d, done, base ? pc(base[0]) : 'None', pc(pen[0])) + ' of the reward in gold' + (d.main ? '' : ' and XP'),
+      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + qTwice(d, done, d.stars, pts) + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qTwice(d, done, qXpBase(d), qXp(d, done)) + ' XP' : '') + (d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + (pts || qXp(d) ? qTip(d, done) : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
+      '<span><b>Penalties</b>' + (pen ? [pen[0] && qTwice(d, done, base ? pc(base[0]) : 'None', pc(pen[0])) + ' of the reward in gold' + (d.main ? '' : ' and ' + (base ? qTwice(d, done, qXpLoss(d, base[0]), qXpLoss(d, pen[0])) : qXpLoss(d, pen[0])) + ' XP'),
         d.main && pen[1] && (base || !pen[0] ? qTwice(d, done, base ? base[1] : 'None', pen[1]) : pen[1]) + ' rank point' + (pen[1] === 1 ? '' : 's')].filter(Boolean).join(' and ') + qTip(d, done) : 'None') + '</span></div>';
     if (x) {
       const p = qProg(x);
@@ -1475,25 +1478,32 @@
     };
   }
   // Daily filler notices (Adrian): main quests stay up until cleared; every local midnight each rank gets 6 filler notices, 1 per category, random difficulty,
-  // with at least one 3-star per rank whenever that rank still has one left. The pick is saved for the day
+  // with at least one 3-star and one that can be failed (so it has a penalty) per rank, whenever that rank still has one left. The pick is saved for the day
   // (P.quest.day), so clearing a bounty does not bring in another one from that category until midnight.
   const QPER = 1;
   function qRand(seed) { let h = 2166136261; for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
   function qToday() {
     const q = QS(), dk = qDayKey(); if (!q.salt) q.salt = Math.random().toString(36).slice(2, 8);
-    if (q.day && q.day.k === dk && Array.isArray(q.day.ids)) return new Set(q.day.ids);
+    if (q.day && q.day.k === dk && Array.isArray(q.day.ids) && q.day.v === 2) return new Set(q.day.ids);
+    const old = q.day && q.day.k === dk && Array.isArray(q.day.ids) ? q.day.ids.map(qDef).filter((d) => d && !qHeld(d)) : null; // picked before v0.92 today: keep it, only add what is missing
     const rnd = qRand(q.salt + dk), out = new Set(), held = qHeld;
     const shuffle = (L) => { L = L.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; };
     QRANKS.forEach((r) => {
       const pick = [];
-      QCATS.forEach(([c]) => shuffle(QUESTS.filter((d) => !d.main && d.rank === r && d.cat === c)).filter((d) => !held(d)).slice(0, QPER).forEach((d) => pick.push(d)));
-      const hard = shuffle(QUESTS.filter((d) => !d.main && d.rank === r && d.stars === 3)).filter((d) => !held(d));
-      if (hard.length && !pick.some((d) => d.stars === 3)) {
-        const h = hard[0], k = pick.findIndex((d) => d.cat === h.cat); if (k >= 0) pick[k] = h; else pick.push(h);
-      }
+      if (old) pick.push(...old.filter((d) => d.rank === r));
+      else QCATS.forEach(([c]) => shuffle(QUESTS.filter((d) => !d.main && d.rank === r && d.cat === c)).filter((d) => !held(d)).slice(0, QPER).forEach((d) => pick.push(d)));
+      const star = (d) => d.stars === 3, risky = (d) => !!d.fail && qCoolEnd(d) <= Date.now();
+      // Swap one in for its own category. keep: what the swap must not push out; if it would, the notice is added on top instead.
+      const need = (ok, keep) => {
+        if (pick.some(ok)) return;
+        const L = shuffle(QUESTS.filter((d) => !d.main && d.rank === r)).filter((d) => !held(d) && ok(d)); if (!L.length) return;
+        const swap = (d) => { const P2 = pick.filter((y) => y.cat !== d.cat).concat(d); return !keep || !pick.some(keep) || P2.some(keep) ? P2 : null; };
+        const h = L.find(swap), N = h ? swap(h) : pick.concat(L[0]); pick.splice(0, pick.length, ...N);
+      };
+      need(star); need(risky, star);
       pick.forEach((d) => out.add(d.id));
     });
-    q.day = { k: dk, ids: [...out] }; saveP();
+    q.day = { k: dk, ids: [...out], v: 2 }; saveP();
     return out;
   }
   function qUntilMidnight() { const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const mins = Math.max(1, Math.round((m - n) / 6e4)); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; }
@@ -1511,7 +1521,7 @@
       const x = q.act.find((y) => y.id === d.id), cool = !x && qCoolEnd(d) > Date.now(), p = x ? qProg(x) : null;
       return '<button class="qcard' + (x ? ' on' : '') + (cool ? ' cool' : '') + '" data-q="' + d.id + '" style="--tilt:' + tilt(i) + 'deg"><i class="qpin"></i>' +
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + (d.task ? '<span class="qtk">' + esc(d.task) + '</span>' : '') +
-        '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw"' + (qUp(d) && qPts(d) ? ' title="' + qWhy(d) + '"' : '') + '>' + d.gold.toLocaleString('en-US') + ' gold' + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : qPts(d) ? ' &middot; ' + (qUp(d) ? qWas(d.stars, qPts(d)) : qPts(d)) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back ' + qCoolTxt(d) + '</span>' : '') + '</button>';
+        '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw"' + (qUp(d) ? ' title="' + qWhy(d) + '"' : '') + '>' + d.gold.toLocaleString('en-US') + ' gold' + (qXp(d) ? ' &middot; ' + (qUp(d) ? qWas(qXpBase(d), qXp(d)) : qXp(d)) + ' XP' : qPts(d) ? ' &middot; ' + (qUp(d) ? qWas(d.stars, qPts(d)) : qPts(d)) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back ' + qCoolTxt(d) + '</span>' : '') + '</button>';
     };
     // One framed section per rank, E to S (Adrian 2026-12-27). Ranks still out of reach are a single locked bar.
     const section = (r) => {
