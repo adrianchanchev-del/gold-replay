@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.86.1', BUILD = 'gr-v170';
+  const APP_VERSION = '0.86.2', BUILD = 'gr-v171';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1604,8 +1604,8 @@
   const acctFormCost = () => Math.ceil((AD.type === 'funded' ? +AD.size || 0 : +AD.bal || 0) / 100 * goldPer100(AD.lev) - 1e-9);
   function acctForm() {
     const D = AD, sc = (document.querySelector('#modal .sheet') || {}).scrollTop || 0;
-    const num = (k, l, hint) => '<label class="lbl">' + l + '</label><input type="number" inputmode="decimal" step="any" data-f="' + k + '" value="' + getp(D, k) + '">' + (hint ? '<div class="muted sm">' + hint + '</div>' : '');
-    const sel = (k, l, opts, hint) => '<label class="lbl">' + l + '</label><select data-f="' + k + '">' + opts.map((o) => '<option value="' + o[0] + '"' + (String(getp(D, k)) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' + (hint ? '<div class="muted sm">' + hint + '</div>' : '');
+    const num = (k, l, hint) => '<div class="fcell"><label class="lbl">' + l + '</label><input type="number" inputmode="decimal" step="any" data-f="' + k + '" value="' + getp(D, k) + '">' + (hint ? '<div class="muted sm">' + hint + '</div>' : '') + '</div>';
+    const sel = (k, l, opts, hint) => '<div class="fcell"><label class="lbl">' + l + '</label><select data-f="' + k + '">' + opts.map((o) => '<option value="' + o[0] + '"' + (String(getp(D, k)) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' + (hint ? '<div class="muted sm">' + hint + '</div>' : '') + '</div>';
     const chk = (k, l) => '<label class="inl"><input type="checkbox" data-f="' + k + '"' + (getp(D, k) ? ' checked' : '') + '> ' + l + '</label>';
     const LEVS = LEV_OPTS.map((v) => [v, '1:' + v + ' (' + goldPer100(v) + ' gold per $100)']);
     if (!LEV_OPTS.includes(+D.lev)) D.lev = 20;
@@ -1614,16 +1614,16 @@
     if (D.type === 'funded') {
       h += '<label class="lbl">Start from a template (you can edit everything)</label><div class="chips"><span class="chip add" data-pre="two">2-phase</span><span class="chip add" data-pre="one">1-phase</span><span class="chip add" data-pre="inst">Instant funded</span></div>' +
         num('size', 'Account size ($)') + sel('phases', 'Phases to pass before funded', [[0, 'None (instant funded)'], [1, '1 phase'], [2, '2 phases'], [3, '3 phases']]);
-      for (let i = 0; i < D.phases; i++) h += '<h4>Phase ' + (i + 1) + '</h4><div class="grid3">' + num('ph.' + i + '.t', 'Target %') + num('ph.' + i + '.d', 'Min days') + num('ph.' + i + '.md', 'Max days', '0 = none') + '</div>';
-      h += '<h4>Drawdown</h4><div class="grid2">' + num('dailyDD', 'Daily drawdown %', '0 = off. From the day\'s starting balance.') + num('maxDD', 'Max drawdown %', '0 = off') + '</div>' +
+      for (let i = 0; i < D.phases; i++) h += '<h4>Phase ' + (i + 1) + '</h4><div class="grid3 fgrid">' + num('ph.' + i + '.t', 'Target %') + num('ph.' + i + '.d', 'Min days') + num('ph.' + i + '.md', 'Max days', '0 = none') + '</div>';
+      h += '<h4>Drawdown</h4><div class="grid2 fgrid">' + num('dailyDD', 'Daily drawdown %', '0 = off. From the day\'s starting balance.') + num('maxDD', 'Max drawdown %', '0 = off') + '</div>' +
         sel('maxMode', 'Max drawdown type', [['static', 'Static (from start balance)'], ['trailing', 'Trailing (follows highest equity)'], ['lock', 'Trailing, stops trailing at start balance']]) +
         '<h4>Rules</h4>' + num('cons', 'Consistency rule: best day max % of total profit', '0 = off') + sel('consScope', 'Consistency applies', [['funded', 'Funded stage + payouts only'], ['all', 'Every phase too']]) +
         sel('news', 'No-news rule', [['off', 'Off'], ['high', 'High-impact news (jobs, CPI, Fed, GDP, PCE, retail sales)'], ['all', 'High + medium (adds PPI, job openings, Fed minutes)']], 'Uses the official release calendar from July 2023 to December 2026.') +
         sel('newsWin', 'News window', [[2, '2 min either side'], [5, '5 min either side'], [10, '10 min either side'], [30, '30 min either side']]) + sel('newsApply', 'Blocks', [['both', 'Opening and manual closing'], ['open', 'Opening only']]) +
         chk('noWeekend', 'No weekend holding (auto-close Friday 21:30 UTC)') +
-        '<div class="grid2">' + sel('minHold', 'Min hold time', [[0, 'None'], [1, '1 min'], [2, '2 min'], [5, '5 min'], [15, '15 min']], 'Profit from faster trades does not count') + num('maxRisk', 'Max risk per trade %', '0 = off') + '</div>' +
-        '<div class="grid2">' + sel('lev', 'Leverage', LEVS) + num('maxTrades', 'Max trades per day', '0 = off') + '</div>' + num('comm', 'Commission $ per lot (' + E.LOTN + ')', '0 = none') +
-        '<h4>Payout rules</h4><div class="grid2">' + num('split', 'Profit split %') + num('pMinDays', 'Days before payout') + num('pMinTD', 'Min trading days') + num('pMinProfit', 'Min profit % of size') + '</div>' + num('pMax', 'Max payout % of size per request', '0 = no cap') + chk('pCons', 'Consistency rule must pass for payouts');
+        '<div class="grid2 fgrid">' + sel('minHold', 'Min hold time', [[0, 'None'], [1, '1 min'], [2, '2 min'], [5, '5 min'], [15, '15 min']], 'Profit from faster trades does not count') + num('maxRisk', 'Max risk per trade %', '0 = off') + '</div>' +
+        '<div class="grid2 fgrid">' + sel('lev', 'Leverage', LEVS) + num('maxTrades', 'Max trades per day', '0 = off') + '</div>' + num('comm', 'Commission $ per lot (' + E.LOTN + ')', '0 = none') +
+        '<h4>Payout rules</h4><div class="grid2 fgrid">' + num('split', 'Profit split %') + num('pMinDays', 'Days before payout') + num('pMinTD', 'Min trading days') + num('pMinProfit', 'Min profit % of size') + '</div>' + num('pMax', 'Max payout % of size per request', '0 = no cap') + chk('pCons', 'Consistency rule must pass for payouts');
     } else {
       h += '<label class="lbl">Condition preset</label><div class="chips"><span class="chip add" data-lpre="real">Realistic</span><span class="chip add" data-lpre="light">Light</span><span class="chip add" data-lpre="clean">Clean fills</span></div>' +
         num('bal', 'Starting balance ($)') + sel('lev', 'Leverage', LEVS, 'Higher leverage allows bigger positions, so each $100 costs more gold.') +
