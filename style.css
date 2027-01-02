@@ -1401,3 +1401,9 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 .qmore{margin:0 0 12px}.qmore summary{display:inline-block;list-style:none;cursor:pointer;padding:6px 0;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .qmore summary::-webkit-details-marker{display:none}.qmore .qrules{margin-top:4px}
 .qmore .qm1,.qmore[open] .qm0{display:none}.qmore[open] .qm1{display:inline}
+
+/* v0.88.0: draft checklist read from a plan picture */
+.pdrow{align-items:flex-start;gap:6px}
+.pdrow textarea{flex:1;min-width:0;margin:0;resize:none;overflow:hidden;min-height:40px}
+.pdrow .ib{flex:none;background:none;color:var(--mu)}
+#pd_l .btn.sm{margin:2px 0 6px}

@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.87.0', BUILD = 'gr-v172';
+  const APP_VERSION = '0.88.0', BUILD = 'gr-v173';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -5474,7 +5474,7 @@
       '<label>Take-profit on new trades</label><select id="st_tp"><option value="1"' + (P.set.noTP ? '' : ' selected') + '>Required</option><option value="0"' + (P.set.noTP ? ' selected' : '') + '>Optional (off by default)</option></select>' +
       '<label>Ask "Why?" after entering</label><select id="st_mood"><option value="1"' + (P.set.noMood ? '' : ' selected') + '>On</option><option value="0"' + (P.set.noMood ? ' selected' : '') + '>Off</option></select>' +
       '<button class="btn ghost" id="st_ind" style="margin-top:12px">Indicators&hellip;</button></div>' +
-      '<div class="card"><b>Plan pictures</b><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
+      '<div class="card"><b>Plan pictures</b><p class="muted sm">Add a photo or screenshot of your written plan. Retest reads it on this device and drafts a checklist you can fix before it goes into your plan.</p><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
       looksHtml() + (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
       '<div class="card"><b>About</b><p><a class="btn ghost sm" href="./?site" target="_blank" rel="noopener">Retest website</a></p>' + (tipOn() ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Donate</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
@@ -5492,12 +5492,14 @@
     $('#st_mood').onchange = () => { P.set.noMood = $('#st_mood').value === '0'; saveP(); toast('Saved'); };
     $('#st_tp').onchange = () => { P.set.noTP = $('#st_tp').value === '0'; saveP(); toast('Saved'); };
     $('#st_ind').onclick = openInd; bindKbUI();
-    $('#p_addimg').onclick = () => $('#p_imgfile').click();
+    $('#p_addimg').onclick = () => { if (window.TradeOCR) TradeOCR.warm(); $('#p_imgfile').click(); };
     $('#p_imgfile').onchange = async (e) => {
-      const a = loadImgs();
-      for (const f of [...e.target.files].slice(0, 8)) { try { a.push(await shrink(f)); } catch (x) {} }
+      const a = loadImgs(), got = [];
+      for (const f of [...e.target.files].slice(0, 8)) { try { a.push(await shrink(f)); got.push(f); } catch (x) {} }
+      if (!got.length) { toast('That file is not a picture'); return; }
       if (a.length > 12) a.splice(0, a.length - 12);
       if (saveImgs(a)) renderSettings();
+      readPlanPics(got);   // the original files, they read better than the small saved copies
     };
     document.querySelectorAll('[data-rmimg]').forEach((b) => (b.onclick = () => { const a = loadImgs(); a.splice(+b.dataset.rmimg, 1); saveImgs(a); renderSettings(); }));
     document.querySelectorAll('[data-view]').forEach((im) => (im.onclick = () => showImg(+im.dataset.view)));
@@ -5509,8 +5511,58 @@
   }
   function showImg(i) {
     const a = loadImgs(); if (!a[i]) return;
-    const m = $('#modal'); m.innerHTML = '<div class="sheet tall"><img class="bigimg" src="' + a[i] + '"><div class="tbtns"><button class="ghost2" id="im_c">Close</button></div></div>'; m.classList.add('on');
+    const m = $('#modal'); m.innerHTML = '<div class="sheet tall"><img class="bigimg" src="' + a[i] + '"><div class="tbtns"><button class="ghost2" id="im_c">Close</button><button class="close" id="im_r">Make checklist</button></div></div>'; m.classList.add('on');
     $('#im_c').onclick = closeModal;
+    $('#im_r').onclick = async () => { try { readPlanPics([await (await fetch(a[i])).blob()]); } catch (e) { toast('Could not open that picture'); } };
+  }
+  // ---------- plan pictures -> checklist (Adrian 2027-01-02) ----------
+  // Read on the device (tradeocr.js + planread.js), then always a form to check and fix. Nothing touches the plan until "Add to my plan".
+  let picRun = 0;
+  async function readPlanPics(blobs) {
+    const run = ++picRun, draft = { steps: [], avoid: [], risk: {} }; let failed = false;
+    modal('<div class="mmrec"><div class="mmspin"></div><b style="font-size:18px">Reading your plan</b><p class="muted sm" id="pp_prog">Getting the reader ready&hellip;</p><button class="btn ghost" id="pp_x">Cancel</button></div>', 'nodismiss');
+    $('#pp_x').onclick = () => { picRun++; closeModal(); };
+    for (let i = 0; i < blobs.length; i++) {
+      try {
+        const lines = await TradeOCR.lines(blobs[i], (m) => { const el = $('#pp_prog'); if (!el || run !== picRun) return; el.textContent = m.status === 'recognizing text' ? (blobs.length > 1 ? 'Picture ' + (i + 1) + ' of ' + blobs.length + ', ' : '') + Math.round((m.progress || 0) * 100) + '%' : 'Getting the reader ready (only slow the first time)'; });
+        const r = PlanRead.parse(lines);
+        ['steps', 'avoid'].forEach((k) => r[k].forEach((t) => { if (!draft[k].includes(t)) draft[k].push(t); }));
+        draft.risk = Object.assign({}, r.risk, draft.risk);
+      } catch (e) { failed = true; }
+      if (run !== picRun) return;
+    }
+    if (draft.steps.length || draft.avoid.length || Object.keys(draft.risk).length) { planDraft(draft); return; }
+    modal('<h3>' + (failed ? 'The reader could not start' : 'No written rules found') + '</h3><p class="muted">' + (failed ? 'Check your connection and try again. Your picture is saved.' : 'This works with typed or very neat text in English, not with charts. Your picture is saved. You can also type your rules in.') + '</p><div class="tbtns"><button class="ghost2" id="pp_c">Close</button><button class="close" id="pp_t">Type them in</button></div>');
+    tapOut(); $('#pp_c').onclick = closeModal; $('#pp_t').onclick = () => planDraft({ steps: [''], avoid: [], risk: {} });
+  }
+  const PD_RISK = [['pct', 'Risk per trade', (v) => v + '%'], ['minRR', 'Minimum reward : risk', (v) => '1:' + v], ['maxTrades', 'Max trades per day', (v) => v], ['dailyLoss', 'Daily loss limit', (v) => v + '%']];
+  function planDraft(d) {
+    const has = P.plan.steps.length + P.plan.conf.length + P.plan.avoid.length, typed = d.steps.length === 1 && !d.steps[0];
+    const nums = PD_RISK.filter((r) => d.risk[r[0]] != null && d.risk[r[0]] !== P.plan.risk[r[0]]);
+    const swap = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M8 20l-3.5-3.5M8 20l3.5-3.5M16 20V4M16 4l-3.5 3.5M16 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const list = (k) => d[k].map((t, i) => '<div class="row pdrow"><textarea rows="1" maxlength="200" data-pd="' + k + '|' + i + '">' + esc(t) + '</textarea><button class="ib" data-pdmv="' + k + '|' + i + '" title="' + (k === 'steps' ? 'Move to Do not enter if' : 'Move to Steps') + '" aria-label="' + (k === 'steps' ? 'Move to Do not enter if' : 'Move to Steps') + '">' + swap + '</button><button class="x" data-pdx="' + k + '|' + i + '" aria-label="Remove">&times;</button></div>').join('');
+    modal('<h3>' + (typed ? 'Your checklist' : 'Check your checklist') + '</h3><p class="muted sm">' + (typed ? 'One rule per line.' : 'Here is what Retest read. Fix anything that is off.') + (has ? ' These get added to the checklist you already have.' : '') + '</p><div id="pd_l"></div>' +
+      (nums.length ? '<h4>Risk</h4>' + nums.map((r) => '<label class="inl"><input type="checkbox" checked data-pdr="' + r[0] + '"> <span>' + r[1] + ' ' + r[2](d.risk[r[0]]) + ' <span class="muted sm">now ' + r[2](P.plan.risk[r[0]]) + '</span></span></label>').join('') : '') +
+      '<div class="tbtns"><button class="ghost2" id="pd_c">Cancel</button><button class="close" id="pd_ok">Add to my plan</button></div>', 'tall nodismiss');
+    const at = (s) => { const x = s.split('|'); return [x[0], +x[1]]; }, fit = (t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+    const draw = (focus) => {
+      $('#pd_l').innerHTML = '<h4>Steps</h4>' + list('steps') + '<button class="btn ghost sm" data-pda="steps">+ Add step</button><h4>Do not enter if</h4>' + list('avoid') + '<button class="btn ghost sm" data-pda="avoid">+ Add rule</button>';
+      const q = (s) => document.querySelectorAll('#pd_l ' + s);
+      q('[data-pd]').forEach((t) => { fit(t); t.oninput = () => { const [k, i] = at(t.dataset.pd); d[k][i] = t.value.replace(/\n/g, ' '); fit(t); }; });
+      q('[data-pdx]').forEach((b) => (b.onclick = () => { const [k, i] = at(b.dataset.pdx); d[k].splice(i, 1); draw(); }));
+      q('[data-pdmv]').forEach((b) => (b.onclick = () => { const [k, i] = at(b.dataset.pdmv); d[k === 'steps' ? 'avoid' : 'steps'].push(d[k].splice(i, 1)[0]); draw(); }));
+      q('[data-pda]').forEach((b) => (b.onclick = () => { d[b.dataset.pda].push(''); draw(b.dataset.pda); }));
+      if (focus) { const t = $('#pd_l [data-pd="' + focus + '|' + (d[focus].length - 1) + '"]'); if (t) t.focus(); }
+    };
+    draw();
+    $('#pd_c').onclick = closeModal;
+    $('#pd_ok').onclick = () => {
+      let n = 0;
+      ['steps', 'avoid'].forEach((k) => d[k].map((t) => t.trim()).filter(Boolean).forEach((t) => { if (!P.plan[k].some((x) => x.trim().toLowerCase() === t.toLowerCase())) { P.plan[k].push(t); n++; } }));
+      document.querySelectorAll('[data-pdr]').forEach((c) => { if (c.checked) { P.plan.risk[c.dataset.pdr] = d.risk[c.dataset.pdr]; n++; } });
+      if (!n) { toast('Nothing new to add'); return; }
+      saveP(); closeModal(); showTab('plan'); $('#view').scrollTop = 0; toast('Added to your plan');
+    };
   }
 
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
