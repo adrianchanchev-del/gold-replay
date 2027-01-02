@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.88.0', BUILD = 'gr-v173';
+  const APP_VERSION = '0.89.0', BUILD = 'gr-v174';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -319,41 +319,90 @@
     ['support', 'Supporter', 'Slow and steady trend follower', '1-2 a week', '1-5 days', '1:2.5', '40%', '0.5%'],
   ];
   const CLASS_STATS = ['Trades', 'Hold', 'RR', 'Win rate', 'Risk'];
-  const classOpts = (cur) => CLASSES.map((c) => '<button class="obopt clopt' + (cur === c[0] ? ' sel' : '') + '" data-cls="' + c[0] + '"><b>' + c[1] + '</b><span class="clsty">' + c[2] + '</span><span class="clst">' + CLASS_STATS.map((n, i) => '<span>' + n + ' <em>' + c[i + 3] + '</em></span>').join('') + '</span></button>').join('');
-  const CLASS_NOTE = 'The averages each style aims for, not advice or expected results.';
-  const className = () => (CLASSES.find((c) => P.profile && c[0] === P.profile.cls) || [, ''])[1];
+  const CLASS_NOTE = 'What the numbers need to look like for this style to make money on paper, before costs. Not advice, and not a promise.';
+  const classOf = (id) => CLASSES.find((c) => c[0] === id);
+  const className = () => (classOf(P.profile && P.profile.cls) || [, ''])[1];
+  const clsArt = (id) => (window.ClassArt ? ClassArt.svg(id) : '');
+  // Locked once the player has confirmed the warning. Classes picked before the warning existed (v0.89.0) are not locked: those players get one last choice.
+  const clsLocked = () => !!(P.profile && P.profile.clsLock && className());
   const CLASS_Q = 'What type of trader do you want to be?';
-  function classSheet() {
-    const cur = (P.profile && P.profile.cls) || '';
-    modal('<h3>' + CLASS_Q + '</h3><p class="muted sm obsub">' + CLASS_NOTE + '</p>' + classOpts(cur) + '<button class="btn ghost big" id="cl_x">' + (cur ? 'Close' : 'Not now') + '</button>', 'auth');
-    tapOut(); $('#cl_x').onclick = closeModal;
-    document.querySelectorAll('[data-cls]').forEach((b) => (b.onclick = () => { P.profile = Object.assign({}, P.profile, { cls: b.dataset.cls }); saveP(); closeModal(); toast('Class set: ' + className()); if (tab === 'board') renderBoard(); }));
+  const clsInfo = (c) => '<span class="clsty">' + c[2] + '</span><span class="clst">' + CLASS_STATS.map((n, i) => '<span>' + n + '<em>' + c[i + 3] + '</em></span>').join('') + '</span><span class="clnote">' + CLASS_NOTE + '</span>';
+  // Class screen (Adrian 2027-01-02): a card is only the name and its drawing. Tapping one opens its description, averages and "Choose class".
+  const classGrid = (sel) => '<div class="clgrid">' + CLASSES.map((c) => { const on = sel === c[0];
+    return '<div class="clcard' + (on ? ' on' : '') + '" data-clc="' + c[0] + '"><button class="clhit" data-cls="' + c[0] + '" aria-expanded="' + on + '"><b>' + c[1] + '</b>' + clsArt(c[0]) + '</button>' +
+      '<div class="clmore"' + (on ? '' : ' hidden') + '>' + clsInfo(c) + '<button class="btn big" data-clgo="' + c[0] + '">Choose class</button></div></div>'; }).join('') + '</div>';
+  // pick(id, again): a class was chosen; again() returns to this screen.
+  function bindClassGrid(pick) {
+    const cards = [...document.querySelectorAll('.clcard')];
+    document.querySelectorAll('[data-cls]').forEach((b) => (b.onclick = () => {
+      const open = !b.parentNode.classList.contains('on');
+      cards.forEach((k) => { const on = open && k === b.parentNode; k.classList.toggle('on', on); k.querySelector('.clmore').hidden = !on; k.querySelector('.clhit').setAttribute('aria-expanded', on); });
+      if (open) b.parentNode.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }));
+    document.querySelectorAll('[data-clgo]').forEach((b) => (b.onclick = () => pick(b.dataset.clgo)));
+  }
+  function classWarn(id, yes, back) {
+    const c = classOf(id);
+    modal('<div class="clpop"><h3>' + c[1] + '</h3>' + clsArt(id) + '<p>You can only change your class if you reset your whole progress, so choose wisely.</p></div><div class="tbtns"><button class="ghost2" id="cw_n">Go back</button><button class="close" id="cw_y">Choose ' + c[1] + '</button></div>');
+    $('#cw_n').onclick = back; $('#cw_y').onclick = yes;
+  }
+  function setClass(id, done) {
+    P.profile = Object.assign({}, P.profile, { cls: id, clsLock: Date.now() }); saveP(); closeModal(); toast('Class set: ' + className());
+    if (tab === 'board') renderBoard();
+    if (done) done();
+  }
+  // done() runs when the player is finished here, with or without a class.
+  function classSheet(done, sel) {
+    const cur = (P.profile && P.profile.cls) || '', end = () => { closeModal(); if (done) done(); };
+    if (clsLocked()) {
+      const c = classOf(cur);
+      modal('<div class="clpop"><h3>' + c[1] + '</h3>' + clsArt(cur) + clsInfo(c) + '<p class="muted sm">You can only change your class by resetting your whole progress, in Settings under Reset everything.</p></div><button class="btn ghost big" id="cl_x">Close</button>');
+      tapOut(); $('#cl_x').onclick = end; return;
+    }
+    modal('<h3>' + CLASS_Q + '</h3>' + classGrid(sel || cur) + '<button class="btn ghost big" id="cl_x">' + (cur ? 'Close' : 'Not now') + '</button>', 'auth clsheet');
+    $('#modal').onclick = (e) => { if (e.target.id === 'modal') end(); }; $('#cl_x').onclick = end;
+    bindClassGrid((id) => classWarn(id, () => setClass(id, done), () => classSheet(done, id)));
+    const on = $('.clcard.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+  // The class whose averages sit closest to the plan's risk, reward and trades per day. Compared as ratios, so 1% against 2% weighs the same as 1:2 against 1:4.
+  const CLASS_FIT = { sword: [2, 2, 1], msword: [3, 1, 1], archer: [4, 1, 1], cmage: [1, 7, 0.5], lmage: [5, 1, 1], healer: [1.5, 1, 0.25], support: [2.5, 1, 0.5] }; // RR, trades a day, risk %
+  function expectedClass(r) {
+    const off = (a, b) => Math.abs(Math.log(a / b));
+    const score = (id) => { const f = CLASS_FIT[id]; return 1.5 * off(r.minRR, f[0]) + off(r.maxTrades, f[1]) + off(r.pct, f[2]); };
+    return CLASSES.map((c) => c[0]).reduce((a, b) => (score(b) < score(a) ? b : a));
+  }
+  function expectedSheet(done) {
+    const id = expectedClass(P.plan.risk), n = classOf(id)[1];
+    modal('<div class="clpop"><h3>You are expected to be ' + (/^[AEIOU]/.test(n) ? 'an ' : 'a ') + n + '</h3>' + clsArt(id) + '</div><div class="tbtns"><button class="ghost2" id="ex_c">Change</button><button class="close" id="ex_a">Accept</button></div>');
+    $('#ex_a').onclick = () => classWarn(id, () => setClass(id, done), () => expectedSheet(done));
+    $('#ex_c').onclick = () => classSheet(done);
   }
   const OBQ = [
     { k: 'nick', q: 'What should we call you?' },
-    { k: 'cls', q: CLASS_Q, one: CLASSES, top: CLASS_NOTE + ' You can change your class later on the Bounty Board.' },
     { k: 'exp', q: 'How much have you traded?', one: [['new', 'Complete beginner'], ['some', 'Some experience'], ['pro', 'Experienced']] },
+    { k: 'cls', q: CLASS_Q },   // beginners only: everyone else gets a class suggested from their plan answers (expectedSheet)
     { k: 'markets', q: 'What do you want to trade?', many: [['gold', 'Gold'], ['forex', 'Forex'], ['indices', 'Indices'], ['crypto', 'Crypto']], sub: 'If you don\'t know what these are, pick any and you can change them later.' },
     { k: 'goal', q: 'What\'s your main goal?', one: [['learn', 'Learn the basics'], ['prop', 'Pass a prop firm challenge'], ['test', 'Test my strategy']] },
     { k: 'heard', q: 'How did you hear about Retest?', one: [['shorts', 'Short videos (TikTok, Reels, Shorts)'], ['youtube', 'YouTube videos'], ['reddit', 'Reddit'], ['friend', 'A friend'], ['other', 'Other']] },
   ];
+  const obSteps = () => OBQ.filter((Q) => Q.k !== 'cls' || !OB || !OB.exp || OB.exp === 'new');
   function createStep(i) {
-    if (i >= OBQ.length) { authSheet(true); return; }
-    const Q = OBQ[i], dots = '<div class="obdots">' + OBQ.concat([0]).map((_, j) => '<i class="' + (j === i ? 'on' : j < i ? 'done' : '') + '"></i>').join('') + '</div>';
+    if (i >= obSteps().length) { authSheet(true); return; }
+    const Q = obSteps()[i], dots = '<div class="obdots">' + obSteps().concat([0]).map((_, j) => '<i class="' + (j === i ? 'on' : j < i ? 'done' : '') + '"></i>').join('') + '</div>';
     let body = '';
     if (Q.k === 'nick') body = '<input id="ob_nick" placeholder="Nickname" maxlength="24" autocomplete="nickname" value="' + esc(OB.nick) + '">';
-    else if (Q.k === 'cls') body = classOpts(OB.cls);
+    else if (Q.k === 'cls') body = classGrid(OB.cls);
     else if (Q.one) body = Q.one.map((o) => '<button class="obopt' + (OB[Q.k] === o[0] ? ' sel' : '') + '" data-ob="' + o[0] + '">' + o[1] + '</button>').join('') +
       (Q.k === 'heard' && OB.heard === 'other' ? '<input id="ob_other" placeholder="Where? (optional)" maxlength="60" value="' + esc(OB.heardOther || '') + '">' : '');
     else body = '<div class="chips obchips">' + Q.many.map((o) => '<span class="chip' + (OB[Q.k].includes(o[0]) ? ' on' : '') + '" data-obm="' + o[0] + '">' + o[1] + '</span>').join('') + '</div>';
-    const needNext = !Q.one || (Q.k === 'heard' && OB.heard === 'other');
+    const needNext = (!Q.one && Q.k !== 'cls') || (Q.k === 'heard' && OB.heard === 'other');
     modal('<div class="auhead">' + (i ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' : '<span></span>') + dots + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
-      '<h3>' + Q.q + '</h3>' + (Q.top ? '<p class="muted sm obsub">' + Q.top + '</p>' : '') + body + (Q.sub ? '<p class="muted sm obsub">' + Q.sub + '</p>' : '') +
-      (needNext ? '<button class="btn big" id="ob_next">Next</button>' : ''), 'auth');
+      '<h3>' + Q.q + '</h3>' + body + (Q.sub ? '<p class="muted sm obsub">' + Q.sub + '</p>' : '') +
+      (needNext ? '<button class="btn big" id="ob_next">Next</button>' : ''), Q.k === 'cls' ? 'auth clsheet' : 'auth');
     $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
     const bk = $('#ob_back'); if (bk) bk.onclick = () => createStep(i - 1);
-    document.querySelectorAll('[data-ob]').forEach((b) => (b.onclick = () => { OB[Q.k] = b.dataset.ob; if (Q.k === 'heard' && b.dataset.ob === 'other') { createStep(i); const o = $('#ob_other'); if (o) o.focus(); return; } createStep(i + 1); }));
-    document.querySelectorAll('[data-cls]').forEach((b) => (b.onclick = () => { OB.cls = b.dataset.cls; createStep(i + 1); }));
+    document.querySelectorAll('[data-ob]').forEach((b) => (b.onclick = () => { OB[Q.k] = b.dataset.ob; if (Q.k === 'exp' && OB.exp !== 'new') { OB.cls = null; OB.clsLock = 0; } if (Q.k === 'heard' && b.dataset.ob === 'other') { createStep(i); const o = $('#ob_other'); if (o) o.focus(); return; } createStep(i + 1); }));
+    if (Q.k === 'cls') bindClassGrid((id) => classWarn(id, () => { OB.cls = id; OB.clsLock = Date.now(); createStep(i + 1); }, () => { OB.cls = id; createStep(i); }));
     const oth = $('#ob_other'); if (oth) oth.oninput = () => { OB.heardOther = oth.value.trim(); };
     document.querySelectorAll('[data-obm]').forEach((c) => (c.onclick = () => { const v = c.dataset.obm, L = OB[Q.k]; OB[Q.k] = L.includes(v) ? L.filter((x) => x !== v) : L.concat(v); c.classList.toggle('on'); upd(); }));
     const nx = $('#ob_next'), nk = $('#ob_nick');
@@ -363,7 +412,7 @@
   }
   function authSheet(create) {
     const noG = window.Sync.noGoogle(); // set inside Instagram, Facebook and similar, where Google sign-in is blocked
-    const dots = create ? '<div class="obdots">' + OBQ.concat([0]).map((_, j) => '<i class="' + (j === OBQ.length ? 'on' : 'done') + '"></i>').join('') + '</div>' : '';
+    const dots = create ? '<div class="obdots">' + obSteps().concat([0]).map((_, j) => '<i class="' + (j === obSteps().length ? 'on' : 'done') + '"></i>').join('') + '</div>' : '';
     modal('<div class="auhead">' + (create ? '<button class="ib" id="ob_back" title="Back">' + UI.back + '</button>' + dots : '<h3>Sign in</h3>') + '<button class="ib" id="au_x" title="Close">' + UI.close + '</button></div>' +
       (create ? '<h3>Create your account</h3>' : '') +
       '<input id="au_em" type="email" placeholder="Email" autocomplete="email">' +
@@ -377,7 +426,7 @@
     $('#au_x').onclick = closeModal; $('#modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
     const say = (t) => { const e = $('#au_st'); if (e) e.textContent = t || ''; };
     const age = $('#au_age'), bk = $('#ob_back');
-    if (bk) bk.onclick = () => createStep(OBQ.length - 1);
+    if (bk) bk.onclick = () => createStep(obSteps().length - 1);
     const busy = (on) => document.querySelectorAll('#modal .btn').forEach((b) => (b.disabled = on || (age && !age.checked)));
     if (age) { age.onchange = () => busy(false); busy(false); }
     const run = async (fn, wait) => { if (create && OB) localStorage.setItem(OBKEY, JSON.stringify(OB)); busy(true); say(wait); const err = await fn(); busy(false); say(err || (create ? 'Account created, loading\u2026' : 'Signed in, loading\u2026')); };
@@ -397,8 +446,7 @@
         '<label>Your name or trader tag</label><input id="w_name" value="' + esc(W.name) + '" placeholder="e.g. Andi">' +
         '<label>Market you trade</label><input id="w_mkt" value="' + esc(W.market || '') + '" placeholder="e.g. XAUUSD, NAS100, EURUSD" maxlength="30">' +
         '<label>Timeframes you use (tap to toggle)</label><div class="chips">' +
-        TFS.map((t) => '<span class="chip ' + (W.tfs.includes(t[1]) ? 'on' : '') + '" data-tf="' + t[1] + '">' + t[1] + '</span>').join('') + '</div>' +
-        '<label>Starting balance (simulated, 20x leverage)</label><input id="w_bal" type="number" inputmode="decimal" value="' + W.balance + '">';
+        TFS.map((t) => '<span class="chip ' + (W.tfs.includes(t[1]) ? 'on' : '') + '" data-tf="' + t[1] + '">' + t[1] + '</span>').join('') + '</div>';
     } else if (wStep === 1) {
       body = '<h2>How will you trade it?</h2><p class="muted">What do you wait for before you enter? One step per line, in order.</p><div id="stepsList">' +
         W.steps.map((s, i) => '<div class="row"><b>' + (i + 1) + '</b><input data-step="' + i + '" value="' + esc(s) + '" placeholder="e.g. Daily candle gives direction"><button class="x" data-delstep="' + i + '">&times;</button></div>').join('') +
@@ -450,7 +498,7 @@
   }
 
   function planSummary(p) {
-    let h = '<div><b>' + esc(p.name || 'Trader') + '</b> &middot; ' + esc(p.market) + ' &middot; ' + p.tfs.join(', ') + ' &middot; ' + fmt(p.balance, 0) + '</div>';
+    let h = '<div><b>' + esc(p.name || 'Trader') + '</b> &middot; ' + esc(p.market) + ' &middot; ' + p.tfs.join(', ') + '</div>';
     if (!p.steps.filter(Boolean).length && !p.conf.length && !p.avoid.filter(Boolean).length) h += '<p class="muted sm" style="margin:10px 0 0">No entry steps or rules yet. Add them any time with Edit plan.</p>';
     if (p.steps.filter(Boolean).length) h += '<h4>Steps</h4><ol>' + p.steps.filter(Boolean).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ol>';
     if (p.conf.length) h += '<h4>Confluences</h4><ul>' + p.conf.map((c) => { const l = confLabel(c); return '<li><b>' + esc(l.name) + '</b>' + (c.required ? ' (must-have)' : '') + (l.v ? ': ' + esc(l.v) : '') + (c.why ? '<div class="muted sm">Why: ' + esc(c.why) + '</div>' : '') + '</li>'; }).join('') + '</ul>';
@@ -485,14 +533,13 @@
       const err = validateStep();
       if (err) { toast(err); return; }
       if (wStep < 4) { wStep++; renderWizard(); window.scrollTo(0, 0); return; }
-      finishWizard();
+      finishWizard(true);
     };
   }
   function collect() {
     const g = (id) => document.getElementById(id);
     if (g('w_name')) W.name = g('w_name').value.trim();
     if (g('w_mkt')) W.market = g('w_mkt').value.trim() || W.market;
-    if (g('w_bal')) W.balance = Math.max(100, +g('w_bal').value || 1000);
     if (g('r_pct')) { W.risk.pct = +g('r_pct').value; W.risk.minRR = +g('r_rr').value; W.risk.maxTrades = Math.max(1, Math.floor(+g('r_max').value || 1)); W.risk.dailyLoss = +g('r_dl').value; }
   }
   function validateStep() {
@@ -512,15 +559,17 @@
     }
     return null;
   }
-  function finishWizard() {
+  // asked: every plan question was answered, so end with the class the plan points to (unless the class is already locked).
+  function finishWizard(asked) {
     W.steps = W.steps.map((s) => s.trim()).filter(Boolean);
     W.avoid = W.avoid.map((s) => s.trim()).filter(Boolean);
     const editing = W._editing; delete W._editing;
     P.plan = W; W = null;
     if (!editing) P.session = null;
-    saveP(); S = P.session; if (editing) toast('Plan saved');
+    saveP(); S = P.session; const ask = asked && !clsLocked(); if (editing && !ask) toast('Plan saved');
     showTab('replay');
-    if (!editing && !P.set.tourDone) setTimeout(tour, 500);
+    const next = () => { if (!editing && !P.set.tourDone) setTimeout(tour, 500); };
+    if (ask) expectedSheet(next); else next();
   }
 
   // ---------- shell ----------
@@ -1472,7 +1521,7 @@
       '</div>';
     $('#view').innerHTML = h;
     $('#q_swap').onclick = () => { if (!open) { toast('Clear the rank ' + q.rank + ' main quests first'); return; } qFill = !fill; renderBoard(); window.scrollTo(0, 0); };
-    $('#q_cls').onclick = classSheet;
+    $('#q_cls').onclick = () => classSheet();
     // Players from before classes existed get the question once; after that the button by the rank is enough.
     if (!className() && !P.set.clsAsked && !document.querySelector('#modal.on')) { P.set.clsAsked = true; saveP(); classSheet(); }
     $('#q_looks').onclick = () => { setPage = 'looks'; showTab('settings'); };
@@ -5524,7 +5573,25 @@
     bindLooks($('.lkcard'));
     $('#p_unstick').onclick = () => { resetMovables(); toast('Panels reset'); };
     settingsNav();
-    $('#p_reset').onclick = () => { modal('<h3>Reset everything?</h3><p>Deletes your plan, XP and journal on this device.</p><div class="tbtns"><button class="ghost2" id="rs_n">Cancel</button><button class="sell" id="rs_y">Delete</button></div>'); $('#rs_n').onclick = closeModal; $('#rs_y').onclick = () => { localStorage.removeItem(KEY); localStorage.removeItem(IKEY); location.reload(); }; };
+    $('#p_reset').onclick = resetSheet;
+  }
+  // Full reset, the only way to change a locked class. Signed in, the cloud copy is replaced too (otherwise it would load straight back),
+  // and the cloud goes first: if that fails, nothing is deleted anywhere. The nickname and sign-up answers stay, like the login.
+  function resetSheet() {
+    const st = window.Sync && Sync.resetState ? Sync.resetState() : 'out';
+    modal('<h3>Reset everything?</h3><p>Deletes your plan, journal, gold, rank, class and settings ' + (st === 'out' ? 'on this device' : 'on this device and in your cloud account') + '. This cannot be undone.</p>' +
+      (st === 'out' ? '' : '<p class="muted sm">Your login and Premium stay.</p>') + '<p class="sm dn" id="rs_t"></p><div class="tbtns"><button class="ghost2" id="rs_n">Cancel</button><button class="sell" id="rs_y">Delete</button></div>');
+    $('#rs_n').onclick = closeModal;
+    $('#rs_y').onclick = async () => {
+      if (st === 'out') { frozen = true; localStorage.removeItem(KEY); localStorage.removeItem(IKEY); location.reload(); return; }
+      if (st === 'wait') { $('#rs_t').textContent = 'Connect to the internet first, so your cloud copy can be reset too.'; return; }
+      $('#rs_y').disabled = $('#rs_n').disabled = true; $('#rs_t').textContent = 'Resetting\u2026';
+      const N = newProfile(), pr = Object.assign({}, P.profile); delete pr.cls; delete pr.clsLock;
+      N.plan = Object.assign(defaultPlan(), { name: P.plan.name, steps: [], avoid: [], level: P.plan.level }); N.profile = pr; N.set = { tf: 15, speed: 0, tourDone: true }; N._m = N.resetAt = Date.now();
+      const err = await Sync.resetCloud(N);
+      if (err) { if ($('#rs_t')) { $('#rs_t').textContent = 'Nothing was deleted: ' + err; $('#rs_y').disabled = $('#rs_n').disabled = false; } return; }
+      frozen = true; localStorage.setItem(KEY, JSON.stringify(N)); localStorage.removeItem(IKEY); location.reload();
+    };
   }
   function showImg(i) {
     const a = loadImgs(); if (!a[i]) return;
