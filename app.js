@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.96.1', BUILD = 'gr-v183';
+  const APP_VERSION = '0.97.0', BUILD = 'gr-v184';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1050,6 +1050,14 @@
       fail: 'WR drops by 10% or more after getting the 5 winning trades',
       win: (n, gold) => 'Thank you for your help in managing the forest! ' + (n ? 'You even got ' + n + ' more kill' + (n === 1 ? '' : 's') + ' than needed, thus getting a reward of ' + gold + ' bonus gold! ' : '') + 'Thank you for your help, trader of the future!',
       lose: 'You didn\'t take your fatigue into account and got swarmed by goblins! Have that in mind next time!' },
+    // A fight in phases, rules and tracking under "the Goblin Shaman" below. deep: how far towards the stop price must go in the finishing blow.
+    { id: 'shaman', cat: 'vari', rank: 'D', stars: 2, title: 'The Goblin Shaman', k: 'shaman', p: { traps: 2, curses: 3, deep: 0.5 },
+      story: 'The enemy\'s goblin shaman is casting curses upon our main army! Go help your nation by slaying the problematic evil! Be careful, it specializes in curses and traps, so you need a multitude of skills in order to outsmart it and slay it. You will need to disarm 2 traps, evade 3 curses and deal the finishing blow to the back of its neck! You got this{name}!',
+      details: ['Load up your own MT5 data, as that is the most accurate path to learning your targeted market.', 'Can be executed on any type of account and journal system.',
+        'Traps: Close losing trades before hitting SL. If it goes to TP after manual close, it doesn\'t count. Learn to read the chart, not guess.',
+        'Curses: If a setup is available but something is stopping you, write a quick note on what it is, connect it to an entry drawing and see if you were correct. All evasions count, even if the trade goes to TP. Trust your judgement, as it is better to lose out on winning money than losing money.',
+        'Finishing blow: After clearing the other conditions, get a winning trade that goes at least halfway into SL but you keep holding instead of closing, writing a quick note on why and connecting it to the entry drawing, after which the trade needs to hit TP.'],
+      fail: 'You widen your stop on any trade' },
   ];
   const QROWS = {
     disc: {
@@ -1123,6 +1131,7 @@
       case 'profit': return ['Make ' + p.pct + '% profit on your Practice account.', ['Trade on your Practice account.', 'Risk ' + p.cap + '% or less on every trade.'], 'You risk more than ' + p.cap + '% on a trade.'];
       case 'ground': return ['Open a $100 live account. Through any means, get a 10% payout on a $200k funded account.', ['Open a new $100 live account after accepting.', 'Open a new funded prep account of $200k or more.', 'Take one payout of at least 10% of its size ($20,000 on $200k).'], 'Your $200k funded account breaks a rule.'];
       case 'rr': return ['Win ' + plTxt(n, 'trade') + ' of ' + p.R + 'R or more.', ['R is the profit divided by what you risked.']];
+      case 'shaman': return ['', []]; // always has its own story and details
       case 'strike': return ['Win ' + plTxt(n, 'trade') + ' with an RR bigger than 1:' + p.R + ', on plan, with every box ticked.', ['Pick "After every trade" when the session asks how you journal.', 'One trade has to do it all: close with a profit of more than ' + p.R + ' times what you risked, follow your plan, and have every checklist box ticked. Optional confluences can stay empty.', 'Missed? Try again on the next trade.']];
       case 'upsize': return [plTxt(n, 'trade') + ' in a row without raising your risk after a loss.', ['After a losing trade, the next trade risks the same % or less.'], 'You raise your risk right after a loss.'];
       case 'rnote': return ['Write ' + plTxt(n, 'trade review') + ' of ' + p.len + '+ characters.', [JT, 'The "What did you do well?" box must have ' + p.len + ' characters or more.']];
@@ -1252,6 +1261,93 @@
     L.forEach((h, i) => { if (h.pnl > 0) { wins++; if (h.onplan) ears++; } if (ears >= n && !at) at = { wr: wins / (i + 1) * 100 }; });
     const wr = L.length ? wins / L.length * 100 : 0, bad = !!at && at.wr - wr >= d.p.drop - 1e-9;
     return { ears, at, wr, bad, extra: Math.max(0, ears - n) };
+  }
+  // ---- the Goblin Shaman ----
+  // x.tr, x.cu: traps and curses done. x.w: what still waits for price: a trap (k 't', losing trade closed by hand) or a curse (k 'c', setup with a note that was not traded).
+  // A trap counts when price reaches the avoided stop before the target. A curse counts at either one. x.tid: last trade opened since accepting.
+  // x.b: the finishing blow on that trade: deep = price got p.deep of the way to the stop, note = reason written after that, tp = the target back then.
+  const shReady = (x, p) => (x.tr || 0) >= p.traps && (x.cu || 0) >= p.curses;
+  const shOn = () => (S && P.quest && P.quest.act ? P.quest.act.filter((x) => { const d = qDef(x.id); return d && d.k === 'shaman'; }) : []);
+  const shWait = (x, k) => (x.w || []).filter((w) => !w.ok && (!k || w.k === k)).length;
+  const shIn = (w, px) => (px - w.sl) * (px - w.tp) < 0;
+  const shDraw = (d) => ({ dir: d.type === 'longpos' ? 1 : -1, en: d.pts[0].p, tp: d.pts[1].p, sl: d.pts[2].p });
+  // Taking the stop off, or putting it back further away, is widening it too.
+  const shWide = (t) => t.widened || (t.sl0 != null && (t.sl == null || t.dir * (t.sl0 - t.sl) > 1e-9));
+  const shSoon = (m) => setTimeout(() => toast(m), 2300); // after the message about the trade itself
+  function shHit(x, p, w, why) {
+    w.ok = 1; const trap = w.k === 't';
+    if (trap && why === 'TP') return 'Price hit the target, so this trap does not count';
+    if (trap) { if ((x.tr || 0) >= p.traps) return ''; x.tr = (x.tr || 0) + 1; } else { if ((x.cu || 0) >= p.curses) return ''; x.cu = (x.cu || 0) + 1; }
+    return (trap ? 'Trap disarmed (' + x.tr + '/' + p.traps + ')' : 'Curse evaded (' + x.cu + '/' + p.curses + '). ' + (why === 'SL' ? 'You were right, it hit the stop' : 'It hit the target, still counts')) + (shReady(x, p) ? '. Time for the finishing blow' : '');
+  }
+  // One new candle. Returns true when the finishing blow just got deep enough, so the replay can stop for the note.
+  function shBar(x) {
+    const p = qDef(x.id).p, t = S.open, b = x.b; let msg = '';
+    if (x.w && x.w.length) x.w.forEach((w) => {
+      if (w.ok || w.vid !== S.vid) return;
+      if (!w.in) { if (shIn(w, E.close(S.cur))) w.in = 1; return; }
+      const r = E.stepTrade(w, S.cur); if (r) msg = shHit(x, p, w, r.reason) || msg;
+    });
+    if (msg) { toast(msg); qPins(); }
+    if (!t || !b || t.id !== x.tid) return false;
+    if (b.deep) { if (b.tp == null) b.tp = t.tp; return false; }
+    const st = t.sl0 != null ? t.sl0 : t.sl, c = E.bar(S.cur); if (st == null) return false;
+    if (t.dir * (t.entry - (t.dir > 0 ? c.l : c.h)) < p.deep * t.dir * (t.entry - st) - 1e-9 || t.dir * (t.entry - st) <= 0) return false;
+    b.deep = 1; b.tp = t.tp; qPins(); return true;
+  }
+  function shOpen(x, p) {
+    const t = S && S.open; if (!t) return;
+    x.tid = t.id; x.b = shReady(x, p) ? {} : null;
+    x.w = (x.w || []).filter((w) => w.ok || w.k !== 'c' || w.dir !== t.dir || !shIn(w, t.entry)); // traded after all, so not an evasion
+  }
+  // Returns true when the quest ended.
+  function shTrade(x, p, t) {
+    if (t.id !== x.tid) return false; // opened before the quest was accepted
+    if (shWide(t)) { qFail(x); return true; }
+    const b = x.b; x.b = null;
+    if (b && b.deep && b.note && t.reason === 'TP' && t.pnl > 0 && (b.tp == null || t.dir * (t.tp - b.tp) > -1e-9)) { qComplete(x); return true; }
+    if (t.reason !== 'MANUAL' || t.pnl >= 0 || (x.tr || 0) >= p.traps) return false;
+    const sl = t.sl0 != null ? t.sl0 : t.sl;
+    if (sl == null || !t.tp) { shSoon('A trap needs a stop and a target on the trade'); return false; }
+    (x.w = x.w || []).push({ k: 't', vid: S.vid, dir: t.dir, en: t.entry, sl, tp: t.tp, in: 1 }); shSoon('Trap set. It counts if price reaches your stop first');
+    return false;
+  }
+  // A quick note was connected to a long/short drawing. Returns what to tell the player.
+  function shNote(x, p, d) {
+    const w = Object.assign({ k: 'c', vid: S.vid, a: d.pts[0].t }, shDraw(d)), t = S.open;
+    if (t && t.dir === w.dir && shIn(w, t.entry)) {
+      if (!x.b || t.id !== x.tid) return 'You are in this trade, so it is not an evasion';
+      if (!x.b.deep) return 'Write it once price is halfway to your stop';
+      x.b.note = 1; return 'Now hold until the target';
+    }
+    if ((x.cu || 0) >= p.curses) return '';
+    if ((S.hist || []).some((h) => h.dir === w.dir && h.t0 * 60 >= w.a && shIn(w, h.entry))) return 'You traded this setup, so it is not an evasion';
+    if ((x.w || []).some((o) => o.k === 'c' && o.vid === w.vid && o.dir === w.dir && Math.abs(o.en - w.en) <= Math.abs(w.en - w.sl) / 4 && (!o.ok || o.a === w.a))) return 'This setup already has its note';
+    w.in = shIn(w, E.close(S.cur)) ? 1 : 0; (x.w = x.w || []).push(w); return 'Play on to see if you were right';
+  }
+  // The session is over: look further down the chart for everything that was still waiting.
+  function shEnd(x, p) {
+    const L = (x.w || []).filter((w) => !w.ok && w.vid === S.vid), out = [], end = Math.min(E.n() - 1, S.cur + 20000);
+    L.forEach((w) => { for (let i = S.cur + 1; i <= end; i++) { if (!w.in) { if (shIn(w, E.close(i))) w.in = 1; continue; } const r = E.stepTrade(w, i); if (r) { const m = shHit(x, p, w, r.reason); if (m) out.push(m); return; } } out.push((w.k === 't' ? 'A trap' : 'A curse') + ' was never decided by price, so it does not count'); });
+    x.w = []; x.b = null;
+    if (out.length) pushAlert({ kind: 'info', title: qDef(x.id).title, html: '<p>What price did after your session:</p><ul>' + out.map((m) => '<li>' + m + '</li>').join('') + '</ul>' });
+  }
+  function shHint(x, p) {
+    const n = shWait(x), b = x.b;
+    if (!shReady(x, p)) return n ? n + ' waiting on price' : '';
+    return !b ? 'Open your final trade' : !b.deep ? 'Hold halfway to your stop' : !b.note ? 'Write why you are holding' : 'Now hit your target';
+  }
+  const shParts = (x, p) => [['Traps', x.tr || 0, p.traps], ['Curses', x.cu || 0, p.curses], ['Finishing blow', 0, 0]];
+  // The counter on the chart. Shown while the quest is pinned; can be dragged.
+  function shHud() {
+    const wrap = $('#chartwrap'), x = wrap && shOn().find((y) => y.pin); let el = $('#qhud');
+    if (!x) { if (el) el.remove(); return; }
+    const d = qDef(x.id), rd = shReady(x, d.p), hint = shHint(x, d.p);
+    if (!el) { el = document.createElement('div'); el.id = 'qhud'; el.className = 'qhud'; el.innerHTML = '<div class="grip" title="Drag to move">' + UI.grip + '</div><button></button>'; wrap.appendChild(el); bindGrip(el.querySelector('.grip'), el, 'hud'); }
+    const bt = el.querySelector('button'); bt.title = d.title;
+    bt.innerHTML = '<span class="qhr">' + shParts(x, d.p).map((z) => '<span class="' + (z[2] ? (z[1] >= z[2] ? 'ok' : '') : rd ? 'now' : 'off') + '">' + z[0] + (z[2] ? ' <b>' + z[1] + '/' + z[2] + '</b>' : '') + '</span>').join('') + '</span>' + (hint ? '<em>' + hint + '</em>' : '');
+    bt.onclick = () => { pause(); questSheet(d); };
+    placeMovable('hud');
   }
   const qSessHist = () => (S && S.jmode === 'trade' ? S.hist : []);
   // A failed or dropped main quest is back at the player's next local midnight (Adrian 2026-12-28), filler after 24 hours.
@@ -1430,6 +1526,7 @@
       case 'sess': { const m = x.m || {}, v = QSES.map((s) => Math.min(n, m[s] || 0)); return { f: v.reduce((a, b) => a + b, 0) / (3 * n), txt: 'Asia ' + v[0] + ', London ' + v[1] + ', NY ' + v[2] + ' of ' + n }; }
       case 'accts': { const m = x.m || {}, v = QACC.map((a) => Math.min(n, m[a[0]] || 0)); return { f: v.reduce((a, b) => a + b, 0) / (3 * n), txt: v.join(' / ') + ' of ' + n + ' each' }; }
       case 'ears': { const g = qEars(d, x, qSessHist()); return { f: Math.min(1, g.ears / n), txt: g.ears > n ? g.ears + ' ears (' + g.extra + ' extra)' : g.ears + ' of ' + n + ' ears' }; }
+      case 'shaman': { const b = x.b || {}, v = (x.tr || 0) + (x.cu || 0) + (b.deep ? 1 : 0) + (b.note ? 1 : 0); return { f: v / (p.traps + p.curses + 3), txt: shParts(x, p).map((z) => z[0] + (z[2] ? ' ' + z[1] + '/' + z[2] : '')).join(', ') }; }
       case 'tfs': case 'inds': return of((x.set || []).length);
       case 'active': return of((x.set || []).length, 'days');
       case 'days': return of(c, 'days');
@@ -1467,6 +1564,12 @@
       if (d.main && (type === 'open' || type === 'trade') && qWorks(d, x, a)) x.go = 1;
       const done = () => qComplete(x), brk = () => { if (d.fail) { qFail(x); return 1; } x.c = 0; return 0; };
       const hit = (v) => { x.c = (x.c || 0) + (v == null ? 1 : v); if (x.c >= p.n) { done(); return 1; } return 0; };
+      if (d.k === 'shaman') {
+        if (type === 'open') shOpen(x, p);
+        else if (type === 'trade' && t) { if (shTrade(x, p, t)) return; }
+        else if (type === 'note' && o.draw) { const m = shNote(x, p, o.draw); if (m) toast('Note connected. ' + m); }
+        else if (type === 'session' && S) shEnd(x, p);
+      }
       if (type === 'trade' && t) {
         if (d.k === 'profit' && a && a.demo) { if ((t.riskPct || 0) > p.cap + 1e-9) { qFail(x); return; } x.pnl += t.pnl; if (x.base > 0 && x.pnl / x.base >= p.pct / 100 - 1e-9) done(); }
         else if (d.k === 'widen') { if (t.widened) brk(); else hit(); }
@@ -1543,6 +1646,7 @@
   // Replay top bar: pinned bounties live in a small menu under the board icon (v0.65.3), so the bar never overflows.
   // Tapping the icon opens/closes the menu (a count badge shows how many are pinned); the board opens from its last row.
   function qPins() {
+    shHud();
     const el = $('#qpins'); if (!el) return;
     const L = ((P.quest && P.quest.act) || []).filter((x) => x.pin).sort((a, b) => b.pin - a.pin).slice(0, QSLOTS);
     const cnt = $('#qcount'); if (cnt) cnt.textContent = L.length;
@@ -1585,6 +1689,11 @@
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
       if (d.k === 'strike' && x.last) h += '<p class="qlast">Your last try</p><ul class="qsteps">' + ['RR bigger than 1:' + d.p.R, 'Plan followed', 'Every box ticked'].map((s, i) => '<li class="' + (x.last[i] ? 'ok' : '') + '">' + s + '</li>').join('') + '</ul>';
       if (d.k === 'ears') { const g = qEars(d, x, qSessHist()), pc = (v) => Math.round(v) + '%'; h += '<p class="qlast">' + (g.at ? 'Since ear ' + d.p.n + ': win rate ' + pc(g.at.wr) + ' to ' + pc(g.wr) : 'All ' + d.p.n + ' ears have to come from one session.') + '</p>'; }
+      if (d.k === 'shaman') {
+        const b = x.b || {}, rd = shReady(x, d.p), wt = (k) => { const n = shWait(x, k); return n ? ' (' + n + ' waiting on price)' : ''; };
+        h += '<ul class="qsteps">' + [['Traps disarmed: ' + (x.tr || 0) + ' of ' + d.p.traps + wt('t'), (x.tr || 0) >= d.p.traps], ['Curses evaded: ' + (x.cu || 0) + ' of ' + d.p.curses + wt('c'), (x.cu || 0) >= d.p.curses]]
+          .concat(rd ? [['Finishing blow: price halfway to your stop', b.deep], ['Finishing blow: note on why you hold', b.note], ['Finishing blow: target hit', 0]] : [['Finishing blow', 0]]).map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
+      }
       if (d.k === 'ground') h += '<ul class="qsteps">' + [['$100 live account opened', x.live], ['$200k funded account opened', x.fund], ['Funded stage reached', x.funded], ['10% payout taken', 0]].map((s) => '<li class="' + (s[1] ? 'ok' : '') + '">' + s[0] + '</li>').join('') + '</ul>';
     }
     h += '</div>';
@@ -2366,7 +2475,12 @@
     if (l <= 0) return HIST[0].time + l * step;
     const lo = Math.floor(l); return HIST[lo].time + (l - lo) * (HIST[lo + 1].time - HIST[lo].time);
   }
-  const xl = (l) => chart.timeScale().logicalToCoordinate(l);
+  // The chart only knows whole candles (anything between two gives 0), so points between them are worked out here.
+  // Needed when a drawing made on a small timeframe is shown on a bigger one.
+  const xl = (l) => {
+    const ts = chart.timeScale(), f = Math.floor(l + 1e-6), a = ts.logicalToCoordinate(f); if (l - f < 1e-6 || a == null) return a;
+    const b = ts.logicalToCoordinate(f + 1); return b == null ? a : a + (b - a) * (l - f);
+  };
   const yp = (p) => series.priceToCoordinate(p);
   const proj = (pt) => { const x = xl(t2l(pt.t)), y = yp(pt.p); return (x == null || y == null) ? null : { x, y }; };
   function unproj(x, y, snap) {
@@ -2670,11 +2784,12 @@
     if (!o.show && !e.sel && !(mx != null && mx >= x0 && mx <= x1 && my >= Math.min(yt, ys) && my <= Math.max(yt, ys))) return;
     const D = E.DEC, off = (p) => Math.abs(p - st.en), pc = (p) => Math.abs(pctOf(st.en, p)).toFixed(2) + '%', tk = (p) => Math.round(off(p) * E.SC), q = st.qty.toFixed(st.qd), sg = (v) => (v > 0 ? '+' : '') + fmt(v);
     const line = (n, p, amt) => (o.cmp ? off(p).toFixed(D) + ' (' + pc(p) + ') ' + fmt(amt) : n + ': ' + off(p).toFixed(D) + ' (' + pc(p) + ') ' + tk(p) + ', Amount: ' + fmt(amt));
-    const pl = st.pnl == null ? null : sg(st.pnl), done = st.status === 'open' ? 'Open P&L: ' : 'Closed P&L: ';
+    const pl = st.pnl == null ? null : sg(st.pnl), nt = String(d.note || '').replace(/\s+/g, ' '), done = st.status === 'open' ? 'Open P&L: ' : 'Closed P&L: ';
     const mid = o.cmp ? [(pl == null ? '--' : pl) + ' ~ ' + q, st.rr.toFixed(2)] : [(pl == null ? 'Not filled yet' : done + pl) + ', Qty: ' + q + ' lots', 'Risk/Reward Ratio: ' + st.rr.toFixed(2)];
     const cx = x0 + w / 2, up = yt < ys, half = (o.fs + 8) / 2 + 4;
     posTag(c, [line('Target', st.tp, st.acct + st.reward)], cx, yt + (up ? -half : half), o.tc, o, e.pw);
     posTag(c, [line('Stop', st.sl, st.acct - st.risk)], cx, ys + (up ? half : -half), o.sc, o, e.pw);
+    if (nt) posTag(c, ['Note: ' + (nt.length > 44 ? nt.slice(0, 42) + '...' : nt)], cx, Math.max(yt, ys) + half * 3, '#434956', o, e.pw);
     posTag(c, mid, cx, y, st.pnl == null || Math.abs(st.pnl) < 0.005 ? '#434956' : st.pnl > 0 ? o.tc : o.sc, o, e.pw);
   }
   // Centred label. Slides sideways to stay readable near the chart's edges while its box is still in view.
@@ -2837,6 +2952,7 @@
   const selDraw = () => (dTool === 'cur' && dSel != null && S && S.draws ? S.draws[dSel] || null : null);
   let deFor = null, dePop = '', dTap = null; // dTap: where the chart was last pressed
   function drawEdit() {
+    noteLinks();
     const wrap = $('#chartwrap'); let el = $('#dedit'); const d = wrap ? selDraw() : null;
     if (!d) { if (el) el.remove(); closeDePop(); deFor = null; return; }
     if (!el) { el = document.createElement('div'); el.id = 'dedit'; el.className = 'dedit'; wrap.appendChild(el); }
@@ -2844,7 +2960,7 @@
     const b = (k, t, ic, cls) => '<button class="ib' + (cls ? ' ' + cls : '') + (dePop === k ? ' act' : '') + '" data-de="' + k + '" title="' + t + '" aria-label="' + t + '">' + ic + '</button>';
     el.innerHTML = '<div class="grip" data-grip="edit" title="Drag to move">' + UI.grip + '</div>' +
       (pos ? '<button class="detr" data-de="order">Trade</button>' + b('tc', 'Target color', '<span class="dsw" style="--c:' + posO(d).tc + '"></span>') + b('sc', 'Stop color', '<span class="dsw" style="--c:' + posO(d).sc + '"></span>') : b('col', 'Color', '<span class="dcb">' + UI.pencil + '<i style="background:' + col + '"></i></span>') + b('w', 'Line width', lineSvg(Math.min(w, 4), 0)) + b('ls', 'Line style', lineSvg(2, ls === 0 ? 1 : ls))) +
-      (TEXTY[d.type] ? b('txt', 'Edit text', UI.text) : '') +
+      (pos ? b('note', d.note ? 'Add another note' : 'Connect a quick note', UI.note, d.note ? 'on' : '') : '') + (TEXTY[d.type] ? b('txt', 'Edit text', UI.text) : '') +
       b('set', 'Settings', UI.sliders) + '<span class="sep"></span>' +
       b('lock', d.lock ? 'Unlock' : 'Lock', d.lock ? UI.lock : UI.unlock, d.lock ? 'on' : '') + b('clone', 'Clone', UI.clone) + b('del', 'Delete', UI.trash, 'dn');
     el.querySelectorAll('[data-de]').forEach((x) => (x.onclick = (e) => { e.stopPropagation(); editAct(x.dataset.de, d); }));
@@ -2857,6 +2973,7 @@
     closeDePop();
     if (k === 'txt') { const t = askText(d.text); if (t) { d.text = t; commitEdit(); } }
     else if (k === 'order') orderFromDraw(d);
+    else if (k === 'note') noteOn(d);
     else if (k === 'set') (isPos(d) ? openPosSet : openDrawSet)(d);
     else if (k === 'lock') { d.lock = !d.lock; if (d.lock) dGrab = false; setOvMode(); commitEdit(); toast(d.lock ? 'Locked in place' : 'Unlocked'); }
     else if (k === 'clone') cloneSel();
@@ -2905,7 +3022,7 @@
   document.addEventListener('pointerdown', (e) => { if (dePop && !e.target.closest('#depop,#dedit')) closeDePop(); }, true);
   function cloneSel() {
     const d = selDraw(); if (!d) return;
-    const c = JSON.parse(JSON.stringify(d)); delete c.lock;
+    const c = JSON.parse(JSON.stringify(d)); delete c.lock; delete c.note;
     c.pts = c.pts.map((q) => ({ t: l2t(t2l(q.t) + 4), p: q.p }));
     S.draws.push(c); dSel = S.draws.length - 1; saveP(); setDirty(); drawTb(); toast('Copy added');
   }
@@ -3083,7 +3200,7 @@
 
   // ---- movable islands ----
   function placeMovable(key) {
-    const el = key === 'fav' ? $('#favis') : key === 'note' ? $('#qnote') : key === 'edit' ? $('#dedit') : key === 'op' ? $('#opanel') : $('.island'), wrap = $('#chartwrap'); if (!el || !wrap) return;
+    const el = key === 'fav' ? $('#favis') : key === 'note' ? $('#qnote') : key === 'hud' ? $('#qhud') : key === 'edit' ? $('#dedit') : key === 'op' ? $('#opanel') : $('.island'), wrap = $('#chartwrap'); if (!el || !wrap) return;
     const p = P.set && P.set.pos && P.set.pos[key]; if (!p) return;
     const W = wrap.clientWidth, H = wrap.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
     if (!W || !H) return; // layout not settled yet; a pending resize-observer pass will place it
@@ -3099,10 +3216,10 @@
   function watchMovables() {
     const wrap = $('#chartwrap'); if (!wrap) return;
     if (movableRO) { try { movableRO.disconnect(); } catch (e) {} }
-    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note', 'op'].forEach(placeMovable); { const d = selDraw(); if (d) placeEdit(d); } fitMargins(); });
+    movableRO = new ResizeObserver(() => { ['isl', 'fav', 'note', 'op', 'hud'].forEach(placeMovable); { const d = selDraw(); if (d) placeEdit(d); } fitMargins(); });
     movableRO.observe(wrap);
   }
-  function resetMovables() { if (P.set) delete P.set.pos; saveP(); ['.island', '#favis', '#qnote', '#opanel'].forEach((s) => { const el = $(s); if (el) el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; }); }
+  function resetMovables() { if (P.set) delete P.set.pos; saveP(); ['.island', '#favis', '#qnote', '#opanel', '#qhud'].forEach((s) => { const el = $(s); if (el) el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; }); }
   function bindGrip(g, el, key) {
     if (!g) return; let st = null;
     g.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); const r = el.getBoundingClientRect(); st = { dx: e.clientX - r.left, dy: e.clientY - r.top }; try { g.setPointerCapture(e.pointerId); } catch (x) {} };
@@ -3454,27 +3571,44 @@
     };
   }
 
+  // Quick notes can be connected to a long/short drawing. qnD = the drawing the open note is connected to.
+  let qnD = null, qnSel = null;
+  const qnText = (d) => (d.type === 'longpos' ? 'Long ' : 'Short ') + d.pts[0].p.toFixed(E.DEC);
+  function noteLinks() {
+    const box = $('#qn_lk'); if (!box || !S) return;
+    const L = (S.draws || []).filter(isPos).reverse().slice(0, 12), sel = selDraw();
+    if (sel !== qnSel) { qnSel = sel; if (sel && isPos(sel)) qnD = sel; } // tapping a drawing while writing connects it
+    if (qnD && !L.includes(qnD)) qnD = null;
+    box.hidden = !L.length; if (!L.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="qnch"><span>Connect to</span>' + L.map((d, i) => '<button data-qk="' + i + '" class="' + (d === qnD ? 'on' : '') + '">' + qnText(d) + '</button>').join('') + '</div><button class="qnsv">Save</button>';
+    box.querySelectorAll('[data-qk]').forEach((b) => (b.onclick = () => { const d = L[+b.dataset.qk]; qnD = qnD === d ? null : d; noteLinks(); }));
+    box.querySelector('.qnsv').onclick = () => { const ta = $('#qn_ta'); if (!ta.value.trim()) { toast('Write the note first'); ta.focus(); return; } closeNote(); };
+  }
   function saveQNote(text) {
     const t = String(text || '').trim(); if (!t || !S) return false;
-    const n = { t: E.t(S.cur), px: E.close(S.cur), text: t, at: Date.now(), vid: S.vid, g: 1 };
-    S.notes = S.notes || []; S.notes.push(n); P.qnotes = P.qnotes || []; P.qnotes.push(n); if (P.qnotes.length > 1000) P.qnotes.shift(); saveP(); qEvent('note'); return true;
+    const n = { t: E.t(S.cur), px: E.close(S.cur), text: t, at: Date.now(), vid: S.vid, g: 1 }, d = qnD && (S.draws || []).includes(qnD) ? qnD : null;
+    if (d) { n.d = shDraw(d); d.note = t; setDirty(); }
+    S.notes = S.notes || []; S.notes.push(n); P.qnotes = P.qnotes || []; P.qnotes.push(n); if (P.qnotes.length > 1000) P.qnotes.shift(); saveP(); toast(d ? 'Note connected' : 'Note saved'); qEvent('note', { draw: d }); return true;
   }
   function closeNote() {
     const el = $('#qnote'); if (!el) return; const ta = $('#qn_ta');
-    if (ta && saveQNote(ta.value)) toast('Note saved');
-    el.remove(); const b = $('#c_note'); if (b) b.classList.remove('on');
+    if (ta) saveQNote(ta.value);
+    qnD = null; el.remove(); const b = $('#c_note'); if (b) b.classList.remove('on');
+  }
+  function noteOn(d) { // the note button on a drawing's toolbar
+    if (!$('#qnote')) toggleNote(); qnD = d; noteLinks(); const ta = $('#qn_ta'); if (ta) ta.focus();
   }
   function toggleNote() {
     if (!S) return; if ($('#qnote')) { closeNote(); return; }
     const wrap = $('#chartwrap'); if (!wrap) return;
     const el = document.createElement('div'); el.id = 'qnote'; el.className = 'qnote';
-    el.innerHTML = '<div class="grip" title="Drag to move">' + UI.grip + '</div><textarea id="qn_ta" rows="4" placeholder="Note. Enter saves, Shift+Enter new line, Esc closes"></textarea>';
-    wrap.appendChild(el); const b = $('#c_note'); if (b) b.classList.add('on');
+    el.innerHTML = '<div class="grip" title="Drag to move">' + UI.grip + '</div><textarea id="qn_ta" rows="4" placeholder="Note. Enter saves, Shift+Enter new line, Esc closes"></textarea><div class="qnlk" id="qn_lk" hidden></div>';
+    wrap.appendChild(el); qnD = qnSel = null; noteLinks(); const b = $('#c_note'); if (b) b.classList.add('on');
     bindGrip(el.querySelector('.grip'), el, 'note'); placeMovable('note');
     const ta = $('#qn_ta');
     ta.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (saveQNote(ta.value)) { ta.value = ''; ta.placeholder = 'Saved. Next note...'; } }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const lk = !!qnD; if (saveQNote(ta.value)) { ta.value = ''; if (lk) { closeNote(); return; } ta.placeholder = 'Saved. Next note...'; } }
       else if (e.key === 'Escape') { e.preventDefault(); closeNote(); }
     });
     ['pointerdown', 'wheel'].forEach((ev) => ta.addEventListener(ev, (e) => e.stopPropagation()));
@@ -3827,28 +3961,29 @@
   }
   const wAcc = { dy: 0, shift: false, raf: 0 };
   let trimView = null;
-  function setDataKeep() { const v = trimView || captureView(); trimView = null; mainSet(); if (v) applyView(v); }
+  function setDataKeep() { const v = trimView || captureView(); trimView = null; mainSet(); updateInd(); if (v && v.gap > -1) v.edgeT = l2t(HIST.length - 1 + v.gap); if (v) applyView(v); } // gap: keep following the newest candle
   function sync(crossed, stepped, trimmed) {
     if (!stepped || !series) return;
-    if (trimmed) setDataKeep();
-    updateInd();
+    if (trimmed) setDataKeep(); else updateInd();
   }
   function advance(n) {
-    let crossed = false, stepped = 0, trimmed = false; const tA = E.t(S.cur);
+    let crossed = false, stepped = 0, trimmed = false; const tA = E.t(S.cur), sh = shOn();
     for (let k = 0; k < n; k++) {
       if (S.cur >= E.n() - 1) { pause(); toast('End of loaded data'); break; }
       S.cur++; stepped++; applyEnv();
       S.run = E.mergeBar(S.run, S.tf, S.cur);
       const last = HIST[HIST.length - 1];
-      if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; if (HIST.length > 3000) { if (!trimView) trimView = captureView(); HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
+      if (!last || last.time !== S.run.time) { HIST.push(S.run); crossed = true; if (HIST.length > 3000) { if (!trimView) { trimView = captureView(); if (trimView) trimView.gap = t2l(trimView.edgeT) - (HIST.length - 2); } HIST.splice(0, 500); trimmed = true; } } else HIST[HIST.length - 1] = S.run;
       if (series && !trimmed) mainUpd(S.run);
       dayRoll();
+      const deep = sh.length > 0 && sh.map(shBar).some(Boolean);
       if (S.ord && !S.open && stepOrder()) { sync(crossed, stepped, trimmed); refreshHud(); flushAlerts(); return; }
       if (S.open) {
         const r = E.stepTrade(S.open, S.cur);
         if (r) { sync(crossed, stepped, trimmed); finishTrade(r.price, E.t(S.cur), r.reason); return; }
       }
       { const f = acctForce(); if (f) { sync(crossed, stepped, trimmed); finishTrade(E.close(S.cur), E.t(S.cur), f); return; } }
+      if (deep) { pause(); toast('Halfway to your stop. Write why you are holding'); break; }
     }
     sync(crossed, stepped, trimmed); newsTick(tA); refreshHud();
     flushAlerts();
@@ -5142,7 +5277,7 @@
   }
   function noteSheet(k) {
     const n = (P.qnotes || [])[k]; if (!n) return;
-    detailSheet({ title: '', sub: 'Quick note' + (n.at ? ' &middot; ' + whenIrl(n.at) : ''), body: wrapHTML({ title: 'Note to self', sub: 'Written at <em>' + fmt(n.px) + '</em>, chart time ' + fdate(n.t).slice(0, 16) + '.', extra: '<div class="dvnote">' + esc(n.text) + '</div>' }), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
+    detailSheet({ title: '', sub: 'Quick note' + (n.at ? ' &middot; ' + whenIrl(n.at) : ''), body: wrapHTML({ title: 'Note to self', sub: 'Written at <em>' + fmt(n.px) + '</em>, chart time ' + fdate(n.t).slice(0, 16) + '.', extra: '<div class="dvnote">' + esc(n.text) + '</div>' + (n.d ? '<p class="muted sm">Connected to a ' + (n.d.dir > 0 ? 'long' : 'short') + ': entry ' + [n.d.en, n.d.sl, n.d.tp].map((v) => v.toLocaleString('en-US', { maximumFractionDigits: 5 })).join(', stop ').replace(/, stop ([^ ]+)$/, ', target $1') + '</p>' : '') }), obj: n, again: () => noteSheet(k), delLabel: 'Delete note',
       del: () => { if (confirm('Delete this note?')) { P.qnotes.splice(k, 1); if (S && S.notes) S.notes = S.notes.filter((x) => x !== n && x.at !== n.at); saveP(); closeModal(); renderStats(); } } });
   }
   // Level gates for Journal & Data stats (Adrian 2026-12-18): the next locked one is shown as a hint.
@@ -5403,7 +5538,7 @@
   function setFs(on) {
     document.body.classList.toggle('fschart', on);
     const b = $('#c_fs'); if (b) { b.innerHTML = on ? UI.collapse : UI.expand; b.title = on ? 'Exit full screen' : 'Full screen'; }
-    setTimeout(() => ['isl', 'fav', 'note', 'op'].forEach(placeMovable), 60);
+    setTimeout(() => ['isl', 'fav', 'note', 'op', 'hud'].forEach(placeMovable), 60);
   }
   function toggleFs() {
     if (!fsAble()) { const on = !document.body.classList.contains('fschart'); P.set.fschart = on; saveP(); setFs(on); return; }
@@ -5827,7 +5962,7 @@
   window.addEventListener('orientationchange', () => setTimeout(applyBx, 300));
   window.addEventListener('pageshow', () => setTimeout(applyBx, 50));
   document.addEventListener('focusout', () => setTimeout(applyBx, 400));
-  window.addEventListener('resize', () => { if ($('#chartwrap')) { placeMovable('isl'); placeMovable('fav'); placeMovable('note'); } });
+  window.addEventListener('resize', () => { if ($('#chartwrap')) { placeMovable('isl'); placeMovable('fav'); placeMovable('note'); placeMovable('hud'); } });
   boot();
   // Ask the bottom-strip question once, automatically, on phones where iOS leaves the strip.
   setTimeout(() => { if (EDGE.gap && edgeAns() == null && !document.querySelector('#modal.on')) edgeTest(); }, 2500);

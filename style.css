@@ -1447,3 +1447,19 @@ button.qdone{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointe
 .btn.qhurt{background:rgba(224,50,47,.16);color:var(--dn)}
 .qrep{margin-top:12px;padding-top:10px;border-top:1px dashed var(--rul,rgba(58,42,23,.35));font-size:15px}.qrep p{margin:4px 0;overflow-wrap:anywhere}
 .qwound.qlost{border-left-color:var(--gold);background:rgba(220,180,92,.12)}
+/* ---- main quest counter on the chart + connecting a quick note to a long/short drawing (v0.97.0) ---- */
+.qhud{position:absolute;right:76px;top:52px;z-index:6;display:flex;align-items:center;background:rgba(24,27,31,.94);border:1px solid var(--line);border-radius:12px;max-width:calc(100% - 92px)}
+.qhud .grip{align-self:stretch;width:18px;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none}
+.qhud .grip svg{width:12px;height:12px}
+.qhud button{border:0;background:transparent;color:var(--tx);font:inherit;text-align:left;padding:7px 12px 7px 4px;cursor:pointer;min-width:0}
+.qhr{display:flex;gap:12px;font-size:13px;font-weight:600;white-space:nowrap}
+.qhr .ok{color:var(--up)}.qhr .now{color:var(--gold)}.qhr .off{color:var(--mut,#8a93a0)}
+.qhr b{font-variant-numeric:tabular-nums}
+.qhud em{display:block;margin-top:2px;font-style:normal;font-size:12px;color:var(--tx2)}
+.qnlk{display:flex;align-items:center;gap:6px;padding:6px;background:rgba(24,27,31,.94);border:1px solid var(--line);border-radius:10px}
+.qnlk[hidden]{display:none}
+.qnch{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;flex:1;min-width:0;scrollbar-width:none}
+.qnch span{font-size:12px;color:var(--tx2)}
+.qnlk button{flex:none;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--tx);font:inherit;font-size:12px;cursor:pointer}
+.qnlk .on,.qnlk .qnsv{background:var(--acc);border-color:var(--acc);color:var(--on-acc);font-weight:600}
+@media (max-width:760px){.qhud{right:auto;left:8px;top:104px}#chartwrap:has(.qhud) .qnote{top:164px}}
