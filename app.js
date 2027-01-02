@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.96.0', BUILD = 'gr-v182';
+  const APP_VERSION = '0.96.1', BUILD = 'gr-v183';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1231,6 +1231,13 @@
   const qWas = (a, b) => '<s class="qold">' + a + '</s> ' + b;
   const qTwice = (d, done, a, b) => (qUp(d, done) ? '<button type="button" class="q2x" aria-label="' + b + ' instead of ' + a + '. ' + qWhy(d, done) + '">' + qWas(a, '<b>' + b + '</b>') + '</button>' : b);
   const qTip = (d, done) => (qUp(d, done) ? '<span class="qtip" role="tooltip">' + qWhy(d, done) + '</span>' : '');
+  // Penalty line on a bounty: two words (Adrian), the rest times and prices open on tap or hover.
+  const qPenTxt = (d, done) => {
+    if (!d.fail) return 'None';
+    const up = qUp(d, done), v = (f) => { const a = f(false), b = f(up); return a === b ? b : qWas(a, '<b>' + b + '</b>'); };
+    const tip = 'No new bounties until you write a short report' + (!d.main ? '.' : ' and rest ' + v((u) => qRestTxt(qRest(d, u))) + '. Skip the rest for ' + v((u) => qHeal(d, u).toLocaleString('en-US')) + ' gold.' + (up ? ' Doubled, because this quest ' + (done ? 'was' : 'is') + ' one rank above yours.' : ''));
+    return '<button type="button" class="q2x" aria-describedby="q_pen"><b>' + (d.main ? 'Wounded status' : 'Short report') + '</b></button><span class="qtip" id="q_pen" role="tooltip">' + tip + '</span>';
+  };
   const qFee = (d) => Math.min(coins(), Math.round(qGold(d) * 0.1 * 100) / 100);
   const STARS = (n) => '<span class="qstars">' + '&#9733;'.repeat(n) + '<i>' + '&#9733;'.repeat(3 - n) + '</i></span>';
   function qNotify(title, html) {
@@ -1571,8 +1578,7 @@
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       (d.task ? '<p class="qtask">' + esc(d.task) + '</p>' : '') + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
       '<div class="qmeta"><span><b>Reward</b>' + (free ? '' : d.gold.toLocaleString('en-US') + ' gold') + (pts ? (free ? '' : ' &middot; ') + qTwice(d, done, d.stars, pts) + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qTwice(d, done, qXpBase(d), qXp(d, done)) + ' XP' : '') + (free ? '<br>Gold was paid the first time' : d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + (pts || qXp(d) ? qTip(d, done) : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
-      '<span><b>If you fail</b>' + (!d.fail ? 'You can\'t fail this one' : !d.main ? 'You are wounded: no new bounties until you write a short report' :
-        'You are wounded: no new bounties until you write a short report and rest ' + qTwice(d, done, qRestTxt(qRest(d, false)), qRestTxt(qRest(d, up))) + '. Skip the rest for ' + qTwice(d, done, num(qHeal(d, false)), num(qHeal(d, up))) + ' gold.' + qTip(d, done)) + '</span></div>';
+      '<span><b>Penalty</b>' + qPenTxt(d, done) + '</span></div>';
     if (rep) h += '<div class="qrep"><b>Your last report</b><p>' + esc(rep.a) + '</p><p>' + esc(rep.b) + '</p></div>';
     if (x) {
       const p = qProg(x);
@@ -1671,7 +1677,7 @@
       '<p class="muted sm qnew">' + (fill ? 'Filler gives gold and XP, no rank points. New notices in ' + qUntilMidnight() + ' (midnight).' : open ? 'Main quests give rank points. Filler gives XP.' : 'Clear ' + (left === 1 ? 'the main quest' : 'the ' + left + ' main quests') + ' at rank ' + q.rank + ' to open filler bounties.') + '</p>' +
       (fill ? '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' : '') + '<div class="qwood' + boardCls() + '"><div class="qsign">' + (fill ? 'Filler' : 'Bounty Board') + '</div>' + QRANKS.map(section).join('') +
       (vis.length + sealed.length || (fill && cf === 'all') ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div>' +
-      (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<button class="card qdone" data-q="' + d.id + '"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></button>').join('') : '') +
+      (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<button class="card qdone" data-q="' + d.id + '"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + ' <i class="qtype">' + (d.main ? 'Main' : 'Filler') + '</i></b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></button>').join('') : '') +
       '</div>';
     $('#view').innerHTML = h;
     $('#q_swap').onclick = () => { if (!open) { toast('Clear the rank ' + q.rank + ' main quests first'); return; } qFill = !fill; renderBoard(); window.scrollTo(0, 0); };
