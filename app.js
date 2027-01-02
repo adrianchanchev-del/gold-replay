@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.92.0', BUILD = 'gr-v177';
+  const APP_VERSION = '0.92.1', BUILD = 'gr-v178';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -5518,7 +5518,7 @@
     danger: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5"/>',
   };
   const setIcon = (k) => '<svg class="smic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (SET_ICON[k] || SET_ICON.about) + '</svg>';
-  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium', 'Looks': 'looks' };
+  const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium', 'Looks': 'looks' };
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
     const cards = [...pg.querySelectorAll(':scope > .card')], have = {};
@@ -5530,8 +5530,9 @@
       pg.classList.add('setmenu'); pg.classList.remove('setpage');
       const menu = document.createElement('div'); menu.className = 'smgroups';
       const prem = have.premium ? '<button class="smprem" data-sp-go="premium">' + CROWN + '<span>Retest Premium</span>' + (window.Sync && Sync.onSale && !Sync.onSale() ? '<em>' + Sync.freeTxt() + '</em>' : window.Sync && Sync.isPremium && Sync.isPremium() ? '<em class="pbadge">Active</em>' : '<em>Upgrade</em>') + chev + '</button>' : '';
-      const shown = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback' || m[0] === 'explain') && m[0] !== 'premium');
-      const row = (m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '">' + setIcon(m[0]) + '<span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>';
+      const shown = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback' || m[0] === 'explain' || m[0] === 'panels') && m[0] !== 'premium');
+      // Stuck panels is one action, so its button sits on the row itself (Adrian 2027-01-02).
+      const row = (m) => m[0] === 'panels' ? '<div class="smrow smact">' + setIcon(m[0]) + '<span>' + m[1] + '</span><button class="btn ghost sm" id="p_unstick">Put back</button></div>' : '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '">' + setIcon(m[0]) + '<span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>';
       const grouped = SET_GROUPS.flatMap((g) => g[1]), rest = shown.filter((m) => !grouped.includes(m[0]));
       menu.innerHTML = SET_GROUPS.map((g, i) => {
         const L = g[1].map((k) => shown.find((m) => m[0] === k)).filter(Boolean).concat(i === SET_GROUPS.length - 1 ? rest : []);
@@ -5539,6 +5540,7 @@
       }).join('');
       h2.after(menu);
       if (prem) menu.insertAdjacentHTML('beforebegin', prem);
+      $('#p_unstick').onclick = () => { resetMovables(); toast('Panels are back on screen'); };
       pg.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
         const k = b.dataset.spGo; if (k === 'tour') { tour(); return; } if (k === 'feedback') { feedbackSheet(); return; } if (k === 'explain') { exOpen(); return; }
         setPage = k; if (k === 'keys') kbOpen = true; renderSettings(); $('#view').scrollTop = 0;
@@ -5568,7 +5570,7 @@
       '<button class="btn ghost" id="st_ind" style="margin-top:12px">Indicators&hellip;</button></div>' +
       '<div class="card"><b>Plan pictures</b><p class="muted sm">Add a photo or screenshot of your written plan. Retest reads it on this device and drafts a checklist you can fix before it goes into your plan.</p><div class="thumbs">' + imgs.map((d, i) => '<div class="th"><img src="' + d + '" data-view="' + i + '"><button class="x" data-rmimg="' + i + '">&times;</button></div>').join('') + '</div>' +
       '<button class="btn ghost" id="p_addimg">+ Add pictures</button><input type="file" id="p_imgfile" accept="image/*" multiple hidden></div>' +
-      looksHtml() + (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() + '<div class="card"><b>Stuck panels</b><button class="btn ghost" id="p_unstick" style="margin-top:6px">Put panels back on screen</button></div>' +
+      looksHtml() + (window.Sync ? window.Sync.cardHtml() : '') + kbCardHtml() +
       '<div class="card"><b>About</b><p><a class="btn ghost sm" href="./?site" target="_blank" rel="noopener">Retest website</a></p>' + (tipOn() ? '<div class="tipbox"><span class="sm">Y\'all can learn to trade now, but I\'m kinda broke :)</span><a class="btn ghost sm" href="' + TIP_URL + '" target="_blank" rel="noopener">Donate</a></div>' : '') + '<div class="muted sm">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener" style="text-decoration:underline">TradingView</a> Lightweight Charts&trade;. Build ' + BUILD + '.</div></div>' +
       '<div class="card"><b>Danger zone</b><p><button class="btn ghost" id="p_reset">Reset everything</button></p></div></div>';
     latestBuild().then((lb) => { const el = $('#v_latest'); if (!el) return; el.innerHTML = !lb ? 'Could not check for updates (offline?)' : lb === BUILD ? '<span class="up">Up to date</span>' : '<span class="dn">Update available: ' + lb + '. Tap Force refresh.</span>'; });
@@ -5597,7 +5599,6 @@
     document.querySelectorAll('[data-view]').forEach((im) => (im.onclick = () => showImg(+im.dataset.view)));
     if (window.Sync) window.Sync.bind($);
     bindLooks($('.lkcard'));
-    $('#p_unstick').onclick = () => { resetMovables(); toast('Panels reset'); };
     settingsNav();
     $('#p_reset').onclick = resetSheet;
   }
