@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.92.1', BUILD = 'gr-v178';
+  const APP_VERSION = '0.93.0', BUILD = 'gr-v179';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1024,8 +1024,8 @@
     return v && (v[0] || v[1]) ? v : null;
   };
   const QDAY = 864e5, QSLOTS = 3;
-  // Rank S pays for Premium in 30-day turns (sRoll). Hard S bounties come back after 14 days, so there is always one to clear.
-  const QTURN = 30 * QDAY, QBACK = 14 * QDAY, QGOOD = 90;
+  // Rank S pays for Premium in 30-day turns (sRoll). Filler comes back after a week, so there is always a hard S bounty to clear.
+  const QTURN = 30 * QDAY, QGOOD = 90;
   const acctMade = (a) => +String(a.id || '').slice(1) || 0; // account ids are 'a' + creation time
   // 6 categories x 6 ranks x 5 bounties. Each row: kind, params, title. Stars go 1,1,2,2,3 within a rank;
   // gold comes from QGOLD. Task text and rules are written from the kind, so they always match how it is tracked.
@@ -1165,10 +1165,12 @@
     q.rank = q.rank || 'E'; q.pts = q.pts || 0; q.done = q.done || {}; q.hard = q.hard || {}; q.act = q.act || []; q.cool = q.cool || {}; q.up = q.up || {}; q.sUntil = q.sUntil || 0;
     return q;
   }
-  // Cleared bounties stay off the board, except hard S ones: they return after QBACK.
+  // Cleared main quests never come back. Cleared filler can be picked again at the 7th midnight after it, so the same weekday
+  // a week later (Adrian 2027-01-02): clearing all 6 every day leaves the last two days of the week empty, on purpose.
   // A new 3-star S bounty must also be added to S_HARD in premium-worker/worker.js.
   const qHard = (d) => d.rank === 'S' && d.stars === 3;
-  const qHeld = (d) => { const at = QS().done[d.id]; return !!at && !(qHard(d) && Date.now() - at > QBACK); };
+  const qHeld = (d) => { const at = QS().done[d.id]; return !!at && (d.main || Date.now() < qBack(at)); };
+  const qBack = (at) => { const n = new Date(at); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 7).getTime(); };
   // Main quests still open at the player's own rank. Filler opens when there are none. Rank S always has filler,
   // because keeping S needs a 3-star S bounty every 30 days (sRoll).
   const qMainLeft = () => QUESTS.filter((d) => d.main && d.rank === QS().rank && !qHeld(d));
@@ -1439,8 +1441,9 @@
     if (top && !top._qro && window.ResizeObserver) { if (qRO) qRO.disconnect(); qRO = new ResizeObserver(() => requestAnimationFrame(qFit)); qRO.observe(top); top._qro = 1; }
   }
   document.addEventListener('pointerdown', (e) => { const p = $('#qpins'); if (p && p.classList.contains('on') && !e.target.closest('.qbw')) p.classList.remove('on'); }, true);
-  function questSheet(d) {
-    const q = QS(), x = q.act.find((y) => y.id === d.id), done = !x && qHeld(d), pts = qPts(d, done), pen = d.fail && qPen(d, done), base = qPenBase(d), cool = qCoolEnd(d) > Date.now();
+  // old: opened from the Cleared list, so it is shown as cleared even when it may come back to the board.
+  function questSheet(d, old) {
+    const q = QS(), x = q.act.find((y) => y.id === d.id), done = !x && (!!old || qHeld(d)), pts = qPts(d, done), pen = d.fail && qPen(d, done), base = qPenBase(d), cool = qCoolEnd(d) > Date.now();
     const pc = (v) => Math.round(v * 100) + '%';
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       (d.task ? '<p class="qtask">' + esc(d.task) + '</p>' : '') + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
@@ -1458,7 +1461,7 @@
     const noList = !done && d.k === 'strike' && planBare(P.plan);
     if (noList) h += '<p class="muted sm center2">Your plan has no checklist yet, so there are no boxes to tick. Add your steps first.</p><button class="btn ghost big" id="q_plan">Open my plan</button>';
     if (x) h += '<button class="btn big" id="q_pin">' + (x.pin ? 'Unpin from replay bar' : 'Pin to replay bar') + '</button><button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
-    else if (done) h += '<div class="qclr" role="status">Cleared</div>';
+    else if (done) h += '<div class="qclr" role="status">Cleared</div>' + (!d.main && qHeld(d) ? '<p class="muted sm center2">Can return to the board from ' + new Date(qBack(q.done[d.id])).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '</p>' : '');
     else if (cool) h += '<p class="muted sm center2">Back on the board ' + qCoolTxt(d) + '</p>';
     else h += '<button class="btn big" id="q_take">Accept bounty</button>';
     h += '<button class="btn ghost big" id="q_x">Close</button>';
@@ -1514,8 +1517,8 @@
     const today = qToday(), vis = QUESTS.filter((d) => { const on = q.act.some((y) => y.id === d.id);
       // Filler accepted earlier stays reachable from the main page while the filler page is locked.
       return inCat(d) && !qHeld(d) && qRi(d.rank) <= ri + 1 && (fill ? !d.main && (on || today.has(d.id)) : d.main || (on && !open)); }).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
-    const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && !d.main === fill && d.rank === r && !q.done[d.id]).length]).filter((z) => z[1] || !fill);
-    const cleared = QUESTS.filter(qHeld);
+    const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && !d.main === fill && d.rank === r && !qHeld(d)).length]).filter((z) => z[1] || !fill);
+    const cleared = QUESTS.filter((d) => q.done[d.id] && !vis.includes(d) && !q.act.some((y) => y.id === d.id)); // filler stays listed here until it is back on the board
     const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
     const note = (d, i) => {
       const x = q.act.find((y) => y.id === d.id), cool = !x && qCoolEnd(d) > Date.now(), p = x ? qProg(x) : null;
@@ -1528,7 +1531,7 @@
       const L = vis.filter((d) => d.rank === r), z = sealed.find((y) => y[0] === r), k = qRi(r);
       const bar = (tag) => '<span class="qrkl">' + r + '</span><b>Rank ' + r + '</b><span class="qrkt">' + tag + '</span>';
       if (z) return '<button class="qrk locked k' + r + '" data-seal="' + r + '"><span class="qrkh">' + bar('Locked' + (z[1] ? ' &middot; ' + z[1] + (fill ? (z[1] === 1 ? ' bounty' : ' bounties') : (z[1] === 1 ? ' main quest' : ' main quests')) : '')) + '</span></button>';
-      const none = !fill && k >= ri && !L.length ? '<p class="qempty">No main quests ' + (k === ri ? 'left at your rank' : 'here yet') + '. New ones are on the way.</p>' : '';
+      const none = !fill && k >= ri && !L.length ? '<p class="qempty">No main quests ' + (k === ri ? 'left at your rank' : 'here yet') + '. New ones are on the way.</p>' : fill && k === ri && cf === 'all' && !L.length ? '<p class="qempty">No filler left today. Cleared ones come back after a week.</p>' : '';
       return L.length || none ? '<section class="qrk k' + r + '" aria-label="Rank ' + r + '"><div class="qrkh">' + bar(k === ri ? 'Your rank' : k > ri ? 'One rank up' : 'Below your rank') + '</div><div class="qgrid">' + none + L.map(note).join('') + '</div></section>' : '';
     };
     let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; paused') : '') + '</b>' + lookPlate(look('title')) + '<button class="linkb qcls" id="q_cls">' + (className() || 'Choose your class') + '</button>' +
@@ -1538,7 +1541,7 @@
       (q.rank === 'S' ? sCard() : '') + '<button class="btn ghost big qswap' + (open ? '' : ' off') + '" id="q_swap">' + (fill ? 'Back to main quests' : (open ? '' : LOCK) + 'Filler bounties') + '</button>' +
       '<p class="muted sm qnew">' + (fill ? 'Filler gives gold and XP, no rank points. New notices in ' + qUntilMidnight() + ' (midnight).' : open ? 'Main quests give rank points. Filler gives XP.' : 'Clear ' + (left === 1 ? 'the main quest' : 'the ' + left + ' main quests') + ' at rank ' + q.rank + ' to open filler bounties.') + '</p>' +
       (fill ? '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' : '') + '<div class="qwood' + boardCls() + '"><div class="qsign">' + (fill ? 'Filler' : 'Bounty Board') + '</div>' + QRANKS.map(section).join('') +
-      (vis.length + sealed.length ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div>' +
+      (vis.length + sealed.length || (fill && cf === 'all') ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div>' +
       (cleared.length ? '<h4>Cleared</h4>' + cleared.map((d) => '<button class="card qdone" data-q="' + d.id + '"><span class="qstamp r' + d.rank + '">' + d.rank + '</span><b>' + esc(d.title) + '</b><span class="muted sm">+' + d.gold.toLocaleString('en-US') + ' gold</span></button>').join('') : '') +
       '</div>';
     $('#view').innerHTML = h;
@@ -1547,7 +1550,7 @@
     // Players from before classes existed get the question once; after that the button by the rank is enough.
     if (!className() && !P.set.clsAsked && !document.querySelector('#modal.on')) { P.set.clsAsked = true; saveP(); classSheet(); }
     $('#q_looks').onclick = () => { setPage = 'looks'; showTab('settings'); };
-    document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q))));
+    document.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => questSheet(qDef(b.dataset.q), b.classList.contains('qdone'))));
     document.querySelectorAll('[data-qc]').forEach((b) => (b.onclick = () => { qCat = b.dataset.qc; renderBoard(); }));
     document.querySelectorAll('[data-seal]').forEach((b) => (b.onclick = () => toast('Reach rank ' + QRANKS[qRi(b.dataset.seal) - 1] + ' to break this seal')));
   }
