@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.88.0', BUILD = 'gr-v173';
+  const APP_VERSION = '0.89.0', BUILD = 'gr-v174';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -323,7 +323,7 @@
   const classOf = (id) => CLASSES.find((c) => c[0] === id);
   const className = () => (classOf(P.profile && P.profile.cls) || [, ''])[1];
   const clsArt = (id) => (window.ClassArt ? ClassArt.svg(id) : '');
-  // Locked once the player has confirmed the warning. Classes picked before the warning existed (v0.87.0) are not locked: those players get one last choice.
+  // Locked once the player has confirmed the warning. Classes picked before the warning existed (v0.89.0) are not locked: those players get one last choice.
   const clsLocked = () => !!(P.profile && P.profile.clsLock && className());
   const CLASS_Q = 'What type of trader do you want to be?';
   const clsInfo = (c) => '<span class="clsty">' + c[2] + '</span><span class="clst">' + CLASS_STATS.map((n, i) => '<span>' + n + '<em>' + c[i + 3] + '</em></span>').join('') + '</span><span class="clnote">' + CLASS_NOTE + '</span>';
