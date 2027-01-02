@@ -16,11 +16,12 @@
     worker.cb = progress; return workerP;
   }
   // Bigger, grey and dark-on-light reads much better than small light text on a dark app background.
-  async function prep(blob) {
+  // max: longest side in pixels, for camera photos (a full 12 megapixel canvas is slow and can crash a phone).
+  async function prep(blob, max) {
     const url = URL.createObjectURL(blob);
     try {
       const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-      const k = Math.max(1, Math.min(3, 1600 / img.naturalWidth)), c = document.createElement('canvas');
+      let k = Math.max(1, Math.min(3, 1600 / img.naturalWidth)); if (max) k = Math.min(k, max / Math.max(img.naturalWidth, img.naturalHeight)); const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
       const d = g.getImageData(0, 0, c.width, c.height), a = d.data; let sum = 0;
@@ -33,6 +34,14 @@
     const w = await worker(progress), c = await prep(blob);
     const r = await w.recognize(c);
     return { text: r.data.text || '', trade: parse(r.data.text || '') };
+  }
+
+  // Every line of text with its place on the picture and how sure the reader is (used for trading plans, planread.js).
+  async function lines(blob, progress) {
+    const w = await worker(progress), c = await prep(blob, 2600);
+    const r = await w.recognize(c, { rotateAuto: true }, { text: true, blocks: true }), out = [];
+    (r.data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => out.push({ text: (l.text || '').trim(), conf: l.confidence || 0, x0: l.bbox.x0, x1: l.bbox.x1, y0: l.bbox.y0, y1: l.bbox.y1 }))));
+    return out;
   }
 
   // ---------- text -> trade ----------
@@ -97,5 +106,5 @@
     Object.keys(out).forEach((k) => { if (out[k] == null || out[k] === '' || (typeof out[k] === 'number' && !isFinite(out[k]))) delete out[k]; });
     return out;
   }
-  window.TradeOCR = { read, parse, warm: () => worker().catch(() => {}) };
+  window.TradeOCR = { read, lines, parse, warm: () => worker().catch(() => {}) };
 })();
