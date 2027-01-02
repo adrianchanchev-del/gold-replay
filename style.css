@@ -1401,7 +1401,7 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 .qmore{margin:0 0 12px}.qmore summary{display:inline-block;list-style:none;cursor:pointer;padding:6px 0;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .qmore summary::-webkit-details-marker{display:none}.qmore .qrules{margin-top:4px}
 .qmore .qm1,.qmore[open] .qm0{display:none}.qmore[open] .qm1{display:inline}
-/* Doubled numbers on bounties one rank up, and the Cleared heads-up (v0.87) */
+/* Doubled numbers on bounties one rank up, and the Cleared heads-up (v0.88) */
 .qold{position:relative;display:inline-block;margin:0 2px;text-decoration:none}
 .qold:after{content:'';position:absolute;left:-3px;right:-3px;top:50%;height:2px;border-radius:1px;background:#e0322f}
 .qmeta>span{position:relative}
