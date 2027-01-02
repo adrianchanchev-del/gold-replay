@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.94.0', BUILD = 'gr-v180';
+  const APP_VERSION = '0.95.0', BUILD = 'gr-v181';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -837,6 +837,7 @@
     const mo = $('#modal'); if (!S || !S.alerts || !S.alerts.length || (mo && mo.classList.contains('on'))) return;
     const al = S.alerts.shift(); saveP();
     if (al.ru) { rankUp(al.ru, () => { closeModal(); setTimeout(flushAlerts, 40); }); return; }
+    if (al.kind === 'wound') { qFailPop(al.title, al.html, () => { closeModal(); setTimeout(flushAlerts, 40); }); return; }
     modal('<h3>' + al.title + '</h3>' + al.html + '<button class="btn big" id="al_ok">' + (al.kind === 'fail' ? 'End session' : 'OK') + '</button>', 'tall nodismiss');
     $('#al_ok').onclick = () => { if (al.kind === 'fail') { closeModal(); runEnd(); } else { closeModal(); setTimeout(flushAlerts, 40); } };
   }
@@ -1012,19 +1013,18 @@
   // Everything lives in P.quest, which syncs with the profile, so it follows the player to every device.
   const QRANKS = ['E', 'D', 'C', 'B', 'A', 'S'];
   const QNEED = { E: 7, D: 11, C: 17, B: 26, A: 39 };
-  // Failing: [share of the gold reward, rank points]. Adrian picks it per main quest with pen: [share, points] in its QMAIN row;
-  // these tables are the fallback. Penalties start at rank C. Rank D only costs something when taken from rank E, and that is
-  // already the full amount, not doubled (Adrian 2027-01-02). Filler never touches rank points: it costs the same share of its XP.
-  const QPENUP = { D: [0.2, 1] };
-  const QPEN = { C: [0.2, 1], B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] };
-  // Bounties one rank above the player count double: twice the penalties and twice the rank points (Adrian 2027-01-02).
+  // Failing makes the player wounded (Adrian 2027-01-02): no new bounties until they wrote a short report and, for a main quest, rested.
+  // By the quest's rank: days of rest (0 = until local midnight) and the gold that skips the rest (never the report).
+  // One rank above the player both double, and "until midnight" becomes a full day. Failing filler only needs the report.
+  // Failing another main quest while still wounded from one: rank down (qDrop).
+  const QREST = { E: 0, D: 0, C: 0, B: 1, A: 3, S: 7 };
+  const QHEAL = { E: 50, D: 100, C: 200, B: 600, A: 1800, S: 5000 };
+  // Bounties one rank above the player count double: twice the rank points (filler: XP), and twice the rest and recovery gold after failing (Adrian 2027-01-02).
   // A cleared one (done) keeps what it was when it was cleared (P.quest.up), whatever rank the player has now.
   const qUp = (d, done) => (done ? !!QS().up[d.id] : qRi(d.rank) > qRi(QS().rank));
-  const qPenBase = (d) => (QPENUP[d.rank] ? null : d.pen || QPEN[d.rank] || null); // at the quest's own rank
-  const qPen = (d, done) => {
-    const up = qUp(d, done), b = qPenBase(d), v = b ? b.map((z) => z * (up ? 2 : 1)) : up && (d.pen || QPENUP[d.rank]);
-    return v && (v[0] || v[1]) ? v : null;
-  };
+  const qRest = (d, up) => (up ? QREST[d.rank] * 2 || 1 : QREST[d.rank]); // days, 0 = until midnight
+  const qHeal = (d, up) => QHEAL[d.rank] * (up ? 2 : 1);
+  const qRestTxt = (n) => (!n ? 'until midnight' : n === 1 ? 'a full day' : n === 7 ? 'a week' : n === 14 ? 'two weeks' : n + ' days');
   const QDAY = 864e5, QSLOTS = 3;
   // Rank S pays for Premium in 30-day turns (sRoll). Filler comes back after a week, so there is always a hard S bounty to clear.
   const QTURN = 30 * QDAY, QGOOD = 90;
@@ -1036,7 +1036,7 @@
   const QXP = { E: [20, 35, 60], D: [35, 60, 100], C: [60, 100, 180], B: [100, 180, 320], A: [180, 320, 600], S: [320, 600, 1200] }; // filler EXP by stars
   const QSTAR = [1, 1, 2, 2, 3];
   // Main quests. To add one: a row with a new id, category, rank, stars, title, mission line, story and what is tracked (kind + params, see qText).
-  // Optional: pen (own penalty, see QPEN), details (own bullets instead of the ones from qText), fail (failure condition), win and lose (closing messages).
+  // Optional: details (own bullets instead of the ones from qText), fail (failure condition), win and lose (closing messages).
   // {name} in a story becomes the player's class and nickname. Steady Hand and From the Ground Up are main quests too, marked main: 1 in QROWS.
   const QMAIN = [
     { id: 'spiderprince', cat: 'vari', rank: 'E', stars: 1, title: 'The Demon Spider Prince', k: 'strike', p: { n: 1, R: 2 },
@@ -1155,7 +1155,6 @@
   QMAIN.forEach((m) => { const tx = qText(m.k, m.p); QUESTS.push(Object.assign({ gold: QGOLD[m.rank][m.stars - 1], task: tx[0], rules: tx[1], fail: QHARD[m.k] && tx[2] ? tx[2] : '' }, m, { main: true }, m.details ? { rules: m.details } : {})); });
   const qXpBase = (d) => (d.main ? 0 : QXP[d.rank][d.stars - 1]);
   const qXp = (d, done) => qXpBase(d) * (qUp(d, done) ? 2 : 1); // filler one rank up gives double XP, like rank points on main quests
-  const qXpLoss = (d, share) => Math.round(qXpBase(d) * share); // share of the normal XP; the share itself is already doubled one rank up
   // Players from before the nickname question have their trader name in the plan instead.
   const qStory = (d) => { const n = [className(), ((P.profile && P.profile.nick) || (P.plan && P.plan.name) || '').trim()].filter(Boolean).join(' '); return d.story.replace('{name}', () => (n ? ', ' + n : '')); };
   const qDef = (id) => QUESTS.find((x) => x.id === id);
@@ -1164,19 +1163,22 @@
   const qRi = (r) => QRANKS.indexOf(r);
   function QS() {
     const q = P.quest = P.quest || {};
-    q.rank = q.rank || 'E'; q.pts = q.pts || 0; q.done = q.done || {}; q.hard = q.hard || {}; q.act = q.act || []; q.cool = q.cool || {}; q.up = q.up || {}; q.sUntil = q.sUntil || 0;
+    q.rank = q.rank || 'E'; q.pts = q.pts || 0; q.done = q.done || {}; q.hard = q.hard || {}; q.act = q.act || []; q.cool = q.cool || {}; q.up = q.up || {}; q.fell = q.fell || []; q.again = q.again || {}; q.sUntil = q.sUntil || 0;
     return q;
   }
   // Cleared main quests never come back. Cleared filler can be picked again at the 7th midnight after it, so the same weekday
   // a week later (Adrian 2027-01-02): clearing all 6 every day leaves the last two days of the week empty, on purpose.
   // A new 3-star S bounty must also be added to S_HARD in premium-worker/worker.js.
   const qHard = (d) => d.rank === 'S' && d.stars === 3;
-  const qHeld = (d) => { const at = QS().done[d.id]; return !!at && (d.main || Date.now() < qBack(at)); };
+  const qHeld = (d) => { const at = QS().done[d.id]; return !!at && !qLife(d) && !qAgain(d) && (d.main || Date.now() < qBack(at)); };
   const qBack = (at) => { const n = new Date(at); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 7).getTime(); };
+  // A rank won back starts from zero, so its main quests can be played again (qAnew): rank points only, no gold.
+  const qAgain = (d) => !!QS().again[d.id];
+  const qGold = (d) => (qAgain(d) ? 0 : d.gold);
   // Main quests still open at the player's own rank. Filler opens when there are none. Rank S always has filler,
   // because keeping S needs a 3-star S bounty every 30 days (sRoll).
-  const qMainLeft = () => QUESTS.filter((d) => d.main && d.rank === QS().rank && !qHeld(d));
-  const qFillOpen = () => QS().rank === 'S' || !qMainLeft().length;
+  const qMainLeft = () => QUESTS.filter((d) => d.main && d.rank === QS().rank && !qHeld(d) && !qAgain(d));
+  const qFillOpen = () => QS().rank === 'S' || !!qLost() || !qMainLeft().length;
   function sActive() { return !!(P && P.quest && P.quest.rank === 'S' && P.quest.sUntil > Date.now()); }
   // The five habits that keep S active, each as a % of the trades (or sessions) between two moments. pct is null when there is nothing to judge.
   // The checklist does not count (Adrian 2026-12-26). Trades from before v0.79 have no stop or risk data, so they are skipped for those.
@@ -1223,13 +1225,13 @@
   const qPts = (d, done) => (!d.main ? 0 : qUp(d, done) ? d.stars * 2 : !done && qRi(d.rank) < qRi(QS().rank) ? 0 : d.stars);
   // Why a number is doubled. Shown on hover, or by tapping the number in the bounty itself.
   const qWhy = (d, done) => {
-    const pen = d.fail && qPen(d, done) && (qPenBase(d) ? (done ? 'failing it would have cost twice as much' : 'failing it costs twice as much') : done ? 'failing it would have had a penalty' : 'failing it has a penalty');
+    const pen = d.main && d.fail && (done ? 'failing it would have cost twice the rest' : 'failing it costs twice the rest');
     return (d.main ? 'This quest ' : 'This bounty ') + (done ? 'was' : 'is') + ' one rank above yours, so ' + (done ? 'it gave' : 'it gives') + ' twice the ' + (d.main ? 'rank points' : 'XP') + (pen ? ', and ' + pen : '') + '.';
   };
   const qWas = (a, b) => '<s class="qold">' + a + '</s> ' + b;
   const qTwice = (d, done, a, b) => (qUp(d, done) ? '<button type="button" class="q2x" aria-label="' + b + ' instead of ' + a + '. ' + qWhy(d, done) + '">' + qWas(a, '<b>' + b + '</b>') + '</button>' : b);
   const qTip = (d, done) => (qUp(d, done) ? '<span class="qtip" role="tooltip">' + qWhy(d, done) + '</span>' : '');
-  const qFee = (d) => Math.min(coins(), Math.round(d.gold * 0.1 * 100) / 100);
+  const qFee = (d) => Math.min(coins(), Math.round(qGold(d) * 0.1 * 100) / 100);
   const STARS = (n) => '<span class="qstars">' + '&#9733;'.repeat(n) + '<i>' + '&#9733;'.repeat(3 - n) + '</i></span>';
   function qNotify(title, html) {
     if (S) { pushAlert({ kind: 'info', title, html }); setTimeout(flushAlerts, 60); }
@@ -1257,42 +1259,142 @@
     const q = QS(), d = qDef(x.id), pts = qPts(d), xp = qXp(d), lv = E.levelFor(P.xp);
     q.act = q.act.filter((y) => y !== x); q.done[d.id] = Date.now();
     if (qRi(d.rank) > qRi(q.rank)) q.up[d.id] = 1; else delete q.up[d.id];
-    const bonus = extra ? Math.round(extra * qEarGold(d) * 100) / 100 : 0, gold = d.gold + bonus;
-    coinTx(gold, 'Mission cleared: ' + d.title);
+    if (qAgain(d)) extra = 0;
+    const bonus = extra ? Math.round(extra * qEarGold(d) * 100) / 100 : 0, gold = qGold(d) + bonus;
+    if (gold) coinTx(gold, 'Mission cleared: ' + d.title);
+    delete q.again[d.id];
     if (xp) P.xp = (P.xp || 0) + xp;
     if (d.main && d.stars === 3 && d.rank === q.rank) q.hard[q.rank] = 1;
     q.pts += pts;
     let up = '';
-    while (d.main && QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; up = q.rank; }
-    if (up === 'S') { q.sUntil = Date.now() + QTURN; q.sOff = 0; }
-    saveP(); if (up === 'S') sClaim();
-    const won = d.win ? '<p>' + esc(d.win(extra || 0, bonus.toLocaleString('en-US'))) + '</p>' : '';
+    const back = qRegain(d, x); // returned rank E points can be enough to rank up
+    while ((d.main || back === 'E') && QNEED[q.rank] && q.pts >= QNEED[q.rank] && q.hard[q.rank]) { q.rank = QRANKS[qRi(q.rank) + 1]; q.pts = 0; q.again = {}; up = q.rank;
+      q.fell = q.fell.filter((y) => y.rank !== 'E'); const l = qLost(); if (l && l.rank === q.rank) { q.fell.pop(); qAnew(); } } // climbed back the normal way
+    // The first time at S gives 30 days. Coming back after a drop carries on from the old end date, like the worker does.
+    if (up === 'S' || back === 'S') { if (!q.sUntil) q.sUntil = Date.now() + QTURN; q.sOff = q.sUntil > Date.now() ? 0 : 1; }
+    saveP(); if (up === 'S' || back === 'S') sClaim();
+    const won = d.win ? '<p>' + esc(d.win(extra || 0, bonus.toLocaleString('en-US'))) + '</p>' : back ? '<p class="up"><b>' + (back === 'E' ? 'Your rank E points are back.' : 'You are rank ' + back + ' again' + (back === 'S' ? '.' : ', starting from 0 points. Its main quests are open again.')) + '</b></p>' : '';
     if (up) { const ru = { up, id: d.id, pts, gold }; if (won && S) pushAlert({ kind: 'info', title: 'Mission cleared', html: '<p><b>' + esc(d.title) + '</b></p>' + won }); if (S) { pushAlert({ kind: 'rank', ru }); setTimeout(flushAlerts, 60); } else rankUp(ru, closeModal); return; }
-    sRoll();
-    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p>' + won + '<p>+' + gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; +' + pts + ' rank points' : '') + (xp ? ' &middot; +' + xp + ' XP' : '') + '</p>' + (E.levelFor(P.xp) > lv ? '<p class="up">Level ' + E.levelFor(P.xp) + '!</p>' : ''));
+    sRoll(); if (tab === 'board') setTimeout(() => { if (back) boardAgain(); }, 0);
+    qNotify('Mission cleared', '<div class="qstamp big r' + d.rank + '">' + d.rank + '</div><p><b>' + esc(d.title) + '</b></p>' + won + '<p>' + [gold && '+' + gold.toLocaleString('en-US') + ' gold', pts && '+' + plTxt(pts, 'rank point')].filter(Boolean).join(' &middot; ') + (xp ? ' &middot; +' + xp + ' XP' : '') + '</p>' + (E.levelFor(P.xp) > lv ? '<p class="up">Level ' + E.levelFor(P.xp) + '!</p>' : ''));
   }
   // Rank-up celebration (Adrian 2026-12-26): a party, not an offer. Premium gets one small line at the bottom, nothing more.
   function rankUp(ru, done) {
     const d = qDef(ru.id), r = ru.up, next = QRANKS[qRi(r) + 1], old = QRANKS[qRi(r) - 1];
     const bits = Array.from({ length: 26 }, (_, i) => '<i style="--x:' + ((i * 37) % 100) + '%;--dx:' + ((i * 53) % 90 - 45) + 'px;--d:' + (0.55 + (i * 29 % 90) / 100).toFixed(2) + 's;--c:' + ['#dcb45c', '#3f9b6e', '#3d7fc4', '#8a5cc8', '#d0663a'][i % 5] + ';--r:' + (i * 71 % 360) + 'deg"></i>').join('');
     modal('<div class="ruwrap"><div class="rubits" aria-hidden="true">' + bits + '</div><div class="rustage" aria-hidden="true"><div class="rurays r' + r + '"></div><div class="qstamp ruold r' + old + '">' + old + '</div><div class="qstamp runew r' + r + '">' + r + '</div></div>' +
-      '<h2>You are now rank ' + r + '</h2><p>' + (r === 'S' ? 'The top of the board. Premium is yours free for the next 30 days, and for as long as you keep S active.' : 'Rank ' + next + ' bounties are now open on your board.') + '</p>' +
-      '<div class="rugot"><span>' + esc(d.title) + '</span><b>+' + (ru.gold || d.gold).toLocaleString('en-US') + ' gold</b></div></div>' +
+      '<h2>You are now rank ' + r + '</h2><p>' + (r === 'S' ? 'The top of the board. ' + (sActive() ? 'Premium is yours free until ' + sDate() + ', and for as long as you keep S active.' : 'Win S back to get free Premium again.') : 'Rank ' + next + ' bounties are now open on your board.') + '</p>' +
+      '<div class="rugot"><span>' + esc(d.title) + '</span><b>+' + (ru.gold ? ru.gold.toLocaleString('en-US') + ' gold' : plTxt(ru.pts, 'rank point')) + '</b></div></div>' +
       '<button class="btn big" id="ru_ok">Keep going</button><button class="btn ghost big" id="ru_board">See my bounties</button>' +
       (r === 'S' || (window.Sync && Sync.isPremium && Sync.isPremium()) ? '' : '<button class="linkb ruprem" id="ru_prem">Want more feedback? Look at Premium</button>'), 'tall nodismiss rusheet');
     $('#ru_ok').onclick = () => { done(); if (tab === 'board') renderBoard(); };
     $('#ru_board').onclick = () => { closeModal(); showTab('board'); };
     const pr = $('#ru_prem'); if (pr) pr.onclick = () => { closeModal(); setPage = 'premium'; showTab('settings'); };
   }
+  // P.quest.wound: reps = reports still owed [{ id, m: main quest }], until = end of the rest, cost = gold to skip it, k = the trade that caused it.
+  function qWound() {
+    const q = P && P.quest, w = q && q.wound; if (!w) return null;
+    if (!w.reps.length && w.until <= Date.now()) { delete q.wound; return null; }
+    return w;
+  }
+  const qLeft = (t) => { const m = Math.max(1, Math.ceil((t - Date.now()) / 6e4)), h = Math.floor(m / 60), dd = Math.floor(h / 24); return dd ? dd + 'd ' + (h % 24) + 'h' : h ? h + 'h ' + (m % 60) + 'm' : m + 'm'; };
+  // One rank down; at E, which has no lower rank, the rank points go instead (Adrian 2027-01-02). P.quest.fell remembers what was lost
+  // [{ rank, pts, at }], newest last. Clearing one filler bounty a rank above the player, accepted after the drop, gives the newest back:
+  // rank E points as they were, a rank from zero with its main quests open again (qAnew).
+  const QREGAIN = 2; // fewest stars that filler needs (Adrian)
+  const qLost = () => { const f = QS().fell; return f[f.length - 1] || null; };
+  const qNextUp = () => QRANKS[qRi(QS().rank) + 1];
+  const qLife = (d) => { const l = qLost(); return !!l && l.id === d.id; };
+  const qCounts = (d) => !d.main && d.rank === qNextUp() && d.stars >= QREGAIN;
+  function qDrop() {
+    const q = QS(), from = q.rank, l = qLost(), at = Date.now(), had = q.pts; q.pts = 0;
+    if (from !== 'E') { q.fell.push({ rank: from, pts: 0, at }); q.rank = QRANKS[qRi(from) - 1]; }
+    else if (had && !l) q.fell.push({ rank: 'E', pts: had, at });
+    else if (had && l.rank === 'E') { l.pts += had; l.at = at; delete l.id; } // after a fall from D the way back gives rank D itself, so E points don't matter
+    const n = qLost();
+    return '<p class="dn"><b>You were already wounded, so you ' + (from !== 'E' ? 'drop to rank ' + q.rank : had ? 'lose your ' + plTxt(had, 'rank point') : 'would lose your rank points, but you have none') + '.</b></p>' +
+      (n ? '<p>' + qBackTxt() + '</p>' : '') + (from === 'S' && q.sUntil > Date.now() ? '<p class="muted sm">Your free Premium stays until ' + sDate() + '.</p>' : '');
+  }
+  const qBackTxt = () => { const l = qLost(); return 'Clear a rank ' + qNextUp() + ' filler bounty with ' + QREGAIN + ' or more stars to get ' + (l.rank === 'E' ? 'your ' + plTxt(l.pts, 'rank point') : 'rank ' + l.rank) + ' back.'; };
+  function qRegain(d, x) {
+    const q = QS(), l = qLost(); if (!l || !qCounts(d) || x.at < l.at) return '';
+    q.fell.pop();
+    if (l.rank === 'E') q.pts += l.pts; else { q.rank = l.rank; q.pts = 0; q.again = {}; qAnew(); }
+    return l.rank;
+  }
+  // Start the current rank over: its cleared main quests open again, and so do those from one rank up that gave points here,
+  // otherwise the points could be out of reach. Rank S has no points to earn, so nothing reopens there.
+  function qAnew() {
+    const q = QS(); if (!QNEED[q.rank]) return;
+    delete q.hard[q.rank];
+    QUESTS.forEach((d) => { if (d.main && q.done[d.id] && (d.rank === q.rank || (d.rank === qNextUp() && q.up[d.id]))) q.again[d.id] = 1; });
+  }
+  // The way back must always be on the board: if none of today's notices fit, one is added, even if it is still on its weekly break.
+  function qLifeline(today) {
+    const q = QS(), l = qLost(); if (!l) return;
+    const ok = (d) => qCounts(d) && qCoolEnd(d) <= Date.now(), act = (d) => q.act.find((y) => y.id === d.id);
+    if (l.id && ok(qDef(l.id) || {}) ) return;
+    if (QUESTS.some((d) => qCounts(d) && ((act(d) && act(d).at >= l.at) || (ok(d) && !act(d) && !qHeld(d) && today.has(d.id))))) return;
+    const L = QUESTS.filter((d) => ok(d) && !act(d)), rnd = qRand(q.salt + l.at), A = L.filter((d) => !qHeld(d)), B = A.length ? A : L;
+    if (B.length) { l.id = B[Math.floor(rnd() * B.length)].id; saveP(); }
+  }
   function qFail(x) {
-    const q = QS(), d = qDef(x.id), pen = qPen(d) || [0, 0], twice = (pen[0] || pen[1]) && qUp(d), pts = d.main ? pen[1] : 0, g = Math.min(coins(), Math.round(d.gold * pen[0] * 100) / 100);
-    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = d.main ? qMidnight(Date.now()) : Date.now() + QDAY;
-    if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
-    q.pts = Math.max(0, q.pts - pts);
-    const xp = Math.min(qXpLoss(d, pen[0]), Math.max(0, (P.xp || 0) - E.xpForLevel(E.levelFor(P.xp || 0)))); // never drops a level
-    if (xp) P.xp -= xp;
-    saveP();
-    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] || pen[1] ? '<p>' + [pen[0] && '-' + g.toLocaleString('en-US') + ' gold', pts && '-' + plTxt(pts, 'rank point'), xp && '-' + xp + ' XP'].filter(Boolean).join(' &middot; ') + '</p>' + (twice ? '<p class="muted sm">' + (qPenBase(d) ? 'Doubled' : 'There is a penalty') + ', because it is one rank above yours.</p>' : '') : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board ' + (d.main ? 'at midnight' : 'in 24 hours') + '.</p>');
+    const q = QS(), d = qDef(x.id), now = Date.now(), up = qUp(d), w = qWound();
+    const key = S ? S.vid + ':' + (S.hist || []).length : 't' + now; // one bad trade that fails two quests is one wound, not a rank down
+    const again = d.main && w && w.k !== key && (w.until > now || w.reps.some((y) => y.m));
+    q.act = q.act.filter((y) => y !== x); q.cool[d.id] = d.main ? qMidnight(now) : now + QDAY;
+    const n = w || (q.wound = { reps: [], until: 0, cost: 0 });
+    n.reps.push({ id: d.id, m: d.main ? 1 : 0 });
+    if (d.main) {
+      const days = qRest(d, up); if (n.until <= now) n.cost = 0;
+      n.until = Math.max(n.until, days ? now + days * QDAY : qMidnight(now)); n.cost = Math.max(n.cost, qHeal(d, up)); n.k = key;
+    }
+    const drop = again ? qDrop() : ''; saveP();
+    const html = '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + drop +
+      '<p><b>You are wounded.</b> No new bounties until you ' + (d.main ? 'write a short report and rest ' + qRestTxt(qRest(d, up)) : 'write a short report') + '.</p>' +
+      '<p class="muted sm">' + (d.main && up ? 'The rest is doubled, because the quest was one rank above yours. ' : '') + 'Accepted bounties keep going. The notice returns to the board ' + (d.main ? 'at midnight' : 'in 24 hours') + '.</p>';
+    if (S) { pushAlert({ kind: 'wound', title: 'Mission failed', html }); setTimeout(flushAlerts, 60); } else qFailPop('Mission failed', html, closeModal);
+  }
+  const boardAgain = () => { if (tab === 'board' && $('#q_swap')) renderBoard(); };
+  function qFailPop(title, html, done) {
+    modal('<h3>' + title + '</h3>' + html + '<button class="btn big" id="qf_rep">Write the report</button><button class="btn ghost big" id="qf_ok">Later</button>', 'tall nodismiss');
+    $('#qf_rep').onclick = () => qReport(done); $('#qf_ok').onclick = () => { done(); boardAgain(); };
+  }
+  const QREPMIN = 10;
+  function qReport(done) {
+    const q = QS(), w = qWound(), rep = w && w.reps[0]; if (!rep) { done(); return; }
+    const d = qDef(rep.id) || { title: 'Bounty' };
+    modal('<h3>Report: ' + esc(d.title) + '</h3>' + (d.fail ? '<p class="muted sm">' + esc(d.fail) + '</p>' : '') +
+      '<label class="qrl" for="qr_a">What went wrong?</label><textarea id="qr_a" rows="3" maxlength="600"></textarea><label class="qrl" for="qr_b">What will you do differently?</label><textarea id="qr_b" rows="3" maxlength="600"></textarea>' +
+      '<button class="btn big" id="qr_ok">Hand in the report</button><button class="btn ghost big" id="qr_x">Later</button>', 'tall nodismiss');
+    $('#qr_x').onclick = () => { done(); boardAgain(); };
+    $('#qr_ok').onclick = () => {
+      const a = $('#qr_a').value.trim(), b = $('#qr_b').value.trim();
+      if (a.length < QREPMIN || b.length < QREPMIN) { toast('Write a few words in both boxes'); return; }
+      q.reports = q.reports || []; q.reports.push({ id: rep.id, at: Date.now(), a, b }); if (q.reports.length > 60) q.reports.shift();
+      w.reps.shift(); const more = w.reps.length, rest = w.until > Date.now(); qWound(); saveP();
+      if (more) { qReport(done); return; }
+      done(); boardAgain(); toast(rest ? 'Report handed in. Rest for ' + qLeft(w.until) : 'Report handed in. You can take bounties again');
+    };
+  }
+  // Opened from the board's banner or when trying to take a bounty while wounded.
+  function woundSheet() {
+    const q = QS(), w = qWound(); if (!w) { closeModal(); boardAgain(); return; }
+    const rest = w.until > Date.now(), hurt = rest || w.reps.some((y) => y.m), can = coins() >= w.cost;
+    const row = (n, ok, v) => '<div class="srow"><span>' + n + '</span><b class="' + (ok ? 'up' : 'dn') + '">' + v + '</b></div>';
+    modal('<h3>You are wounded</h3><p>You can\'t take new bounties yet. The ones you accepted keep going.</p>' + row(w.reps.length > 1 ? 'Reports' : 'Report', !w.reps.length, w.reps.length ? (w.reps.length > 1 ? w.reps.length + ' to write' : 'To write') : 'Done') +
+      (w.cost ? row('Rest', !rest, rest ? qLeft(w.until) + ' left' : 'Done') : '') +
+      (hurt ? '<p class="qwarn">Fail another main quest while wounded and you ' + (q.rank === 'E' ? 'lose your rank E points' : 'drop to rank ' + QRANKS[qRi(q.rank) - 1]) + '.</p>' : '') +
+      (w.reps.length ? '<button class="btn big" id="qw_rep">Write the report</button>' : '') +
+      (rest ? '<button class="btn ' + (w.reps.length ? 'ghost ' : '') + 'big" id="qw_pay"' + (can ? '' : ' disabled') + '>Skip the rest for ' + w.cost.toLocaleString('en-US') + ' gold</button>' + (can ? '' : '<p class="muted sm center2">You have ' + Math.floor(coins()).toLocaleString('en-US') + ' gold.</p>') : '') +
+      '<button class="btn ghost big" id="qw_x">Close</button>', 'tall'); tapOut();
+    $('#qw_x').onclick = closeModal;
+    const rp = $('#qw_rep'); if (rp) rp.onclick = () => qReport(() => { closeModal(); });
+    const pay = $('#qw_pay'); if (pay) pay.onclick = () => {
+      const v = qWound(); if (!v || v.until <= Date.now() || coins() < v.cost) { woundSheet(); return; }
+      coinTx(-v.cost, 'Skipped the rest'); v.until = 0; const left = qWound(); saveP(); refreshGold(); boardAgain();
+      if (left) woundSheet(); else { closeModal(); toast('Recovered. You can take bounties again'); }
+    };
   }
   // progress 0..1 and a line of text, per bounty
   function qProg(x) {
@@ -1401,6 +1503,7 @@
   }
   function qAccept(d) {
     const q = QS();
+    if (qWound()) { woundSheet(); return; }
     if (q.act.length >= QSLOTS) { toast('You can hold ' + QSLOTS + ' bounties at once'); return; }
     const x = { id: d.id, at: Date.now(), pin: Date.now(), c: 0 };
     if (d.k === 'profit') { const a = (P.accts || []).find((y) => y.demo && !y.old); x.base = a ? a.bal : 1000; x.pnl = 0; }
@@ -1445,13 +1548,14 @@
   document.addEventListener('pointerdown', (e) => { const p = $('#qpins'); if (p && p.classList.contains('on') && !e.target.closest('.qbw')) p.classList.remove('on'); }, true);
   // old: opened from the Cleared list, so it is shown as cleared even when it may come back to the board.
   function questSheet(d, old) {
-    const q = QS(), x = q.act.find((y) => y.id === d.id), done = !x && (!!old || qHeld(d)), pts = qPts(d, done), pen = d.fail && qPen(d, done), base = qPenBase(d), cool = qCoolEnd(d) > Date.now();
-    const pc = (v) => Math.round(v * 100) + '%';
+    const q = QS(), x = q.act.find((y) => y.id === d.id), done = !x && (!!old || qHeld(d)), pts = qPts(d, done), up = qUp(d, done), free = !done && qAgain(d), cool = qCoolEnd(d) > Date.now(), rep = !done && (q.reports || []).filter((y) => y.id === d.id).pop();
+    const num = (v) => v.toLocaleString('en-US');
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       (d.task ? '<p class="qtask">' + esc(d.task) + '</p>' : '') + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
-      '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + qTwice(d, done, d.stars, pts) + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qTwice(d, done, qXpBase(d), qXp(d, done)) + ' XP' : '') + (d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + (pts || qXp(d) ? qTip(d, done) : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
-      '<span><b>Penalties</b>' + (pen ? [pen[0] && qTwice(d, done, base ? pc(base[0]) : 'None', pc(pen[0])) + ' of the reward in gold' + (d.main ? '' : ' and ' + (base ? qTwice(d, done, qXpLoss(d, base[0]), qXpLoss(d, pen[0])) : qXpLoss(d, pen[0])) + ' XP'),
-        d.main && pen[1] && (base || !pen[0] ? qTwice(d, done, base ? base[1] : 'None', pen[1]) : pen[1]) + ' rank point' + (pen[1] === 1 ? '' : 's')].filter(Boolean).join(' and ') + qTip(d, done) : 'None') + '</span></div>';
+      '<div class="qmeta"><span><b>Reward</b>' + (free ? '' : d.gold.toLocaleString('en-US') + ' gold') + (pts ? (free ? '' : ' &middot; ') + qTwice(d, done, d.stars, pts) + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qTwice(d, done, qXpBase(d), qXp(d, done)) + ' XP' : '') + (free ? '<br>Gold was paid the first time' : d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + (pts || qXp(d) ? qTip(d, done) : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
+      '<span><b>If you fail</b>' + (!d.fail ? 'You can\'t fail this one' : !d.main ? 'You are wounded: no new bounties until you write a short report' :
+        'You are wounded: no new bounties until you write a short report and rest ' + qTwice(d, done, qRestTxt(qRest(d, false)), qRestTxt(qRest(d, up))) + '. Skip the rest for ' + qTwice(d, done, num(qHeal(d, false)), num(qHeal(d, up))) + ' gold.' + qTip(d, done)) + '</span></div>';
+    if (rep) h += '<div class="qrep"><b>Your last report</b><p>' + esc(rep.a) + '</p><p>' + esc(rep.b) + '</p></div>';
     if (x) {
       const p = qProg(x);
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
@@ -1465,6 +1569,7 @@
     if (x) h += '<button class="btn big" id="q_pin">' + (x.pin ? 'Unpin from replay bar' : 'Pin to replay bar') + '</button><button class="btn ghost big" id="q_quit">Quit bounty (' + qFee(d).toLocaleString('en-US') + ' gold)</button>';
     else if (done) h += '<div class="qclr" role="status">Cleared</div>' + (!d.main && qHeld(d) ? '<p class="muted sm center2">Can return to the board from ' + new Date(qBack(q.done[d.id])).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '</p>' : '');
     else if (cool) h += '<p class="muted sm center2">Back on the board ' + qCoolTxt(d) + '</p>';
+    else if (qWound()) h += '<button class="btn big qhurt" id="q_hurt">You are wounded</button>';
     else h += '<button class="btn big" id="q_take">Accept bounty</button>';
     h += '<button class="btn ghost big" id="q_x">Close</button>';
     modal(h, 'tall qsheet' + boardCls()); tapOut();
@@ -1476,6 +1581,7 @@
     });
     if (noList) $('#q_plan').onclick = () => { closeModal(); showTab('plan'); };
     const pn = $('#q_pin'); if (pn) pn.onclick = () => { x.pin = x.pin ? 0 : Date.now(); saveP(); qPins(); questSheet(d); };
+    const hu = $('#q_hurt'); if (hu) hu.onclick = woundSheet;
     const tk = $('#q_take'); if (tk) tk.onclick = () => qAccept(d);
     const qt = $('#q_quit'); if (qt) qt.onclick = () => {
       modal('<h3>Quit this bounty?</h3><p>You are going to lose <b>' + qFee(d).toLocaleString('en-US') + ' gold</b> (10% of the reward) if you proceed.</p><div class="tbtns"><button class="ghost2" id="qq_no">Cancel</button><button class="sell" id="qq_go">Proceed</button></div>');
@@ -1512,13 +1618,19 @@
     return out;
   }
   function qUntilMidnight() { const n = new Date(), m = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1); const mins = Math.max(1, Math.round((m - n) / 6e4)); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; }
+  function woundBar() {
+    const w = qWound(); if (!w) return '';
+    const rest = w.until > Date.now(), todo = [w.reps.length && plTxt(w.reps.length, 'report') + ' to write', rest && qLeft(w.until) + ' of rest left'].filter(Boolean).join(', ');
+    return '<button class="qwound" id="q_wound"><b>You are wounded</b><span>' + todo + '</span></button>';
+  }
   function renderBoard() {
     const q = QS(), ri = qRi(q.rank), need = QNEED[q.rank];
     const open = qFillOpen(), fill = open && qFill, left = qMainLeft().length;
     const cf = fill ? qCat : 'all', inCat = (d) => cf === 'all' || d.cat === cf;
-    const today = qToday(), vis = QUESTS.filter((d) => { const on = q.act.some((y) => y.id === d.id);
+    const today = qToday(); qLifeline(today);
+    const vis = QUESTS.filter((d) => { const on = q.act.some((y) => y.id === d.id);
       // Filler accepted earlier stays reachable from the main page while the filler page is locked.
-      return inCat(d) && !qHeld(d) && qRi(d.rank) <= ri + 1 && (fill ? !d.main && (on || today.has(d.id)) : d.main || (on && !open)); }).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
+      return inCat(d) && !qHeld(d) && (on || qRi(d.rank) <= ri + 1) && (fill ? !d.main && (on || today.has(d.id) || qLife(d)) : d.main || (on && !open)); }).sort((u, v) => (q.act.some((y) => y.id === v.id) - q.act.some((y) => y.id === u.id)) || qRi(u.rank) - qRi(v.rank));
     const sealed = QRANKS.filter((r) => qRi(r) > ri + 1).map((r) => [r, QUESTS.filter((d) => inCat(d) && !d.main === fill && d.rank === r && !qHeld(d)).length]).filter((z) => z[1] || !fill);
     const cleared = QUESTS.filter((d) => q.done[d.id] && !vis.includes(d) && !q.act.some((y) => y.id === d.id)); // filler stays listed here until it is back on the board
     const tilt = (i) => [-2.2, 1.6, -0.8, 2.4, -1.4, 0.9][i % 6];
@@ -1526,21 +1638,21 @@
       const x = q.act.find((y) => y.id === d.id), cool = !x && qCoolEnd(d) > Date.now(), p = x ? qProg(x) : null;
       return '<button class="qcard' + (x ? ' on' : '') + (cool ? ' cool' : '') + '" data-q="' + d.id + '" style="--tilt:' + tilt(i) + 'deg"><i class="qpin"></i>' +
         '<div class="qstamp r' + d.rank + '">' + d.rank + '</div><b>' + esc(d.title) + '</b>' + STARS(d.stars) + (d.task ? '<span class="qtk">' + esc(d.task) + '</span>' : '') +
-        '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw"' + (qUp(d) ? ' title="' + qWhy(d) + '"' : '') + '>' + d.gold.toLocaleString('en-US') + ' gold' + (qXp(d) ? ' &middot; ' + (qUp(d) ? qWas(qXpBase(d), qXp(d)) : qXp(d)) + ' XP' : qPts(d) ? ' &middot; ' + (qUp(d) ? qWas(d.stars, qPts(d)) : qPts(d)) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back ' + qCoolTxt(d) + '</span>' : '') + '</button>';
+        '<span class="qcat">' + (d.main || fill ? '' : 'Filler &middot; ') + qCatName(d.cat) + '</span><span class="qrw"' + (qUp(d) ? ' title="' + qWhy(d) + '"' : '') + '>' + (qAgain(d) ? 'Again' : d.gold.toLocaleString('en-US') + ' gold') + (qXp(d) ? ' &middot; ' + (qUp(d) ? qWas(qXpBase(d), qXp(d)) : qXp(d)) + ' XP' : qPts(d) ? ' &middot; ' + (qUp(d) ? qWas(d.stars, qPts(d)) : qPts(d)) + ' rank pt' + (qPts(d) === 1 ? '' : 's') : '') + '</span>' + (x ? '<span class="qtag">Accepted &middot; ' + p.txt + '</span>' : cool ? '<span class="qtag">Back ' + qCoolTxt(d) + '</span>' : '') + '</button>';
     };
     // One framed section per rank, E to S (Adrian 2026-12-27). Ranks still out of reach are a single locked bar.
     const section = (r) => {
       const L = vis.filter((d) => d.rank === r), z = sealed.find((y) => y[0] === r), k = qRi(r);
       const bar = (tag) => '<span class="qrkl">' + r + '</span><b>Rank ' + r + '</b><span class="qrkt">' + tag + '</span>';
-      if (z) return '<button class="qrk locked k' + r + '" data-seal="' + r + '"><span class="qrkh">' + bar('Locked' + (z[1] ? ' &middot; ' + z[1] + (fill ? (z[1] === 1 ? ' bounty' : ' bounties') : (z[1] === 1 ? ' main quest' : ' main quests')) : '')) + '</span></button>';
+      if (z && !L.length) return '<button class="qrk locked k' + r + '" data-seal="' + r + '"><span class="qrkh">' + bar('Locked' + (z[1] ? ' &middot; ' + z[1] + (fill ? (z[1] === 1 ? ' bounty' : ' bounties') : (z[1] === 1 ? ' main quest' : ' main quests')) : '')) + '</span></button>';
       const none = !fill && k >= ri && !L.length ? '<p class="qempty">No main quests ' + (k === ri ? 'left at your rank' : 'here yet') + '. New ones are on the way.</p>' : fill && k === ri && cf === 'all' && !L.length ? '<p class="qempty">No filler left today. Cleared ones come back after a week.</p>' : '';
-      return L.length || none ? '<section class="qrk k' + r + '" aria-label="Rank ' + r + '"><div class="qrkh">' + bar(k === ri ? 'Your rank' : k > ri ? 'One rank up' : 'Below your rank') + '</div><div class="qgrid">' + none + L.map(note).join('') + '</div></section>' : '';
+      return L.length || none ? '<section class="qrk k' + r + '" aria-label="Rank ' + r + '"><div class="qrkh">' + bar(k === ri ? 'Your rank' : k > ri + 1 ? 'Above your reach' : k > ri ? 'One rank up' : 'Below your rank') + '</div><div class="qgrid">' + none + L.map(note).join('') + '</div></section>' : '';
     };
     let h = '<div class="page qpage"><div class="qhead"><div class="qstamp big r' + q.rank + '">' + q.rank + '</div><div class="qhi"><b>Rank ' + q.rank + (q.rank === 'S' ? (sActive() ? ' &middot; active' : ' &middot; paused') : '') + '</b>' + lookPlate(look('title')) + '<button class="linkb qcls" id="q_cls">' + (className() || 'Choose your class') + '</button>' +
       (need ? '<div class="pbar"><i style="width:' + Math.min(100, q.pts / need * 100).toFixed(1) + '%"></i></div><span class="muted sm">' + q.pts + ' / ' + need + ' rank points' + (q.hard[q.rank] ? '' : ' &middot; clear one 3-star rank ' + q.rank + ' main quest') + '</span>'
         : '<span class="muted sm">' + (sActive() ? 'Free Premium until ' + sDate() : 'Free Premium is paused') + '</span>') +
       '</div><span class="qslots">' + q.act.length + '/' + QSLOTS + '</span><button class="ib lkbtn" id="q_looks" title="Looks" aria-label="Looks">' + UI.brush + '</button></div>' +
-      (q.rank === 'S' ? sCard() : '') + '<button class="btn ghost big qswap' + (open ? '' : ' off') + '" id="q_swap">' + (fill ? 'Back to main quests' : (open ? '' : LOCK) + 'Filler bounties') + '</button>' +
+      woundBar() + (qLost() ? '<button class="qwound qlost" id="q_lost"><b>' + (qLost().rank === 'E' ? 'Win your points back' : 'Win rank ' + qLost().rank + ' back') + '</b><span>' + qBackTxt() + '</span></button>' : '') + (q.rank === 'S' ? sCard() : '') + '<button class="btn ghost big qswap' + (open ? '' : ' off') + '" id="q_swap">' + (fill ? 'Back to main quests' : (open ? '' : LOCK) + 'Filler bounties') + '</button>' +
       '<p class="muted sm qnew">' + (fill ? 'Filler gives gold and XP, no rank points. New notices in ' + qUntilMidnight() + ' (midnight).' : open ? 'Main quests give rank points. Filler gives XP.' : 'Clear ' + (left === 1 ? 'the main quest' : 'the ' + left + ' main quests') + ' at rank ' + q.rank + ' to open filler bounties.') + '</p>' +
       (fill ? '<div class="chips qcats">' + [['all', 'All']].concat(QCATS).map((c) => '<button class="chip' + (c[0] === cf ? ' on' : '') + '" data-qc="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' : '') + '<div class="qwood' + boardCls() + '"><div class="qsign">' + (fill ? 'Filler' : 'Bounty Board') + '</div>' + QRANKS.map(section).join('') +
       (vis.length + sealed.length || (fill && cf === 'all') ? '' : '<p class="qempty">No notices right now. New missions are posted soon.</p>') + '</div>' +
@@ -1548,6 +1660,8 @@
       '</div>';
     $('#view').innerHTML = h;
     $('#q_swap').onclick = () => { if (!open) { toast('Clear the rank ' + q.rank + ' main quests first'); return; } qFill = !fill; renderBoard(); window.scrollTo(0, 0); };
+    const wb = $('#q_wound'); if (wb) wb.onclick = woundSheet;
+    const lb = $('#q_lost'); if (lb) lb.onclick = () => { qFill = true; qCat = 'all'; renderBoard(); const k = document.querySelector('.qrk.k' + qNextUp()); if (k) k.scrollIntoView({ block: 'start' }); };
     $('#q_cls').onclick = () => classSheet();
     // Players from before classes existed get the question once; after that the button by the rank is enough.
     if (!className() && !P.set.clsAsked && !document.querySelector('#modal.on')) { P.set.clsAsked = true; saveP(); classSheet(); }
@@ -4271,7 +4385,7 @@
         qEvent('session', { hist: S.hist || [], notes, vid: S.vid, mins: E.t(S.cur) - (S.startT || E.t(S.cur)) });
         P.sessionsDone++; const later = (S.alerts || []).filter((y) => y.kind !== 'fail'); P.session = null; S = null; saveP(); closeModal(); showTab('replay');
         // Bounties cleared by ending the session: the session is gone, so their messages show here, one after another.
-        const nextUp = () => { const y = later.shift(); if (!y) return; if (y.ru) rankUp(y.ru, () => { closeModal(); nextUp(); }); else { modal('<h3>' + y.title + '</h3>' + y.html + '<button class="btn big" id="al_ok">OK</button>', 'tall nodismiss'); $('#al_ok').onclick = () => { closeModal(); nextUp(); }; } };
+        const nextUp = () => { const y = later.shift(); if (!y) return; if (y.ru) rankUp(y.ru, () => { closeModal(); nextUp(); }); else if (y.kind === 'wound') qFailPop(y.title, y.html, () => { closeModal(); nextUp(); }); else { modal('<h3>' + y.title + '</h3>' + y.html + '<button class="btn big" id="al_ok">OK</button>', 'tall nodismiss'); $('#al_ok').onclick = () => { closeModal(); nextUp(); }; } };
         nextUp();
       }); };
       if (S.jmode === 'end') reflectModal(fin); else fin(null);
