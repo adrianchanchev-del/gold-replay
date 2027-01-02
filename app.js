@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.95.0', BUILD = 'gr-v181';
+  const APP_VERSION = '0.96.0', BUILD = 'gr-v182';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -1338,6 +1338,23 @@
     const L = QUESTS.filter((d) => ok(d) && !act(d)), rnd = qRand(q.salt + l.at), A = L.filter((d) => !qHeld(d)), B = A.length ? A : L;
     if (B.length) { l.id = B[Math.floor(rnd() * B.length)].id; saveP(); }
   }
+  // part = 1 after failing, 0.5 after quitting a quest you started
+  function qRestAdd(w, d, up, part) {
+    const now = Date.now(), days = qRest(d, up); if (w.until <= now) w.cost = 0;
+    w.until = Math.max(w.until, now + (days ? days * QDAY : qMidnight(now) - now) * part); w.cost = Math.max(w.cost, qHeal(d, up) * part);
+  }
+  // Started = a trade that can count for the quest was opened (or closed) after accepting it. From then on quitting a main quest wounds too (Adrian).
+  const qWorks = (d, x, a) => (d.k === 'profit' ? !!(a && a.demo) : d.k === 'ground' ? !!a && acctMade(a) >= x.at : d.k === 'ears' || d.k === 'strike' ? !!S && S.jmode === 'trade' : true);
+  const qHurts = (x) => !!(qDef(x.id).main && (x.go || x.pnl || x.last)); // pnl, last: quests already going before v0.96.0
+  const qHalfTxt = (n) => (!n ? 'for half the time left until midnight' : n < 4 ? 'for ' + n * 12 + ' hours' : n === 7 ? 'for 3 and a half days' : 'for a week');
+  function qQuitAsk(x) {
+    const d = qDef(x.id), hurt = qHurts(x), up = qUp(d);
+    modal('<h3>Quit this bounty?</h3><p>You are going to lose <b>' + qFee(d).toLocaleString('en-US') + ' gold</b> (10% of the reward) if you proceed.</p>' +
+      (hurt ? '<p class="qwarn">You already started this quest, so quitting will wound you. No new bounties until you write a short report and rest ' + qHalfTxt(qRest(d, up)) + '. That is half the normal rest.</p>' : '<p class="muted sm">' + (d.main ? 'You have not traded on this quest yet, so quitting' : 'Quitting') + ' will not wound you.</p>') +
+      '<div class="tbtns"><button class="ghost2" id="qq_no">Cancel</button><button class="sell" id="qq_go">Proceed</button></div>');
+    $('#qq_no').onclick = () => questSheet(d);
+    $('#qq_go').onclick = () => { if (!QS().act.includes(x)) closeModal(); else if (qHurts(x) && !hurt) qQuitAsk(x); else qQuit(x, hurt); }; // never wound without the warning
+  }
   function qFail(x) {
     const q = QS(), d = qDef(x.id), now = Date.now(), up = qUp(d), w = qWound();
     const key = S ? S.vid + ':' + (S.hist || []).length : 't' + now; // one bad trade that fails two quests is one wound, not a rank down
@@ -1346,8 +1363,7 @@
     const n = w || (q.wound = { reps: [], until: 0, cost: 0 });
     n.reps.push({ id: d.id, m: d.main ? 1 : 0 });
     if (d.main) {
-      const days = qRest(d, up); if (n.until <= now) n.cost = 0;
-      n.until = Math.max(n.until, days ? now + days * QDAY : qMidnight(now)); n.cost = Math.max(n.cost, qHeal(d, up)); n.k = key;
+      qRestAdd(n, d, up, 1); n.k = key;
     }
     const drop = again ? qDrop() : ''; saveP();
     const html = '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + drop +
@@ -1421,7 +1437,7 @@
   const qAcctKind = (a) => (!a || a.demo ? 'practice' : a.type === 'funded' ? 'funded' : 'live');
   const qCalmDays = (x, m) => Object.values(x.dc || {}).filter((v) => v >= 1 && v <= m).length;
   const qAdd = (x, k) => { x.set = x.set || []; if (!x.set.includes(k)) x.set.push(k); };
-  // events: 'trade' (closed trade), 'review' (after-trade review), 'session' (session ended), 'note' (quick note),
+  // events: 'open' (trade opened), 'trade' (closed trade), 'review' (after-trade review), 'session' (session ended), 'note' (quick note),
   // 'refl' (reflection added),
   // 'acct' (account opened), 'stage' (funded), 'payout', 'fail'
   // "Every box ticked" means the same as a full score in the review: optional confluences are a bonus and may stay empty.
@@ -1441,6 +1457,7 @@
     QS().act.slice().forEach((x) => {
       const d = qDef(x.id); if (!d) return;
       const p = d.p, a = o.a, t = o.t, before = JSON.stringify(x);
+      if (d.main && (type === 'open' || type === 'trade') && qWorks(d, x, a)) x.go = 1;
       const done = () => qComplete(x), brk = () => { if (d.fail) { qFail(x); return 1; } x.c = 0; return 0; };
       const hit = (v) => { x.c = (x.c || 0) + (v == null ? 1 : v); if (x.c >= p.n) { done(); return 1; } return 0; };
       if (type === 'trade' && t) {
@@ -1509,11 +1526,12 @@
     if (d.k === 'profit') { const a = (P.accts || []).find((y) => y.demo && !y.old); x.base = a ? a.bal : 1000; x.pnl = 0; }
     q.act.push(x); saveP(); closeModal(); toast('Bounty accepted'); if (tab === 'board') renderBoard(); qPins();
   }
-  function qQuit(x) {
+  function qQuit(x, hurt) {
     const q = QS(), d = qDef(x.id), fee = qFee(d);
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = d.main ? qMidnight(Date.now()) : Date.now() + QDAY;
     if (fee > 0) coinTx(-fee, 'Quit mission: ' + d.title);
-    saveP(); closeModal(); toast('Bounty dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '')); if (tab === 'board') renderBoard(); qPins();
+    if (hurt) { const w = qWound() || (q.wound = { reps: [], until: 0, cost: 0 }); w.reps.push({ id: d.id, m: 1 }); qRestAdd(w, d, qUp(d), 0.5); } // never a rank down
+    saveP(); closeModal(); toast('Bounty dropped' + (fee > 0 ? ' (-' + fee + ' gold)' : '') + (hurt ? '. You are wounded' : '')); if (tab === 'board') renderBoard(); qPins();
   }
   // Replay top bar: pinned bounties live in a small menu under the board icon (v0.65.3), so the bar never overflows.
   // Tapping the icon opens/closes the menu (a count badge shows how many are pinned); the board opens from its last row.
@@ -1583,10 +1601,7 @@
     const pn = $('#q_pin'); if (pn) pn.onclick = () => { x.pin = x.pin ? 0 : Date.now(); saveP(); qPins(); questSheet(d); };
     const hu = $('#q_hurt'); if (hu) hu.onclick = woundSheet;
     const tk = $('#q_take'); if (tk) tk.onclick = () => qAccept(d);
-    const qt = $('#q_quit'); if (qt) qt.onclick = () => {
-      modal('<h3>Quit this bounty?</h3><p>You are going to lose <b>' + qFee(d).toLocaleString('en-US') + ' gold</b> (10% of the reward) if you proceed.</p><div class="tbtns"><button class="ghost2" id="qq_no">Cancel</button><button class="sell" id="qq_go">Proceed</button></div>');
-      $('#qq_no').onclick = () => questSheet(d); $('#qq_go').onclick = () => qQuit(x);
-    };
+    const qt = $('#q_quit'); if (qt) qt.onclick = () => qQuitAsk(x);
   }
   // Daily filler notices (Adrian): main quests stay up until cleared; every local midnight each rank gets 6 filler notices, 1 per category, random difficulty,
   // with at least one 3-star and one that can be failed (so it has a penalty) per rank, whenever that rank still has one left. The pick is saved for the day
@@ -4167,6 +4182,7 @@
     const tr = E.openTrade({ dir: o.dir, price: o.price, sl: o.sl, tp: o.tp, sizeSl: o.price - o.dir * o.refDist, units: o.units, balance: S.balance, riskPct: o.riskPct, slip: o.slip, cond: tradeCond(ac), t: E.t(S.cur), check: null, note: '', ctx: { overTrades: over, dailyBreach: breach } });
     tr.startBal = S.balance; tr.i0 = S.cur; tr.lots = o.units / (E.LOT || 100);
     OP = null; S.open = tr; S.dayTrades++; S.trades++; if (ac) ac.dTr = S.dayTrades;
+    qEvent('open', { a: ac });
     drawOrder(); drawTradebar(); drawLines(); refreshHud(); saveP(); refreshMarkers(); setDirty();
     if (breach) toast('Daily loss limit reached. Your plan says stop for the day.');
     else if (over) toast('Trade ' + S.dayTrades + ' today. Your limit is ' + plan.risk.maxTrades + '.');
