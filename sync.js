@@ -192,6 +192,23 @@
     } catch (e) { status = 'Sync error: ' + (e.message || e.code); }
     busy = false; refresh();
   }
+  // Full reset: swap the cloud copy for an empty profile and remove its pictures, in one step. Returns an error text, or null when done.
+  // The document stays (instead of being deleted) so other devices load the empty profile rather than uploading their old one.
+  async function resetCloud(p) {
+    clearTimeout(timer); timer = null;
+    for (let i = 0; busy && i < 50; i++) await new Promise((r) => setTimeout(r, 200));
+    if (busy || !user) return 'still syncing, try again in a moment.';
+    busy = true;
+    try {
+      await docRef().get({ source: 'server' }); // fails when offline; a write would silently wait instead
+      const old = await imgCol().get({ source: 'server' }), b = db.batch();
+      b.set(docRef(), { profile: JSON.stringify(p), m: p._m, v: 1, saved: Date.now() });
+      old.forEach((x) => b.delete(x.ref));
+      await b.commit();
+      localStorage.setItem(MKEY, String(p._m));
+      return null; // busy stays on, so nothing old is uploaded before the app reloads
+    } catch (e) { busy = false; return e.code === 'unavailable' ? 'no connection.' : (e.message || e.code); }
+  }
   // snap / imgsP let firstSync reuse what it already fetched instead of asking the server twice.
   async function pullApply(snap, imgsP) {
     snap = snap || await docRef().get(); if (!snap.exists) return false;
@@ -200,6 +217,8 @@
     H.applyRemote(JSON.parse(d.profile), q.docs.map((x) => x.data().d), d.m);
     return true;
   }
+  // The account was fully reset on another device after this one last loaded it: take the reset, or the old progress would come back.
+  const resetElsewhere = (snap, P) => { try { return (JSON.parse(snap.data().profile).resetAt || 0) > ((P && P.resetAt) || 0); } catch (e) { return false; } };
   async function firstSync() {
     if (!user) return;
     try {
@@ -212,6 +231,7 @@
       if (!snap.exists) { if (hasPlanLocal()) await pushAll(true); else { status = 'Signed in. This account has no saved plan yet.'; refresh(); if (H.fresh) H.fresh(); } return; }
       const rm = snap.data().m || 0, lm = P ? (P._m || 0) : 0, hasLocal = P && P.plan;
       if (!hasLocal) { await pullApply(snap, imgsP); return; }
+      if (same && resetElsewhere(snap, P)) { await pullApply(snap); return; }
       if (same) {
         if (rm > getM() && lm <= getM()) { await pullApply(snap); return; }     // other device changed, we didn't
         if (lm > getM() && rm <= getM()) { await pushAll(true); return; }   // we changed, other didn't
@@ -276,6 +296,7 @@
     try {
       const snap = await docRef().get(); if (!snap.exists) return;
       const rm = snap.data().m || 0, P = H.getP();
+      if (P && resetElsewhere(snap, P)) { await pullApply(snap); return; }
       if (rm > getM() && (!P || (P._m || 0) <= getM())) H.ask('<h3>Newer data found</h3><p class="muted sm">Another device saved changes. Load them now?</p><div class="tbtns"><button class="ghost2" id="sy_dev">Not now</button><button class="close" id="sy_cl">Load</button></div>', () => {}, () => pullApply());
     } catch (e) {}
   }
@@ -341,6 +362,9 @@
     switchHtml, bindSwitch, switchTo, addAccount,
     attach(h) { H = h; boot(); },
     changed,
+    resetCloud,
+    // 'in' = signed in, 'out' = this device has no cloud copy, 'wait' = it has one, but sign-in has not loaded (offline)
+    resetState: () => (user ? 'in' : authKnown || !localStorage.getItem(UKEY) ? 'out' : 'wait'),
     isPremium,
     goldOK,
     sendFeedback,
