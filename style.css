@@ -249,6 +249,8 @@ textarea{width:100%;box-sizing:border-box;background:var(--field);color:var(--tx
 .stag.acc{cursor:pointer;color:#8fb6ff}.stag.acc.warn{color:var(--acc)}.stag.acc.bad{color:#ef5350}
 .pbar{height:6px;background:var(--raise);border-radius:3px;overflow:hidden;margin:4px 0}.pbar i{display:block;height:100%;background:#26a69a}.pbar i.bad{background:#ef5350}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+/* Account form: label, box and hint stay together in one cell, and boxes in a row line up even when a label wraps */
+.fgrid{row-gap:0}.fgrid>.fcell{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-row:span 3;grid-template-rows:subgrid}.fgrid>.fcell>.lbl{align-self:end}
 .sheet h4{margin:14px 0 4px;font-size:13px;color:var(--acc)}
 .lbl{display:block;margin-top:10px}
 
