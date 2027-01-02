@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.88.0', BUILD = 'gr-v173';
+  const APP_VERSION = '0.88.1', BUILD = 'gr-v174';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -961,11 +961,16 @@
   // Everything lives in P.quest, which syncs with the profile, so it follows the player to every device.
   const QRANKS = ['E', 'D', 'C', 'B', 'A', 'S'];
   const QNEED = { E: 7, D: 11, C: 17, B: 26, A: 39 };
-  const QPEN = { B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
+  // Penalties start at rank C. QPENUP: ranks that only cost something when taken from the rank below, already the full amount (Adrian 2027-01-02).
+  const QPENUP = { D: [0.2, 1] };
+  const QPEN = { C: [0.2, 1], B: [0.3, 2], A: [0.4, 4], S: [0.5, 6] }; // failing: share of reward in gold, rank points
   // Bounties one rank above the player count double: twice the penalties and twice the rank points (Adrian 2027-01-02).
   // A cleared one (done) keeps what it was when it was cleared (P.quest.up), whatever rank the player has now.
   const qUp = (d, done) => (done ? !!QS().up[d.id] : qRi(d.rank) > qRi(QS().rank));
-  const qPen = (d, done) => { const m = qUp(d, done) ? 2 : 1; return QPEN[d.rank] && [QPEN[d.rank][0] * m, d.main ? QPEN[d.rank][1] * m : 0]; }; // filler gives no rank points, so it takes none
+  const qPen = (d, done) => { // filler gives no rank points, so it takes none
+    const up = qUp(d, done), b = QPEN[d.rank], v = b ? b.map((z) => z * (up ? 2 : 1)) : up && QPENUP[d.rank];
+    return v ? [v[0], d.main ? v[1] : 0] : null;
+  };
   const QDAY = 864e5, QSLOTS = 3;
   // Rank S pays for Premium in 30-day turns (sRoll). Hard S bounties come back after 14 days, so there is always one to clear.
   const QTURN = 30 * QDAY, QBACK = 14 * QDAY, QGOOD = 90;
@@ -1159,8 +1164,8 @@
   const qPts = (d, done) => (!d.main ? 0 : qUp(d, done) ? d.stars * 2 : !done && qRi(d.rank) < qRi(QS().rank) ? 0 : d.stars);
   // Why a number is doubled. Shown on hover, or by tapping the number in the bounty itself.
   const qWhy = (d, done) => {
-    const pen = d.fail && QPEN[d.rank], was = done ? 'was' : 'is', it = (d.main ? 'This quest ' : 'This bounty ') + was + ' one rank above yours, so ';
-    return it + (d.main ? (done ? 'it gave' : 'it gives') + ' twice the rank points' + (pen ? ', and failing it ' + (done ? 'would have cost' : 'costs') + ' twice as much' : '') : 'failing it ' + (done ? 'would have cost' : 'costs') + ' twice as much') + '.';
+    const pen = d.fail && (QPEN[d.rank] ? (done ? 'failing it would have cost twice as much' : 'failing it costs twice as much') : QPENUP[d.rank] ? (done ? 'failing it would have had a penalty' : 'failing it has a penalty') : '');
+    return (d.main ? 'This quest ' : 'This bounty ') + (done ? 'was' : 'is') + ' one rank above yours, so ' + [d.main && (done ? 'it gave' : 'it gives') + ' twice the rank points', pen].filter(Boolean).join(', and ') + '.';
   };
   const qWas = (a, b) => '<s class="qold">' + a + '</s> ' + b;
   const qTwice = (d, done, a, b) => (qUp(d, done) ? '<button type="button" class="q2x" aria-label="' + b + ' instead of ' + a + '. ' + qWhy(d, done) + '">' + qWas(a, '<b>' + b + '</b>') + '</button>' : b);
@@ -1225,7 +1230,7 @@
     q.act = q.act.filter((y) => y !== x); q.cool[d.id] = d.main ? qMidnight(Date.now()) : Date.now() + QDAY;
     if (g > 0) coinTx(-g, 'Mission failed: ' + d.title);
     q.pts = Math.max(0, q.pts - pen[1]); saveP();
-    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] ? '<p>-' + g.toLocaleString('en-US') + ' gold' + (pen[1] ? ' &middot; -' + pen[1] + ' rank points' : '') + '</p>' + (twice ? '<p class="muted sm">Doubled, because it is one rank above yours.</p>' : '') : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board ' + (d.main ? 'at midnight' : 'in 24 hours') + '.</p>');
+    qNotify('Mission failed', '<p><b>' + esc(d.title) + '</b></p>' + (d.lose ? '<p>' + esc(d.lose) + '</p>' : '') + '<p class="dn">' + esc(d.fail || '') + '</p>' + (pen[0] ? '<p>-' + g.toLocaleString('en-US') + ' gold' + (pen[1] ? ' &middot; -' + plTxt(pen[1], 'rank point') : '') + '</p>' + (twice ? '<p class="muted sm">' + (QPEN[d.rank] ? 'Doubled' : 'There is a penalty') + ', because it is one rank above yours.</p>' : '') : '<p>No penalty at rank ' + d.rank + '.</p>') + '<p class="muted sm">The notice returns to the board ' + (d.main ? 'at midnight' : 'in 24 hours') + '.</p>');
   }
   // progress 0..1 and a line of text, per bounty
   function qProg(x) {
@@ -1377,12 +1382,12 @@
   }
   document.addEventListener('pointerdown', (e) => { const p = $('#qpins'); if (p && p.classList.contains('on') && !e.target.closest('.qbw')) p.classList.remove('on'); }, true);
   function questSheet(d) {
-    const q = QS(), x = q.act.find((y) => y.id === d.id), done = !x && qHeld(d), pts = qPts(d, done), pen = d.fail && qPen(d, done), cool = qCoolEnd(d) > Date.now();
+    const q = QS(), x = q.act.find((y) => y.id === d.id), done = !x && qHeld(d), pts = qPts(d, done), pen = d.fail && qPen(d, done), base = QPEN[d.rank], cool = qCoolEnd(d) > Date.now();
     const pc = (v) => Math.round(v * 100) + '%';
     let h = '<div class="qpaper"><div class="qstamp r' + d.rank + '">' + d.rank + '</div><div class="qkind">' + (d.main ? 'Main quest' : 'Filler') + ' &middot; Rank ' + d.rank + ' &middot; ' + qCatName(d.cat) + '</div><h3>' + esc(d.title) + '</h3>' + STARS(d.stars) +
       (d.task ? '<p class="qtask">' + esc(d.task) + '</p>' : '') + (d.story ? '<p class="qstory">' + esc(qStory(d)) + '</p><details class="qmore"><summary><span class="qm0">Show details</span><span class="qm1">Hide details</span></summary>' : '') + '<ul class="qrules">' + d.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' + (d.story ? '</details>' : '') + // the story already tells the rules
       '<div class="qmeta"><span><b>Reward</b>' + d.gold.toLocaleString('en-US') + ' gold' + (pts ? ' &middot; ' + qTwice(d, done, d.stars, pts) + ' rank pt' + (pts === 1 ? '' : 's') : '') + (qXp(d) ? ' &middot; ' + qXp(d) + ' XP' : '') + (d.k === 'ears' ? '<br>+' + qEarGold(d) + ' gold per extra ear' : '') + (pts ? qTip(d, done) : '') + '</span><span><b>Failure conditions</b>' + (d.fail ? esc(d.fail) : 'None') + '</span>' +
-      '<span><b>Penalties</b>' + (pen ? qTwice(d, done, pc(QPEN[d.rank][0]), pc(pen[0])) + ' of the reward in gold' + (pen[1] ? ' and ' + qTwice(d, done, QPEN[d.rank][1], pen[1]) + ' rank points' : '') + qTip(d, done) : 'None') + '</span></div>';
+      '<span><b>Penalties</b>' + (pen ? qTwice(d, done, base ? pc(base[0]) : 'None', pc(pen[0])) + ' of the reward in gold' + (pen[1] ? ' and ' + (base ? qTwice(d, done, base[1], pen[1]) : pen[1]) + ' rank point' + (pen[1] === 1 ? '' : 's') : '') + qTip(d, done) : 'None') + '</span></div>';
     if (x) {
       const p = qProg(x);
       h += '<div class="qprog"><div class="pbar"><i style="width:' + Math.min(100, p.f * 100).toFixed(1) + '%"></i></div><span>' + p.txt + '</span></div>';
