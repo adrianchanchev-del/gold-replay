@@ -1437,3 +1437,11 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 @media (hover:hover){.q2x:hover~.qtip{visibility:visible;opacity:1}}
 .qclr{margin:0 0 10px;padding:14px;border-radius:14px;background:rgba(63,155,110,.16);color:#5cc293;font-size:17px;font-weight:700;text-align:center}
 button.qdone{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer}
+/* Wounded after a failed bounty (v0.95) */
+.qwound{display:flex;flex-direction:column;gap:2px;width:100%;margin:0 0 12px;padding:12px 14px;border:0;border-left:4px solid var(--dn);border-radius:12px;background:rgba(224,50,47,.13);color:var(--tx);font:inherit;text-align:left;cursor:pointer}
+.qwound span{font-size:14px;color:var(--tx2,inherit)}
+.qrl{display:block;margin:14px 0 6px;font-weight:600}
+.qwarn{margin:12px 0;font-size:15px;color:var(--dn)}
+.btn.qhurt{background:rgba(224,50,47,.16);color:var(--dn)}
+.qrep{margin-top:12px;padding-top:10px;border-top:1px dashed var(--rul,rgba(58,42,23,.35));font-size:15px}.qrep p{margin:4px 0;overflow-wrap:anywhere}
+.qwound.qlost{border-left-color:var(--gold);background:rgba(220,180,92,.12)}
