@@ -1397,3 +1397,14 @@ label.exsl{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:14
 .qmore{margin:0 0 12px}.qmore summary{display:inline-block;list-style:none;cursor:pointer;padding:6px 0;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .qmore summary::-webkit-details-marker{display:none}.qmore .qrules{margin-top:4px}
 .qmore .qm1,.qmore[open] .qm0{display:none}.qmore[open] .qm1{display:inline}
+/* Doubled numbers on bounties one rank up, and the Cleared heads-up (v0.87) */
+.qold{position:relative;display:inline-block;margin:0 2px;text-decoration:none}
+.qold:after{content:'';position:absolute;left:-3px;right:-3px;top:50%;height:2px;border-radius:1px;background:#e0322f}
+.qmeta>span{position:relative}
+.q2x{appearance:none;border:0;background:none;margin:-6px -4px;padding:6px 4px;color:inherit;font:inherit;cursor:help}
+.qmeta .q2x b{display:inline;font:inherit;font-weight:700;letter-spacing:0;text-transform:none;color:inherit;text-decoration:underline dotted;text-underline-offset:3px}
+.qtip{position:absolute;left:0;right:0;bottom:calc(100% + 2px);z-index:3;padding:10px 12px;border-radius:10px;background:#1a1d21;color:#e8eaed;font:14px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);visibility:hidden;opacity:0;transition:opacity .12s;pointer-events:none}
+.qtip.on,.q2x:focus-visible~.qtip{visibility:visible;opacity:1}
+@media (hover:hover){.q2x:hover~.qtip{visibility:visible;opacity:1}}
+.qclr{margin:0 0 10px;padding:14px;border-radius:14px;background:rgba(63,155,110,.16);color:#5cc293;font-size:17px;font-weight:700;text-align:center}
+button.qdone{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer}
