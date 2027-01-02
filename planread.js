@@ -41,7 +41,7 @@
   // The app asks "confirm none of these were true", so "No trades after 8pm" has to become "Trading after 8pm".
   const NEG = /^(?:i\s+)?(?:no|never|avoid|do\s?n'?t|do not)\b|\bI (?:never|don't|do not)\b/i;
   function flip(t) {
-    let m;
+    let m; t = t.replace(/^(?:avoid|never|do not enter|don't enter)\s?:\s?/i, '');
     if ((m = /^no (.+?)\s?[,=:-]*\s?(?:=|then|means)?\s?no (?:trade|entry)\b/i.exec(t))) return 'No ' + m[1].replace(/[\s,=:-]+$/, '');
     if ((m = /^(?:no|never|avoid|do\s?n'?t|do not|i never|i don't)\s(?:trad(?:e|es|ing)|enter(?:ing)?|entry|entries)(?: (?:a )?trades?)?\s(?:if|when)\s(.+)/i.exec(t))) return cap(m[1]);
     if ((m = /^(?:no|never|avoid|do\s?n'?t|do not)\s(?:trad(?:e|es|ing))\s(.+)/i.exec(t))) return 'Trading ' + m[1];
