@@ -4,7 +4,7 @@
   const E = window.Engine, PT = window.Patterns;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const APP_VERSION = '0.86.2', BUILD = 'gr-v171';
+  const APP_VERSION = '0.87.0', BUILD = 'gr-v172';
   const KEY = 'goldreplay.v1';
   const TFS = [[1, '1m'], [3, '3m'], [5, '5m'], [10, '10m'], [15, '15m'], [30, '30m'], [60, '1h'], [120, '2h'], [240, '4h'], [1440, '1D']];
   const ICON = {
@@ -5408,6 +5408,24 @@
   // Settings is a menu: each row opens its own page with a Back button.
   let setPage = null;
   const SET_MENU = [['tour', 'How Retest works'], ['explain', 'Explanations'], ['account', 'Account'], ['premium', 'Premium'], ['looks', 'Looks'], ['data', 'Market data'], ['replay', 'Replay defaults'], ['pics', 'Plan pictures'], ['keys', 'Keyboard shortcuts'], ['panels', 'Stuck panels'], ['version', 'App version'], ['feedback', 'Send feedback'], ['about', 'About'], ['danger', 'Reset everything']];
+  // Categories on the menu (Adrian 2027-01-02). A page missing from every group would vanish, so anything left over goes in the last one.
+  const SET_GROUPS = [['You', ['account', 'looks']], ['Trading', ['pics', 'replay', 'data', 'keys']], ['Help', ['tour', 'explain', 'panels', 'feedback']], ['App', ['version', 'about', 'danger']]];
+  const SET_ICON = {
+    account: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6"/>',
+    looks: '<path d="M14.5 4.5l5 5L10 19c-1.5 1.5-4 1.5-6 1 1.3-1 1-2.5 1.5-4z"/><path d="M11.5 7.5l5 5"/>',
+    pics: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="M4 17l5-4 3.5 2.5L16 12l4.5 4"/>',
+    replay: '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="8.5" cy="17" r="2.3"/>',
+    data: '<path d="M7 3.5v3M7 15v5.5M17 3.5V8M17 16.5v4"/><rect x="4.5" y="6.5" width="5" height="8.5" rx="1.2"/><rect x="14.5" y="8" width="5" height="8.5" rx="1.2"/>',
+    keys: '<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8.5 14h7"/>',
+    tour: '<path d="M6 21V4M6 5h11.5l-2.5 4 2.5 4H6"/>',
+    explain: '<path d="M12 6.5C10 5 7 4.5 3.5 4.5v13.5c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5zM12 6.5V20"/>',
+    panels: '<path d="M12 3.5v17M3.5 12h17M9.5 6L12 3.5l2.5 2.5M9.5 18l2.5 2.5 2.5-2.5M6 9.5L3.5 12 6 14.5M18 9.5l2.5 2.5-2.5 2.5"/>',
+    feedback: '<path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H12l-5 4v-4H5.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/>',
+    version: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M4.5 20h15"/>',
+    about: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.7h.01"/>',
+    danger: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.5 11v5.5M13.5 11v5.5"/>',
+  };
+  const setIcon = (k) => '<svg class="smic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (SET_ICON[k] || SET_ICON.about) + '</svg>';
   const SET_OF = { 'How Retest works': 'tour', 'App version': 'version', 'Data': 'data', 'Your own price data': 'data', 'Replay defaults': 'replay', 'Plan pictures': 'pics', 'Keyboard shortcuts': 'keys', 'Stuck panels': 'panels', 'About': 'about', 'Danger zone': 'danger', 'Account': 'account', 'Switch account': 'account', 'Retest Premium': 'premium', 'Looks': 'looks' };
   function settingsNav() {
     const pg = document.querySelector('#view .page'); if (!pg) return;
@@ -5418,9 +5436,15 @@
     const h2 = pg.querySelector(':scope > h2');
     if (!setPage) {
       pg.classList.add('setmenu'); pg.classList.remove('setpage');
-      const menu = document.createElement('div'); menu.className = 'smenu';
+      const menu = document.createElement('div'); menu.className = 'smgroups';
       const prem = have.premium ? '<button class="smprem" data-sp-go="premium">' + CROWN + '<span>Retest Premium</span>' + (window.Sync && Sync.onSale && !Sync.onSale() ? '<em>' + Sync.freeTxt() + '</em>' : window.Sync && Sync.isPremium && Sync.isPremium() ? '<em class="pbadge">Active</em>' : '<em>Upgrade</em>') + chev + '</button>' : '';
-      menu.innerHTML = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback' || m[0] === 'explain') && m[0] !== 'premium').map((m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '"><span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>').join('');
+      const shown = SET_MENU.filter((m) => (have[m[0]] || m[0] === 'feedback' || m[0] === 'explain') && m[0] !== 'premium');
+      const row = (m) => '<button class="smrow' + (m[0] === 'danger' ? ' dn' : '') + '" data-sp-go="' + m[0] + '">' + setIcon(m[0]) + '<span>' + m[1] + '</span>' + (m[0] === 'version' ? '<em>v' + APP_VERSION + '</em>' : '') + chev + '</button>';
+      const grouped = SET_GROUPS.flatMap((g) => g[1]), rest = shown.filter((m) => !grouped.includes(m[0]));
+      menu.innerHTML = SET_GROUPS.map((g, i) => {
+        const L = g[1].map((k) => shown.find((m) => m[0] === k)).filter(Boolean).concat(i === SET_GROUPS.length - 1 ? rest : []);
+        return L.length ? '<h3 class="smhead">' + g[0] + '</h3><div class="smenu">' + L.map(row).join('') + '</div>' : '';
+      }).join('');
       h2.after(menu);
       if (prem) menu.insertAdjacentHTML('beforebegin', prem);
       pg.querySelectorAll('[data-sp-go]').forEach((b) => (b.onclick = () => {
